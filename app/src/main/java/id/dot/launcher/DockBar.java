@@ -40,11 +40,11 @@ final class DockBar extends Ui {
         activity.dockEdit=enabled;activity.lastDockRender="";renderDock();
         if(enabled)toast("Mode edit Dock · pilih slot kosong, tekan Back untuk selesai.");
     }
-    void openDockEdit(){activity.showHomeContent();setDockEdit(true);}
+    void openDockEdit(){activity.homeScreen.showHomeContent();setDockEdit(true);}
     void renderDock(){
         if(activity.drawer||activity.settingsOpen||activity.dock==null)return;
         ArrayList<App> appsInDock=new ArrayList<>();for(String key:activity.homeDock.snapshot()){App a=activity.find(key);if(a!=null&&!activity.hidden.contains(key))appsInDock.add(a);DockModel.Folder f=activity.homeDock.folder(key);if(f!=null)for(String member:f.apps){App m=activity.find(member);if(m!=null)appsInDock.add(m);}}
-        String signature=activity.homeDock.signature()+activity.appSignature(appsInDock)+activity.dockEdit+activity.dockLabels+activity.homeDock.limit()+activity.updatingPackages;
+        String signature=activity.homeDock.signature()+activity.homeScreen.appSignature(appsInDock)+activity.dockEdit+activity.dockLabels+activity.homeDock.limit()+activity.updatingPackages;
         if(signature.equals(activity.lastDockRender))return;activity.lastDockRender=signature;
         activity.appIcons.releaseTileRequests(activity.dock);activity.dock.removeAllViews();activity.dockSlotViews.clear();activity.highlightedDockSlot=-1;
         for(int i=0;i<activity.homeDock.limit();i++){
@@ -164,7 +164,7 @@ final class DockBar extends Ui {
         try{
             if(!activity.screenHost.startDragAndDrop(ClipData.newPlainText("Dot Dock",""),new LiftShadow(shadow),drag,0)){activity.activeDockDrag=null;return false;}
         }catch(RuntimeException e){activity.activeDockDrag=null;return false;}
-        clearHeld();activity.resetGesture();if(fromDrawer)activity.showHomeContent();activity.dockEdit=true;activity.lastDockRender="";renderDock();
+        clearHeld();activity.resetGesture();if(fromDrawer)activity.homeScreen.showHomeContent();activity.dockEdit=true;activity.lastDockRender="";renderDock();
         // Fade only: translating Home would move the drop targets while the finger is over them.
         if(fromDrawer&&activity.motionEnabled()&&activity.screen!=null){activity.screen.setAlpha(.3f);activity.screen.animate().setUpdateListener(null).alpha(1f).setStartDelay(0).setDuration(220).setInterpolator(activity.motionEase).start();}
         int from=activity.homeDock.indexOf(entry);if(from>=0&&from<activity.dockSlotViews.size()){View child=slotIcon(from);if(child!=null)child.setAlpha(.3f);}

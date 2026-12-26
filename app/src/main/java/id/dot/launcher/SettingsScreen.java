@@ -25,7 +25,7 @@ final class SettingsScreen extends Ui {
     }
     void backSettings(){
         if(activity.settingsPage!=0){renderSettingsPage(0,0);return;}
-        if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.showHome();
+        if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.homeScreen.showHome();
     }
     private LinearLayout settingsCard(LinearLayout body,String section){
         if(section!=null&&!section.isEmpty()){TextView t=sectionTitle(section);t.setPadding(dp(4),0,0,0);body.addView(t);gap(body,8);}
@@ -173,12 +173,12 @@ final class SettingsScreen extends Ui {
             general.addView(text(activity.wallpaperBitmap==null?"Efek kaca paling terlihat setelah memasang wallpaper di Tampilan.":"Berlaku untuk semua model jam di Home.",12,MUTE,false));
             body.addView(sectionTitle("MODEL JAM"));gap(body,8);
             for(int i=0;i<ClockStyle.NAMES.length;i++){
-                final int style=i;boolean selected=activity.clockStyle()==i;
+                final int style=i;boolean selected=activity.homeScreen.clockStyle()==i;
                 LinearLayout item=vertical();item.setPadding(dp(16),dp(12),dp(16),dp(16));
                 GradientDrawable frame=rounded(card(),R_LG);if(selected)frame.setStroke(dp(2),accent());item.setBackground(frame);
                 LinearLayout head=horizontal();head.addView(text(ClockStyle.NAMES[i],14,WHITE,true),new LinearLayout.LayoutParams(0,WRAP,1));
                 ImageView check=icon(R.drawable.ic_check,accent());check.setVisibility(selected?View.VISIBLE:View.INVISIBLE);head.addView(check,lp(20,20));
-                item.addView(head,lp(MATCH,WRAP));gap(item,10);item.addView(activity.clockBlock(style,true),lp(MATCH,WRAP));
+                item.addView(head,lp(MATCH,WRAP));gap(item,10);item.addView(activity.homeScreen.clockBlock(style,true),lp(MATCH,WRAP));
                 item.setContentDescription("Model jam "+ClockStyle.NAMES[i]+(selected?", dipilih":""));item.setSelected(selected);
                 press(item,R_LG,()->{activity.savedClockStyle=style;activity.prefs.edit().putInt("clock_style",style).apply();activity.invalidateHome();redisplaySettings();});
                 body.addView(item,lp(MATCH,WRAP));gap(body,10);

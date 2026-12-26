@@ -34,7 +34,7 @@ final class AppCatalog extends Ui {
                 if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())){
                     if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))activity.updatingPackages.add(pkg);else removeUninstalledDockApps(pkg);
                 }else if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())||Intent.ACTION_PACKAGE_REPLACED.equals(i.getAction()))activity.updatingPackages.remove(pkg);
-                activity.lastDockRender="";if(activity.visible&&!activity.drawer&&!activity.settingsOpen)activity.renderFavorites();
+                activity.lastDockRender="";if(activity.visible&&!activity.drawer&&!activity.settingsOpen)activity.homeScreen.renderFavorites();
             }
             // Package replacement sends a burst of broadcasts. Coalesce before scanning.
             activity.mainHandler.removeCallbacks(activity.delayedScan);if(activity.visible)activity.mainHandler.postDelayed(activity.delayedScan,350);
@@ -142,7 +142,7 @@ final class AppCatalog extends Ui {
                     // Cache survives the ordinary resume and TTL scan.
                     if(changed||activity.drawerDataDirty||activity.pendingIcons.isEmpty()&&activity.iconCache.size()==0){
                         activity.drawerDataDirty=true;
-                        if(activity.visible){if(activity.drawer)activity.drawerScreen.applyFilter(activity.lastQuery);else if(!activity.settingsOpen)activity.renderFavorites();}
+                        if(activity.visible){if(activity.drawer)activity.drawerScreen.applyFilter(activity.lastQuery);else if(!activity.settingsOpen)activity.homeScreen.renderFavorites();}
                     }
                     if(activity.appsDirty&&activity.visible){activity.mainHandler.removeCallbacks(activity.delayedScan);activity.mainHandler.postDelayed(activity.delayedScan,350);}
                 }catch(RuntimeException|LinkageError ex){activity.showFailure(ex);}

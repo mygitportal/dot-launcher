@@ -48,7 +48,7 @@ final class DrawerScreen extends Ui {
         }
         int restoreFilter=keyboard?0:DrawerTabs.fallback(activity.drawerTabMask,activity.drawerFilter);String restoreQuery=DrawerAccess.visibleQuery(activity.drawerSearchEnabled,keyboard,activity.lastQuery);
         activity.setScreen(true);activity.drawerRoot=activity.root;activity.drawerBuilds++;activity.drawerFilter=restoreFilter;activity.drawerDataDirty=true;activity.filterChips.clear();activity.filterIds.clear();
-        LinearLayout top=horizontal();cornerBtn(top,R.drawable.ic_back,"Kembali ke home",activity::showHome);
+        LinearLayout top=horizontal();cornerBtn(top,R.drawable.ic_back,"Kembali ke home",activity.homeScreen::showHome);
         LinearLayout heading=vertical();TextView title=text("Aplikasi",24,WHITE,true);heading.addView(title);gap(heading,4);activity.resultCount=text("",12,MUTE,false);heading.addView(activity.resultCount);
         LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(0,WRAP,1);t.leftMargin=dp(8);top.addView(heading,t);
         activity.jumpButton=pill("A–Z",primary(),panel(),this::showAlphabetJump);activity.jumpButton.setPadding(dp(14),0,dp(14),0);activity.jumpButton.setTextSize(13);activity.jumpButton.setContentDescription("Lompat ke huruf aplikasi");

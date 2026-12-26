@@ -66,7 +66,7 @@ final class Wallpapers extends Ui {
         if(activity.wallpaperInDrawer&&!typing)activity.invalidateDrawer();else if(activity.wallpaperInDrawer)activity.drawerWallpaperStale=true;
         activity.invalidateHome();
         if(activity.settingsOpen){if(activity.settingsPage==3||activity.settingsPage==6)activity.settingsScreen.redisplaySettings();}
-        else if(!activity.drawer)activity.showHomeContent();
+        else if(!activity.drawer)activity.homeScreen.showHomeContent();
         else if(activity.wallpaperInDrawer&&!typing)activity.drawerScreen.showDrawerContent(false);
     }
     void loadWallpaperAsync(){

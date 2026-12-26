@@ -46,8 +46,8 @@ final class Widgets extends Ui {
         if(activity.widgetId<0){selectWidget();return;}
         String[] actions={"Tinggi 120 dp","Tinggi 180 dp","Tinggi 240 dp","Hapus widget"};
         dialog().setTitle("Widget home").setItems(actions,(d,n)->{
-            if(n==3){try{activity.widgetHost.deleteAppWidgetId(activity.widgetId);}catch(RuntimeException ignored){}activity.widgetId=-1;widgetView=null;activity.invalidateHome();activity.prefs.edit().remove("widget_id").apply();toast("Widget dihapus");if(!activity.settingsOpen)activity.showHome();}
-            else{activity.widgetHeight=new int[]{120,180,240}[n];activity.prefs.edit().putInt("widget_height",activity.widgetHeight).apply();activity.invalidateHome();if(!activity.settingsOpen)activity.showHome();}
+            if(n==3){try{activity.widgetHost.deleteAppWidgetId(activity.widgetId);}catch(RuntimeException ignored){}activity.widgetId=-1;widgetView=null;activity.invalidateHome();activity.prefs.edit().remove("widget_id").apply();toast("Widget dihapus");if(!activity.settingsOpen)activity.homeScreen.showHome();}
+            else{activity.widgetHeight=new int[]{120,180,240}[n];activity.prefs.edit().putInt("widget_height",activity.widgetHeight).apply();activity.invalidateHome();if(!activity.settingsOpen)activity.homeScreen.showHome();}
         }).show();
     }
     private static final class WidgetChoice {
@@ -172,7 +172,7 @@ final class Widgets extends Ui {
     void finishPendingWidget(){
         if(activity.pendingWidgetId<0)return;
         try{if(activity.widgetManager.getAppWidgetInfo(activity.pendingWidgetId)==null){cancelPendingWidget();toast("Widget tidak terikat.");return;}}catch(RuntimeException ex){cancelPendingWidget();toast("Widget gagal dimuat.");return;}
-        activity.widgetId=activity.pendingWidgetId;activity.pendingWidgetId=-1;widgetView=null;activity.invalidateHome();activity.prefs.edit().putInt("widget_id",activity.widgetId).remove("pending_widget").apply();activity.showHome();
+        activity.widgetId=activity.pendingWidgetId;activity.pendingWidgetId=-1;widgetView=null;activity.invalidateHome();activity.prefs.edit().putInt("widget_id",activity.widgetId).remove("pending_widget").apply();activity.homeScreen.showHome();
     }
     void cancelPendingWidget(){if(activity.pendingWidgetId>=0){try{if(activity.widgetHost!=null)activity.widgetHost.deleteAppWidgetId(activity.pendingWidgetId);}catch(RuntimeException ignored){}activity.pendingWidgetId=-1;activity.prefs.edit().remove("pending_widget").apply();}}
 }
