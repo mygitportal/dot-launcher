@@ -11,6 +11,8 @@ final class PlanetDrawable extends Drawable {
     PlanetDrawable(int light,int dark,int ring,boolean front,float stroke){
         this.light=light;this.dark=dark;this.ring=ring;this.front=front;this.stroke=stroke;
         line.setStyle(Paint.Style.STROKE);line.setStrokeWidth(stroke);line.setColor(ring);line.setStrokeCap(Paint.Cap.ROUND);
+        // The near half passes over the mini icons; a faint stroke keeps them readable.
+        if(front)line.setAlpha(Math.min(line.getAlpha(),0x50));
     }
     @Override protected void onBoundsChange(Rect b){
         float r=Math.min(b.width(),b.height())/2f;
