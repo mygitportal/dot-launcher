@@ -174,3 +174,10 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Setup: mengikuti tema tersimpan, langkah 1-2-3, tombol konsisten.
 - Perilaku, preferensi, gesture, drag & drop Dock, dan izin tidak berubah. 68 pemeriksaan UiOverhaul + 271 pemeriksaan JVM sebelumnya lulus; compile + DEX lulus. Belum diuji pada perangkat fisik.
 - Perbaikan hasil review: A–Z mencari huruf saat diketuk; baris, tombol dan banner mengikuti skala font; aksi cepat menjadi 2×2 bila label tidak muat; sheet lebih tinggi di landscape, punya judul untuk TalkBack dan tombol Tutup; tombol cari di pemilih aplikasi menutup keyboard; ikon di sheet dimuat ulang setelah paket berubah; layar Setup mengikuti pergantian tema dan reset.
+
+## Gerakan, icon pack dan performa (belum dirilis)
+- Animasi spring (SpringCurve) untuk perpindahan Home/Drawer, tab, urutan Dock dan bottom sheet; kecepatan jari diteruskan. Sheet bisa digeser turun untuk menutup. Jarak ikut jari diperbesar dari 56 ke 120 dp.
+- Tekan ikon mengecil; tahan ikon terangkat; bayangan drag diperbesar; slot Dock tujuan membesar dengan haptic.
+- Icon pack format Nova/ADW (appfilter.xml, iconback/iconmask/iconupon/scale). Pilih di Pengaturan > Tampilan > Icon pack. Tanpa izin baru; hanya query intent icon pack.
+- Drawer disiapkan saat idle agar geser pertama tidak membangun layout. Opsi "Gerakan halus" meminta refresh rate tertinggi hanya saat disentuh, nonaktif saat hemat baterai.
+- Belum diukur di perangkat; tidak ada klaim penghematan baterai.

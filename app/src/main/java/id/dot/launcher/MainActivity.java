@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
     private final ThreadPoolExecutor iconLoader=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new LinkedBlockingQueue<Runnable>(96));
     private final HashMap<String,Future<?>> pendingLoads=new HashMap<>();
     private static final int MIB=1024*1024;
+    private volatile IconPack iconPack;
     private int cacheLimit=24*MIB;
     private final android.util.LruCache<String,Bitmap> iconCache=new android.util.LruCache<String,Bitmap>(24*MIB){
         @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
@@ -123,7 +124,9 @@ public class MainActivity extends Activity {
             if(startupFailed||isDestroyed())return;
             appsDirty=true;iconGeneration++;drawerDataDirty=true;
             String pkg=i.getData()==null?null:i.getData().getSchemeSpecificPart();
-            invalidatePackageIcons(pkg);
+            // A changed icon pack affects every icon; a new instance drops its cached mapping.
+            IconPack pack=iconPack;if(pack!=null&&pack.pkg.equals(pkg)){iconPack=new IconPack(MainActivity.this,pkg);invalidatePackageIcons(null);}
+            else invalidatePackageIcons(pkg);
             if(pkg!=null){
                 if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())){
                     if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))updatingPackages.add(pkg);else removeUninstalledDockApps(pkg);
@@ -169,6 +172,7 @@ public class MainActivity extends Activity {
         selectedCategory=prefs.getInt("selected_category",AppCategories.ALL);if(selectedCategory<AppCategories.ALL||selectedCategory>=AppCategories.COUNT)selectedCategory=AppCategories.ALL;
         try{JSONObject saved=new JSONObject(prefs.getString("category_overrides","{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()){String key=keys.next();int c=saved.optInt(key,-1);if(c>=0&&c<AppCategories.COUNT)categoryOverrides.put(key,c);}}catch(JSONException ignored){}
         columns=prefs.getInt("columns",4)==5?5:4;
+        smoothMotion=prefs.getBoolean("smooth_motion",true);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
         initialized=prefs.getBoolean("fav_initialized",false);
         try{JSONArray a=new JSONArray(prefs.getString("favorites","[]"));for(int i=0;i<a.length()&&favorites.size()<8;i++)favorites.add(a.getString(i));}catch(JSONException ignored){}
         try{JSONArray a=new JSONArray(prefs.getString("recent","[]"));for(int i=0;i<a.length()&&recent.size()<12;i++)recent.add(a.getString(i));}catch(JSONException ignored){}
@@ -223,12 +227,12 @@ public class MainActivity extends Activity {
             else if(root!=null&&!drawer&&!settingsOpen&&defaultAtRender!=now)showHome();
             else if(drawer&&drawerDataDirty)applyFilter(lastQuery);
             else if(!drawer&&!settingsOpen)renderFavorites();
-            resumeVisibleIcons(root);refreshApps();
+            resumeVisibleIcons(root);refreshApps();prebuildDrawer();
         }
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
-    @Override protected void onPause(){visible=false;workEpoch++;dismissSheet();widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);suspendIconWork();clearHeld();highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
+    @Override protected void onPause(){visible=false;workEpoch++;dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);suspendIconWork();clearHeld();highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
     @Override protected void onStop(){visible=false;mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
@@ -308,26 +312,79 @@ public class MainActivity extends Activity {
         Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(card(),R_LG),dp(16)));
         for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){Button b=d.getButton(which);if(b!=null)b.setTextColor(accent());}
     }
+    /** Animates with a spring; velocity carries the gesture speed into the motion. */
+    private ViewPropertyAnimator spring(View v,float damping,float stiffness,float velocity){
+        SpringCurve curve=new SpringCurve(damping,stiffness,velocity);
+        return v.animate().setStartDelay(0).setDuration(curve.durationMs()).setInterpolator(curve::interpolate);
+    }
+    private void scaleTo(View v,float scale){
+        if(v==null)return;
+        if(!motionEnabled()){v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);return;}
+        spring(v,.6f,600,0).scaleX(scale).scaleY(scale).start();
+    }
+    private void popIn(View v,float from){if(v!=null&&motionEnabled()){v.setScaleX(from);v.setScaleY(from);scaleTo(v,1f);}}
+    /** Tiles shrink while pressed. StateListAnimator follows the pressed state GridView already sets. */
+    private void pressScale(View v){
+        if(!motionEnabled()){v.setStateListAnimator(null);return;}
+        android.animation.StateListAnimator states=new android.animation.StateListAnimator();
+        for(boolean pressed:new boolean[]{true,false}){
+            float to=pressed?.92f:1f;android.animation.AnimatorSet set=new android.animation.AnimatorSet();
+            set.playTogether(android.animation.ObjectAnimator.ofFloat(null,View.SCALE_X,to),android.animation.ObjectAnimator.ofFloat(null,View.SCALE_Y,to));
+            set.setDuration(pressed?90:220);set.setInterpolator(pressed?motionEase:new android.view.animation.OvershootInterpolator(2f));
+            states.addState(pressed?new int[]{android.R.attr.state_pressed}:new int[0],set);
+        }
+        v.setStateListAnimator(states);
+    }
+    /** Bottom sheet that springs in, follows a downward drag on its top bar and slides out on close. */
+    private final class SheetDialog extends Dialog {
+        View box;private boolean closing;
+        SheetDialog(){super(MainActivity.this);}
+        @Override public void cancel(){
+            if(closing)return;
+            if(box==null||!isShowing()||!motionEnabled()){super.cancel();return;}
+            closing=true;box.animate().setStartDelay(0).translationY(box.getHeight()).setDuration(170).setInterpolator(new android.view.animation.AccelerateInterpolator(1.4f)).withEndAction(()->{if(isShowing())super.cancel();}).start();
+        }
+        void dragWith(View bar){
+            final float[] down=new float[1];final VelocityTracker[] tracker=new VelocityTracker[1];
+            bar.setOnTouchListener((v,e)->{
+                MotionEvent raw=MotionEvent.obtain(e);raw.setLocation(e.getRawX(),e.getRawY());
+                switch(e.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:box.animate().cancel();down[0]=e.getRawY()-box.getTranslationY();tracker[0]=VelocityTracker.obtain();tracker[0].addMovement(raw);break;
+                    case MotionEvent.ACTION_MOVE:if(tracker[0]!=null)tracker[0].addMovement(raw);box.setTranslationY(Math.max(0,e.getRawY()-down[0]));break;
+                    case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:
+                        float speed=0;if(tracker[0]!=null){tracker[0].computeCurrentVelocity(1000);speed=tracker[0].getYVelocity();tracker[0].recycle();tracker[0]=null;}
+                        if(e.getActionMasked()==MotionEvent.ACTION_UP&&(box.getTranslationY()>box.getHeight()/4f||speed>dp(700)))cancel();
+                        else if(motionEnabled())spring(box,.8f,500,0).translationY(0).start();else box.setTranslationY(0);
+                        break;
+                }
+                raw.recycle();return true;
+            });
+        }
+    }
     private Dialog activeSheet;
     private void dismissSheet(){Dialog d=activeSheet;activeSheet=null;if(d!=null&&d.isShowing())d.dismiss();}
     private Runnable dismissThen(Runnable r){return ()->{dismissSheet();r.run();};}
     /** Bottom sheet anchored above the navigation bar. Tall sheets get a fixed height so lists can scroll. */
     private Dialog sheet(String title,View content,boolean tall){
         dismissSheet();
-        Dialog d=new Dialog(this);d.requestWindowFeature(Window.FEATURE_NO_TITLE);d.setTitle(title);
+        SheetDialog d=new SheetDialog();d.requestWindowFeature(Window.FEATURE_NO_TITLE);d.setTitle(title);
         LinearLayout box=vertical();box.setBackground(topRounded(card(),R_LG+4));box.setPadding(dp(20),dp(2),dp(20),dp(16));
         FrameLayout bar=new FrameLayout(this);View handle=new View(this);handle.setBackground(rounded(palette().stroke,2));
         FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(dp(36),dp(4),Gravity.TOP|Gravity.CENTER_HORIZONTAL);hp.topMargin=dp(8);bar.addView(handle,hp);
-        bar.addView(iconButton(R.drawable.ic_close,"Tutup",secondary(),this::dismissSheet),new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.END));box.addView(bar,lp(MATCH,48));
+        bar.addView(iconButton(R.drawable.ic_close,"Tutup",secondary(),d::cancel),new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.END));box.addView(bar,lp(MATCH,48));
         boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         int height=tall?Math.round(getResources().getDisplayMetrics().heightPixels*(landscape?.95f:.72f)):WRAP;
         box.addView(content,new LinearLayout.LayoutParams(MATCH,tall?0:WRAP,tall?1:0));
-        d.setContentView(box);
+        d.setContentView(box);d.box=box;d.dragWith(bar);
         Window w=d.getWindow();
         if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setLayout(MATCH,height);w.setGravity(Gravity.BOTTOM);w.setDimAmount(.5f);
-            w.setWindowAnimations(motionEnabled()?android.R.style.Animation_InputMethod:0);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+            w.setWindowAnimations(motionEnabled()?R.style.DotSheetFade:0);if(smoothRate()>0){WindowManager.LayoutParams attrs=w.getAttributes();attrs.preferredRefreshRate=smoothRate();w.setAttributes(attrs);}w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
         d.setOnDismissListener(x->{releaseTileRequests(box);if(activeSheet==d)activeSheet=null;});
-        activeSheet=d;d.show();return d;
+        activeSheet=d;
+        if(motionEnabled()){box.setTranslationY(getResources().getDisplayMetrics().heightPixels);box.post(()->{if(!d.isShowing())return;box.setTranslationY(box.getHeight());spring(box,.88f,420,0).translationY(0).start();});}
+        // Never leave the sheet off screen if the animation is skipped.
+        box.postDelayed(()->{if(d.isShowing()&&box.getTranslationY()>0&&box.getAnimation()==null&&box.getTranslationY()>=getResources().getDisplayMetrics().heightPixels)box.setTranslationY(0);},400);
+        d.show();return d;
     }
     private void sheetRow(LinearLayout body,int res,String label,Runnable action){
         LinearLayout row=horizontal();row.setPadding(dp(4),0,dp(4),0);row.addView(icon(res,secondary()),lp(22,22));
@@ -365,7 +422,10 @@ public class MainActivity extends Activity {
     private void setScreen(boolean isDrawer){
         LinearLayout next=vertical();next.setFocusableInTouchMode(true);next.setLayoutTransition(null);next.setBackgroundColor(surface());
         LinearLayout layer=vertical();layer.setAlpha(1f);layer.setBackgroundColor(surface());layer.setPadding(dp(18),dp(12),dp(18),dp(10));
-        next.addView(layer,new LinearLayout.LayoutParams(MATCH,MATCH));activateScreen(next,isDrawer);
+        next.addView(layer,new LinearLayout.LayoutParams(MATCH,MATCH));
+        // A prebuilt screen is populated while detached; activateScreen attaches it later.
+        if(prebuilding){drawer=isDrawer;root=next;screen=layer;return;}
+        activateScreen(next,isDrawer);
     }
     private void invalidateHome(){releaseTileRequests(pins);releaseTileRequests(dock);releaseTileRequests(recentRow);homeRoot=null;pins=null;dock=null;recentRow=null;homeScroll=null;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();}
     private void invalidateDrawer(){
@@ -394,17 +454,18 @@ public class MainActivity extends Activity {
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     private void hideKeyboard(){View focus=getCurrentFocus();if(focus!=null&&focus.onCheckIsTextEditor()){InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(focus.getWindowToken(),0);}}
     private boolean motionEnabled(){return BatteryPolicy.animations(reduceMotion,extraSaver,systemSaver,android.animation.ValueAnimator.areAnimatorsEnabled());}
-    private void resetMotion(View layer){if(layer!=null){layer.animate().cancel();if(layer.getTranslationY()!=0)layer.setTranslationY(0);if(layer.getTranslationX()!=0)layer.setTranslationX(0);}}
+    private void resetMotion(View layer){if(layer!=null){layer.animate().cancel();if(layer.getAlpha()!=1f)layer.setAlpha(1f);if(layer.getTranslationY()!=0)layer.setTranslationY(0);if(layer.getTranslationX()!=0)layer.setTranslationX(0);}}
     private void settleMotion(){
         if(screen==null)return;
         if(!motionEnabled()){resetMotion(screen);return;}
-        if(screen.getTranslationY()!=0){motionSettles++;screen.animate().translationY(0).setDuration(MotionPolicy.SETTLE_MS).setInterpolator(motionEase).start();}
+        if(screen.getTranslationY()!=0){motionSettles++;spring(screen,.82f,450,0).translationY(0).start();}
     }
+    private float releaseSpeed;
     private void enterMotion(int direction){
         if(!motionEnabled()||screen==null||!visible)return;
         // Translate only the incoming layer, while a single opaque root stays attached.
-        resetMotion(screen);screen.setTranslationY(direction*dp(34));
-        motionTransitions++;screen.animate().translationY(0).setDuration(direction>0?300:MotionPolicy.ENTER_MS).setInterpolator(direction>0?new android.view.animation.OvershootInterpolator(.45f):motionEase).start();
+        resetMotion(screen);screen.setTranslationY(direction*dp(96));screen.setAlpha(0f);
+        motionTransitions++;spring(screen,.86f,380,Math.abs(releaseSpeed)/96f).translationY(0).alpha(1f).withLayer().start();
     }
     private void showHome(){
         boolean animate=drawer&&!settingsOpen&&visible;
@@ -626,7 +687,7 @@ public class MainActivity extends Activity {
                     if(scale>0)v.animate().scaleX(scale).scaleY(scale).setDuration(100).setInterpolator(motionEase).start();
                 }return false;
             });
-            slot.setOnLongClickListener(v->{if(homeDockTouchDown){heldDockEntry=entry;heldDrawerApp=a;heldDrawerSource=icon;dragAttempted=false;}else if(folder!=null)folderMenu(folder);else if(a!=null)appMenu(a);else manageDock();return true;});
+            slot.setOnLongClickListener(v->{if(homeDockTouchDown){heldDockEntry=entry;heldDrawerApp=a;heldDrawerSource=icon;dragAttempted=false;scaleTo(icon,1.22f);}else if(folder!=null)folderMenu(folder);else if(a!=null)appMenu(a);else manageDock();return true;});
             slot.setAccessibilityDelegate(new View.AccessibilityDelegate(){
                 @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
                     super.onInitializeAccessibilityNodeInfo(host,info);if(index>0)info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_LEFT,"Pindah ke posisi "+index));if(index+1<homeDock.limit())info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_RIGHT,"Pindah ke posisi "+(index+2)));
@@ -680,8 +741,8 @@ public class MainActivity extends Activity {
         View from=dockSlotViews.get(old),to=dockSlotViews.get(target);
         to.post(()->{if(!motionEnabled()||!to.isAttachedToWindow()||!from.isAttachedToWindow())return;
             float delta=dockVertical?from.getTop()-to.getTop():from.getLeft()-to.getLeft();
-            if(dockVertical){to.setTranslationY(delta);to.animate().translationY(0).setDuration(200).setInterpolator(motionEase).start();}
-            else{to.setTranslationX(delta);to.animate().translationX(0).setDuration(200).setInterpolator(motionEase).start();}
+            if(dockVertical){to.setTranslationY(delta);spring(to,.75f,420,0).translationY(0).start();}
+            else{to.setTranslationX(delta);spring(to,.75f,420,0).translationX(0).start();}
         });
     }
     private void chooseAppForDockSlot(int slot){
@@ -724,19 +785,38 @@ public class MainActivity extends Activity {
     }
     private void highlightDock(int index){
         if(highlightedDockSlot==index)return;
-        if(highlightedDockSlot>=0&&highlightedDockSlot<dockSlotViews.size())dockSlotViews.get(highlightedDockSlot).setBackground(null);
-        highlightedDockSlot=index;if(index>=0&&index<dockSlotViews.size()){GradientDrawable highlight=rounded(0x337C94B8,R_MD);highlight.setStroke(dp(1),accent());dockSlotViews.get(index).setBackground(highlight);}
+        if(highlightedDockSlot>=0&&highlightedDockSlot<dockSlotViews.size()){dockSlotViews.get(highlightedDockSlot).setBackground(null);scaleTo(slotIcon(highlightedDockSlot),1f);}
+        highlightedDockSlot=index;if(index>=0&&index<dockSlotViews.size()){GradientDrawable highlight=rounded(0x337C94B8,R_MD);highlight.setStroke(dp(1),accent());dockSlotViews.get(index).setBackground(highlight);scaleTo(slotIcon(index),1.18f);dockSlotViews.get(index).performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);}
     }
-    private void clearHeld(){heldDrawerApp=null;heldDockEntry=null;heldDrawerSource=null;drawerTouchDown=false;homeDockTouchDown=false;dragAttempted=false;}
+    private View liftView(View source){return source!=null&&source.getTag() instanceof Tile?((Tile)source.getTag()).icon:source;}
+    private void clearHeld(){if(heldDrawerSource!=null)scaleTo(liftView(heldDrawerSource),1f);heldDrawerApp=null;heldDockEntry=null;heldDrawerSource=null;drawerTouchDown=false;homeDockTouchDown=false;dragAttempted=false;}
     private boolean startDockDrag(){
         App app=heldDrawerApp;View source=heldDrawerSource;String entry=heldDockEntry!=null?heldDockEntry:app==null?null:app.key();
         if(entry==null||source==null||!source.isAttachedToWindow()||settingsOpen||(find(entry)==null&&homeDock.folder(entry)==null))return false;
         boolean fromDrawer=drawer;DockDrag drag=new DockDrag(entry,fromDrawer);activeDockDrag=drag;dragAttempted=true;
         View shadow=source.getTag() instanceof Tile?((Tile)source.getTag()).icon:source;
         try{
-            if(!screenHost.startDragAndDrop(ClipData.newPlainText("Dot Dock",""),new View.DragShadowBuilder(shadow),drag,0)){activeDockDrag=null;return false;}
+            if(!screenHost.startDragAndDrop(ClipData.newPlainText("Dot Dock",""),new LiftShadow(shadow),drag,0)){activeDockDrag=null;return false;}
         }catch(RuntimeException e){activeDockDrag=null;return false;}
-        clearHeld();resetGesture();if(fromDrawer)showHomeContent();dockEdit=true;lastDockRender="";renderDock();return true;
+        clearHeld();resetGesture();if(fromDrawer)showHomeContent();dockEdit=true;lastDockRender="";renderDock();
+        // Fade only: translating Home would move the drop targets while the finger is over them.
+        if(fromDrawer&&motionEnabled()&&screen!=null){screen.setAlpha(.3f);screen.animate().alpha(1f).setStartDelay(0).setDuration(220).setInterpolator(motionEase).start();}
+        int from=homeDock.indexOf(entry);if(from>=0&&from<dockSlotViews.size()){View child=slotIcon(from);if(child!=null)child.setAlpha(.3f);}
+        return true;
+    }
+    /** Enlarged drag shadow held slightly above the finger so the icon stays visible. */
+    private static final class LiftShadow extends View.DragShadowBuilder {
+        private static final float SCALE=1.25f;
+        LiftShadow(View v){super(v);}
+        @Override public void onProvideShadowMetrics(android.graphics.Point size,android.graphics.Point touch){
+            View v=getView();int w=Math.max(1,Math.round(v.getWidth()*SCALE)),h=Math.max(1,Math.round(v.getHeight()*SCALE));
+            size.set(w,h);touch.set(w/2,Math.round(h*.75f));
+        }
+        @Override public void onDrawShadow(Canvas canvas){canvas.scale(SCALE,SCALE);getView().draw(canvas);}
+    }
+    private View slotIcon(int index){
+        if(index<0||index>=dockSlotViews.size())return null;View slot=dockSlotViews.get(index);
+        return slot instanceof ViewGroup&&((ViewGroup)slot).getChildCount()>0?((ViewGroup)slot).getChildAt(0):null;
     }
     private boolean handleDockDrag(View view,DragEvent event){
         Object token=event.getLocalState();
@@ -759,7 +839,7 @@ public class MainActivity extends Activity {
                 drag.dropped=true;drag.oldSlot=old;drag.targetSlot=slot;dockChanged();return true;
             case DragEvent.ACTION_DRAG_ENDED:
                 highlightDock(-1);activeDockDrag=null;clearHeld();resetGesture();
-                dockEdit=false;lastDockRender="";if(visible&&!drawer&&!settingsOpen){renderDock();if(drag.dropped&&drag.oldSlot>=0)animateDockMove(drag.oldSlot,drag.targetSlot);}
+                dockEdit=false;lastDockRender="";if(visible&&!drawer&&!settingsOpen){renderDock();if(drag.dropped&&drag.oldSlot>=0)animateDockMove(drag.oldSlot,drag.targetSlot);else if(drag.dropped)popIn(slotIcon(drag.targetSlot),1.3f);}
                 if(!drag.dropped&&drag.fromDrawer&&visible&&!drawer&&!settingsOpen&&!isFinishing())showDrawer(false);
                 return true;
             default:return true;
@@ -836,7 +916,7 @@ public class MainActivity extends Activity {
         grid.setOnItemLongClickListener((parent,view,pos,id)->{
             if(pos<0||pos>=filtered.size())return false;
             App app=filtered.get(pos);
-            if(drawerTouchDown){heldDrawerApp=app;heldDrawerSource=view;dragAttempted=false;}
+            if(drawerTouchDown){heldDrawerApp=app;heldDrawerSource=view;dragAttempted=false;scaleTo(liftView(view),1.22f);}
             else appMenu(app); // TalkBack/keyboard long-click has no touch release.
             return true;
         });
@@ -890,12 +970,12 @@ public class MainActivity extends Activity {
         if(next==previous){settleTab();return;}
         tabSwipes++;resetMotion(drawerPage);setFilter(next);
         if(drawerPage!=null&&motionEnabled()){
-            drawerPage.setTranslationX(-fingerDirection*dp(30));drawerPage.animate().translationX(0).setDuration(MotionPolicy.ENTER_MS).setInterpolator(motionEase).start();
+            drawerPage.setTranslationX(-fingerDirection*dp(72));drawerPage.setAlpha(.2f);spring(drawerPage,.86f,400,0).translationX(0).alpha(1f).withLayer().start();
         }
     }
     private void settleTab(){
         if(drawerPage==null)return;if(!motionEnabled()){resetMotion(drawerPage);return;}
-        if(drawerPage.getTranslationX()!=0)drawerPage.animate().translationX(0).setDuration(MotionPolicy.SETTLE_MS).setInterpolator(motionEase).start();
+        if(drawerPage.getTranslationX()!=0)spring(drawerPage,.82f,450,0).translationX(0).start();
     }
     private void applyFilter(String q){
         lastQuery=q;ArrayList<App> next=new ArrayList<>();SearchIndex.Query query=new SearchIndex.Query(q);
@@ -947,7 +1027,7 @@ public class MainActivity extends Activity {
         if(themeMode==LauncherPalette.MONO&&monoIcons)image.setColorFilter(GRAYSCALE);
         TextView title=text("",columns==5&&!home?11:12,WHITE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(1),dp(7),dp(1),0);cell.addView(title,lp(MATCH,WRAP));
         if(home?!showLabels:!drawerLabels)title.setVisibility(View.GONE);
-        Tile tile=new Tile(cell,image,title);cell.setTag(tile);return tile;
+        pressScale(cell);Tile tile=new Tile(cell,image,title);cell.setTag(tile);return tile;
     }
     private void bindTile(Tile t,App a){
         if(!a.label.contentEquals(t.title.getText()))t.title.setText(a.label);
@@ -1016,7 +1096,7 @@ public class MainActivity extends Activity {
         iconMisses++;view.setImageDrawable(rounded(panel(),13));
         waiting=new ArrayList<>();waiting.add(new WeakReference<>(view));pendingIcons.put(key,waiting);
         final ArrayList<WeakReference<ImageView>> requests=waiting;
-        final int size=Math.max(96,Math.min(160,dp(59)));final int epoch=workEpoch;
+        final int size=Math.max(96,Math.min(160,dp(59)));final int epoch=workEpoch;final IconPack pack=iconPack;
         try {Future<?> task=iconLoader.submit(()->{
             Bitmap bitmap=null;
             if(!BatteryPolicy.activeEpoch(visible,workEpoch,epoch))return;
@@ -1024,9 +1104,14 @@ public class MainActivity extends Activity {
             try{
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                 Drawable d=a.profileInfo!=null?a.profileInfo.getBadgedIcon(getResources().getDisplayMetrics().densityDpi):a.info.loadIcon(getPackageManager());if(d==null)d=getPackageManager().getDefaultActivityIcon();
-                bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);
-                int iw=Math.max(1,d.getIntrinsicWidth()),ih=Math.max(1,d.getIntrinsicHeight());float scale=Math.min((float)size/iw,(float)size/ih);
-                int w=Math.round(iw*scale),h=Math.round(ih*scale);d.setBounds((size-w)/2,(size-h)/2,(size+w)/2,(size+h)/2);d.draw(canvas);
+                if(pack!=null)bitmap=pack.render(a.component.flattenToString(),d,size);
+                Canvas canvas;
+                if(bitmap!=null)canvas=new Canvas(bitmap);
+                else{
+                    bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);canvas=new Canvas(bitmap);
+                    int iw=Math.max(1,d.getIntrinsicWidth()),ih=Math.max(1,d.getIntrinsicHeight());float scale=Math.min((float)size/iw,(float)size/ih);
+                    int w=Math.round(iw*scale),h=Math.round(ih*scale);d.setBounds((size-w)/2,(size-h)/2,(size+w)/2,(size+h)/2);d.draw(canvas);
+                }
                 if(a.additional){android.graphics.Paint badge=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);float radius=size*.14f;badge.setColor(0xFF336CB8);canvas.drawCircle(size-radius,size-radius,radius,badge);badge.setColor(0xFFFFFFFF);badge.setTextAlign(android.graphics.Paint.Align.CENTER);badge.setTextSize(radius*1.2f);badge.setTypeface(Typeface.DEFAULT_BOLD);canvas.drawText("P",size-radius,size-radius-(badge.ascent()+badge.descent())/2,badge);}
             }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Icon unavailable",ex);bitmap=null;}
             final Bitmap result=bitmap;
@@ -1162,6 +1247,7 @@ public class MainActivity extends Activity {
                     apps.clear();apps.addAll(list);appByKey.clear();visibleProfileCount=reportedProfiles;profileFailures=reportedFailures;additionalProfileApps=0;for(App app:list){appByKey.put(app.key(),app);if(app.additional)additionalProfileApps++;}
                     if(!initialized&&!apps.isEmpty()){initialized=true;seedFavorites();saveFavorites();changed=true;}
                     if(!dockInitialized&&initialized){initializeDockFromFavorites();changed=true;}
+                    if(visible)prebuildDrawer();
                     // Cache survives the ordinary resume and TTL scan.
                     if(changed||drawerDataDirty||pendingIcons.isEmpty()&&iconCache.size()==0){
                         drawerDataDirty=true;
@@ -1564,8 +1650,14 @@ public class MainActivity extends Activity {
                 row.setSelected(themeMode==i);row.setContentDescription(names[i]+(themeMode==i?", dipilih":""));press(row,R_SM,()->selectTheme(value));themes.addView(row,lp(MATCH,WRAP));
             }
             if(themeMode==LauncherPalette.MONO)themes.addView(toggle("Ikon monokrom",monoIcons,(b,v)->{monoIcons=v;prefs.edit().putBoolean("mono_icons",v).apply();invalidateBoth();}),lp(MATCH,WRAP));
+            LinearLayout packs=settingsCard(body,"ICON PACK");
+            IconPack active=iconPack;String activeName="Ikon bawaan aplikasi";
+            if(active!=null){try{activeName=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(active.pkg,0)).toString();}catch(PackageManager.NameNotFoundException e){activeName="Tidak terpasang · memakai ikon bawaan";}}
+            settingRow(packs,"Pilih icon pack",activeName,this::chooseIconPack);
             LinearLayout motions=settingsCard(body,"GERAKAN");
-            motions.addView(toggle("Kurangi animasi launcher",reduceMotion,(b,v)->{reduceMotion=v;prefs.edit().putBoolean("reduce_motion",v).apply();if(v)resetMotion(screen);}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak memaksa refresh rate maupun animasi sistem HyperOS.",12,MUTE,false));
+            motions.addView(toggle("Gerakan halus (refresh tinggi)",smoothMotion,(b,v)->{smoothMotion=v;prefs.edit().putBoolean("smooth_motion",v).apply();if(!v)applyRefreshRate(0);}),lp(MATCH,WRAP));
+            motions.addView(text("Meminta refresh rate tertinggi hanya saat layar disentuh. Nonaktif otomatis saat hemat baterai. Sistem bisa mengabaikan permintaan ini.",12,MUTE,false));
+            motions.addView(toggle("Kurangi animasi launcher",reduceMotion,(b,v)->{reduceMotion=v;prefs.edit().putBoolean("reduce_motion",v).apply();if(v)resetMotion(screen);invalidateBoth();}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
         }else if(settingsPage==4){
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
             settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",this::manageWidget);
@@ -1585,7 +1677,7 @@ public class MainActivity extends Activity {
             compat.addView(text("Android native · API "+Build.VERSION.SDK_INT+" · "+Build.MODEL,13,MUTE,false));
             settingRow(compat,"Diagnostik Dual Apps / profil","Profil terlihat: "+visibleProfileCount+" · aplikasi tambahan: "+additionalProfileApps,()->dialog().setTitle("Profil Android yang dapat diakses").setMessage("Profil terlihat: "+visibleProfileCount+"\nAplikasi profil tambahan: "+additionalProfileApps+"\nProfil tidak dapat dibaca: "+profileFailures+"\nIkon P menandai profil tambahan yang diizinkan Android. Jika Dual Apps tidak muncul, HyperOS mungkin tidak mengekspos profil tersebut ke launcher pihak ketiga. Jadikan Dot default dan refresh aplikasi.").setPositiveButton("OK",null).show());
             LinearLayout battery=settingsCard(body,"BATERAI");
-            battery.addView(toggle("Hemat ekstra",extraSaver,(b,v)->{extraSaver=v;prefs.edit().putBoolean("extra_saver",v).apply();if(v){resetMotion(screen);resetMotion(drawerPage);}redisplaySettings();}),lp(MATCH,WRAP));
+            battery.addView(toggle("Hemat ekstra",extraSaver,(b,v)->{extraSaver=v;prefs.edit().putBoolean("extra_saver",v).apply();invalidateBoth();if(v){resetMotion(screen);resetMotion(drawerPage);}redisplaySettings();}),lp(MATCH,WRAP));
             battery.addView(text("Normal: scan fallback 10 menit saat kembali ke launcher. Hemat ekstra atau Battery Saver Android: 30 menit, animasi launcher nonaktif. Perubahan aplikasi tetap memicu refresh saat aktif.",12,MUTE,false));
             settingRow(battery,"Uji idle 60 detik","Ukur CPU proses Dot tanpa animasi atau interaksi",this::startIdleTest);
             settingRow(battery,"Hasil uji idle","CPU proses, scan, decode ikon; bukan persentase baterai",this::showIdleReport);
@@ -1620,6 +1712,44 @@ public class MainActivity extends Activity {
         int target=BatteryPolicy.cacheTarget(level,cacheLimit);
         if(target<cacheLimit){memoryTrims++;iconCache.trimToSize(target);}
     }
+    private void chooseIconPack(){
+        LinkedHashMap<String,String> installed=IconPack.installed(getPackageManager());
+        ArrayList<String> keys=new ArrayList<>(installed.keySet());
+        String[] names=new String[keys.size()+1];names[0]="Ikon bawaan aplikasi";for(int i=0;i<keys.size();i++)names[i+1]=installed.get(keys.get(i));
+        IconPack active=iconPack;int selected=active==null?0:keys.indexOf(active.pkg)+1;
+        AlertDialog.Builder builder=dialog().setTitle("Icon pack").setSingleChoiceItems(names,selected,(d,which)->{
+            String pkg=which==0?"":keys.get(which-1);prefs.edit().putString("icon_pack",pkg).apply();
+            iconPack=pkg.isEmpty()?null:new IconPack(this,pkg);
+            iconGeneration++;invalidatePackageIcons(null);invalidateBoth();d.dismiss();redisplaySettings();
+        }).setNegativeButton("Batal",null);
+        if(keys.isEmpty())toast("Belum ada icon pack terpasang. Pasang icon pack format Nova/ADW.");
+        builder.show();
+    }
+    private boolean smoothMotion=true;
+    private final Runnable relaxRefreshRate=()->applyRefreshRate(0);
+    /** Highest refresh rate of the display, or 0 when the request should not be made. */
+    private float smoothRate(){
+        if(!smoothMotion||!motionEnabled())return 0;
+        float best=0;for(Display.Mode mode:getWindowManager().getDefaultDisplay().getSupportedModes())best=Math.max(best,mode.getRefreshRate());
+        return best>61?best:0;
+    }
+    private void applyRefreshRate(float rate){
+        WindowManager.LayoutParams attrs=getWindow().getAttributes();
+        if(attrs.preferredRefreshRate!=rate){attrs.preferredRefreshRate=rate;getWindow().setAttributes(attrs);}
+    }
+    /** Builds the drawer while the main thread is idle so the first swipe does not pay for it. */
+    private void prebuildDrawer(){
+        Looper.myQueue().addIdleHandler(()->{
+            if(!visible||startupFailed||isDestroyed()||drawer||settingsOpen||drawerRoot!=null||root==null||!appsLoaded||gestureCandidate||activeDockDrag!=null)return false;
+            LinearLayout homeView=root,homeLayer=screen;
+            prebuilding=true;
+            try{showDrawerContent(false);}
+            catch(RuntimeException ex){android.util.Log.w("DotLauncher","Drawer prebuild failed",ex);invalidateDrawer();}
+            finally{prebuilding=false;drawer=false;root=homeView;screen=homeLayer;}
+            return false;
+        });
+    }
+    private boolean prebuilding;
     private void startIdleTest(){
         if(idleStart>=0||metricListener!=null){toast("Pengukuran sedang berjalan");return;}
         showHome();idleCpu=android.os.Process.getElapsedCpuTime();idleStart=SystemClock.elapsedRealtime();
@@ -1714,6 +1844,8 @@ public class MainActivity extends Activity {
     }
     @Override public boolean dispatchTouchEvent(MotionEvent e){
         final int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){mainHandler.removeCallbacks(relaxRefreshRate);float rate=smoothRate();if(rate>0)applyRefreshRate(rate);}
+        else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){mainHandler.removeCallbacks(relaxRefreshRate);mainHandler.postDelayed(relaxRefreshRate,1500);}
         if(action==MotionEvent.ACTION_DOWN){
             stopIdleTest(true);
             if(activeDockDrag!=null){highlightDock(-1);activeDockDrag=null;}
@@ -1786,8 +1918,8 @@ public class MainActivity extends Activity {
                     clearHeld();resetGesture();
                     if(tab){if(commit)swipeTab(direction);else settleTab();}
                     else if(commit){
-                        if(direction<0){if(dockSwipeTarget!=null){App target=dockSwipeTarget;dockSwipeTarget=null;resetMotion(screen);launch(target);}else{gestureOpens++;showDrawer(false);}}
-                        else{gestureCloses++;showHome();}
+                        if(direction<0){if(dockSwipeTarget!=null){App target=dockSwipeTarget;dockSwipeTarget=null;resetMotion(screen);launch(target);}else{gestureOpens++;releaseSpeed=speed;showDrawer(false);releaseSpeed=0;}}
+                        else{gestureCloses++;releaseSpeed=speed;showHome();releaseSpeed=0;}
                     }else settleMotion();
                 }
                 return true;

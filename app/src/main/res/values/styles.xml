@@ -38,4 +38,8 @@
     <item name="android:textColorPrimary">#F5F5F5</item>
     <item name="android:textColorSecondary">#C0C0C0</item>
   </style>
+  <style name="DotSheetFade">
+    <item name="android:windowEnterAnimation">@android:anim/fade_in</item>
+    <item name="android:windowExitAnimation">@android:anim/fade_out</item>
+  </style>
 </resources>
