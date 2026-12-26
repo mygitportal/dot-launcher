@@ -62,7 +62,7 @@ public class SetupActivity extends Activity {
         TextView foot=label("Tanpa root · Offline · Widget perlu persetujuan sistem",12,p.secondary,false);foot.setGravity(Gravity.CENTER);foot.setPadding(0,dp(18),0,0);more.addView(foot);
     }
     private android.app.AlertDialog.Builder dialog(){
-        return new android.app.AlertDialog.Builder(this,MainActivity.dialogStyle(theme)){
+        return new android.app.AlertDialog.Builder(this,Ui.dialogStyle(theme)){
             @Override public android.app.AlertDialog create(){
                 android.app.AlertDialog d=super.create();
                 d.setOnShowListener(x->{Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(p.card,24),dp(16)));

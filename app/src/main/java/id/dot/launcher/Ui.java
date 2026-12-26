@@ -1,0 +1,220 @@
+package id.dot.launcher;
+
+import android.app.*;
+import android.graphics.Color;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.*;
+import android.text.*;
+import android.view.*;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.*;
+import static android.content.Context.INPUT_METHOD_SERVICE;
+
+/** Shared view helpers, design tokens, dialogs and sheets. Launcher parts extend it; shared state is read through the activity. */
+class Ui {
+    final MainActivity activity;
+    Ui(MainActivity activity){this.activity=activity;}
+    static final int INK=0xFF10131C, WHITE=0xFFF5F7FF, MUTE=0xFFA6B1C6, GREEN=0xFFB7CCFF;
+    static final int MATCH=-1, WRAP=-2;
+    static final android.graphics.ColorMatrixColorFilter GRAYSCALE=grayFilter();
+    int dp(float n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
+    LinearLayout vertical(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    LinearLayout horizontal(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h));}
+    GradientDrawable rounded(int color,float radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
+    LauncherPalette palette(){return LauncherPalette.get(activity.themeMode);}
+    int accent(){return palette().accent;}
+    int surface(){return palette().surface;}
+    int panel(){return palette().panel;}
+    int card(){return palette().card;}
+    int primary(){return palette().primary;}
+    int secondary(){return palette().secondary;}
+    private static android.graphics.ColorMatrixColorFilter grayFilter(){android.graphics.ColorMatrix m=new android.graphics.ColorMatrix();m.setSaturation(0);return new android.graphics.ColorMatrixColorFilter(m);}
+    // Design tokens. Every surface uses one of these radii; touch targets stay at least 48 dp.
+    static final int R_SM=12,R_MD=16,R_LG=24,R_PILL=24;
+    TextView sectionTitle(String title){TextView v=text(title,11,MUTE,true);v.setLetterSpacing(.12f);return v;}
+    ImageView icon(int res,int color){ImageView v=new ImageView(activity);v.setImageResource(res);v.setImageTintList(ColorStateList.valueOf(color));v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);return v;}
+    FrameLayout iconButton(int res,String desc,int color,Runnable r){
+        FrameLayout b=new FrameLayout(activity);b.addView(icon(res,color),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));b.setContentDescription(desc);press(b,24,r);return b;
+    }
+    void cornerBtn(LinearLayout row,int res,String desc,Runnable r){row.addView(iconButton(res,desc,primary(),r),lp(48,48));}
+    void endIcon(TextView v,int res,int color){Drawable d=activity.getDrawable(res).mutate();d.setTint(color);d.setBounds(0,0,dp(18),dp(18));v.setCompoundDrawablesRelative(null,null,d,null);v.setCompoundDrawablePadding(dp(6));}
+    View divider(){View v=new View(activity);v.setBackgroundColor(palette().stroke);return v;}
+    private GradientDrawable topRounded(int color,float radius){GradientDrawable g=new GradientDrawable();g.setColor(color);float r=dp(radius);g.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});return g;}
+    /** Section label with an optional trailing text action, used on Home for Widget / Pintasan / Terakhir. */
+    LinearLayout sectionHeader(String title,String action,Runnable run){
+        LinearLayout row=horizontal();TextView t=text(title,14,MUTE,true);row.addView(t,new LinearLayout.LayoutParams(0,WRAP,1));
+        if(action!=null){TextView a=text(action,13,accent(),true);a.setGravity(Gravity.CENTER);a.setPadding(dp(12),0,dp(12),0);press(a,R_PILL,run);row.addView(a,lp(WRAP,48));}
+        else row.setMinimumHeight(dp(36));
+        return row;
+    }
+    static final class SearchBox {final LinearLayout shell;final EditText field;SearchBox(LinearLayout s,EditText f){shell=s;field=f;}}
+    /** One search field style for Drawer, widget and app pickers. The clear button appears only with text. */
+    SearchBox searchBox(String hint){
+        LinearLayout shell=horizontal();shell.setBackground(rounded(panel(),R_PILL));shell.setPadding(dp(16),0,dp(4),0);
+        shell.addView(icon(R.drawable.ic_search,secondary()),lp(20,20));
+        EditText field=new EditText(activity);field.setSingleLine(true);field.setTextSize(16);field.setTextColor(primary());field.setHintTextColor(secondary());field.setHint(hint);field.setContentDescription(hint);
+        field.setPadding(dp(12),0,dp(8),0);field.setBackgroundColor(Color.TRANSPARENT);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        shell.addView(field,new LinearLayout.LayoutParams(0,dp(52),1));
+        FrameLayout clear=iconButton(R.drawable.ic_close,"Hapus pencarian",secondary(),()->field.setText(""));clear.setVisibility(View.INVISIBLE);shell.addView(clear,lp(48,48));
+        field.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(Editable e){int v=e.length()>0?View.VISIBLE:View.INVISIBLE;if(clear.getVisibility()!=v)clear.setVisibility(v);}});
+        return new SearchBox(shell,field);
+    }
+    /** Segmented control: a panel track with the selected segment filled by the accent. */
+    LinearLayout segmentTrack(){LinearLayout track=horizontal();track.setBackground(rounded(panel(),R_PILL));return track;}
+    TextView segment(LinearLayout track,String label,Runnable r){
+        TextView v=text(label,13,MUTE,true);v.setGravity(Gravity.CENTER);v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);v.setPadding(dp(6),0,dp(6),0);press(v,R_PILL,r);
+        track.addView(v,new LinearLayout.LayoutParams(0,dp(48),1));return v;
+    }
+    void styleSegment(TextView v,boolean selected){v.setBackground(selected?rounded(accent(),R_PILL):null);v.setTextColor(selected?INK:secondary());v.setSelected(selected);}
+    /** AlertDialog tinted with the active palette instead of the stock Material grey. */
+    private final class DotDialog extends AlertDialog.Builder {
+        DotDialog(){super(activity,dialogStyle(activity.themeMode));}
+        @Override public AlertDialog create(){AlertDialog d=super.create();d.setOnShowListener(x->styleDialog(d));return d;}
+    }
+    static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos}[LauncherPalette.sanitize(theme)];}
+    AlertDialog.Builder dialog(){return new DotDialog();}
+    private void styleDialog(AlertDialog d){
+        Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(card(),R_LG),dp(16)));
+        for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){Button b=d.getButton(which);if(b!=null)b.setTextColor(accent());}
+    }
+    /** Animates with a spring; velocity carries the gesture speed into the motion. */
+    ViewPropertyAnimator spring(View v,float damping,float stiffness,float velocity){
+        SpringCurve curve=new SpringCurve(damping,stiffness,velocity);
+        return v.animate().setStartDelay(0).setUpdateListener(null).setDuration(curve.durationMs()).setInterpolator(curve::interpolate);
+    }
+    void scaleTo(View v,float scale){
+        if(v==null)return;
+        if(!activity.motionEnabled()){v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);return;}
+        spring(v,.6f,600,0).scaleX(scale).scaleY(scale).start();
+    }
+    void popIn(View v,float from){if(v!=null&&activity.motionEnabled()){v.setScaleX(from);v.setScaleY(from);scaleTo(v,1f);}}
+    /** Tiles shrink while pressed. StateListAnimator follows the pressed state GridView already sets. */
+    void pressScale(View v){
+        if(!activity.motionEnabled()){v.setStateListAnimator(null);return;}
+        android.animation.StateListAnimator states=new android.animation.StateListAnimator();
+        for(boolean pressed:new boolean[]{true,false}){
+            float to=pressed?.92f:1f;android.animation.AnimatorSet set=new android.animation.AnimatorSet();
+            set.playTogether(android.animation.ObjectAnimator.ofFloat(null,View.SCALE_X,to),android.animation.ObjectAnimator.ofFloat(null,View.SCALE_Y,to));
+            set.setDuration(pressed?90:220);set.setInterpolator(pressed?activity.motionEase:new android.view.animation.OvershootInterpolator(2f));
+            states.addState(pressed?new int[]{android.R.attr.state_pressed}:new int[0],set);
+        }
+        v.setStateListAnimator(states);
+    }
+    /** Bottom sheet that springs in, follows a downward drag on its top bar and slides out on close. */
+    final class SheetDialog extends Dialog {
+        View box;boolean closing,popup;float originX,originY;Runnable onClose;
+        SheetDialog(){super(activity);}
+        @Override public void cancel(){
+            if(closing)return;
+            if(box==null||!isShowing()||!activity.motionEnabled()){super.cancel();return;}
+            closing=true;
+            if(popup){box.animate().setStartDelay(0).translationX(originX).translationY(originY).scaleX(.5f).scaleY(.5f).alpha(0f).setDuration(160).setInterpolator(new android.view.animation.AccelerateInterpolator(1.2f)).withEndAction(()->{if(isShowing())super.cancel();}).withLayer().start();return;}
+            box.animate().setStartDelay(0).translationY(box.getHeight()).setDuration(170).setInterpolator(new android.view.animation.AccelerateInterpolator(1.4f)).withEndAction(()->{if(isShowing())super.cancel();}).start();
+        }
+        void dragWith(View bar){
+            final float[] down=new float[1];final VelocityTracker[] tracker=new VelocityTracker[1];
+            bar.setOnTouchListener((v,e)->{
+                if(closing)return true;
+                MotionEvent raw=MotionEvent.obtain(e);raw.setLocation(e.getRawX(),e.getRawY());
+                switch(e.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:box.animate().cancel();down[0]=e.getRawY()-box.getTranslationY();tracker[0]=VelocityTracker.obtain();tracker[0].addMovement(raw);break;
+                    case MotionEvent.ACTION_MOVE:if(tracker[0]!=null)tracker[0].addMovement(raw);box.setTranslationY(Math.max(0,e.getRawY()-down[0]));break;
+                    case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:
+                        float speed=0;if(tracker[0]!=null){tracker[0].computeCurrentVelocity(1000);speed=tracker[0].getYVelocity();tracker[0].recycle();tracker[0]=null;}
+                        if(e.getActionMasked()==MotionEvent.ACTION_UP&&(box.getTranslationY()>box.getHeight()/4f||speed>dp(700)))cancel();
+                        else if(activity.motionEnabled())spring(box,.8f,500,0).translationY(0).start();else box.setTranslationY(0);
+                        break;
+                }
+                raw.recycle();return true;
+            });
+        }
+    }
+    void dismissSheet(){
+        Dialog d=activity.activeSheet;activity.activeSheet=null;if(d==null)return;
+        // Dismiss listeners are posted; save pending edits now so a recreated activity reads them.
+        if(d instanceof SheetDialog&&((SheetDialog)d).onClose!=null)((SheetDialog)d).onClose.run();
+        if(d.isShowing())d.dismiss();
+    }
+    Runnable dismissThen(Runnable r){return ()->{dismissSheet();r.run();};}
+    /** Bottom sheet anchored above the navigation bar. Tall sheets get a fixed height so lists can scroll. */
+    Dialog sheet(String title,View content,boolean tall){
+        dismissSheet();
+        SheetDialog d=new SheetDialog();d.requestWindowFeature(Window.FEATURE_NO_TITLE);d.setTitle(title);
+        LinearLayout box=vertical();box.setBackground(topRounded(card(),R_LG+4));box.setPadding(dp(20),dp(2),dp(20),dp(16));
+        FrameLayout bar=new FrameLayout(activity);View handle=new View(activity);handle.setBackground(rounded(palette().stroke,2));
+        FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(dp(36),dp(4),Gravity.TOP|Gravity.CENTER_HORIZONTAL);hp.topMargin=dp(8);bar.addView(handle,hp);
+        bar.addView(iconButton(R.drawable.ic_close,"Tutup",secondary(),d::cancel),new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.END));box.addView(bar,lp(MATCH,48));
+        boolean landscape=activity.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int height=tall?Math.round(activity.getResources().getDisplayMetrics().heightPixels*(landscape?.95f:.72f)):WRAP;
+        box.addView(content,new LinearLayout.LayoutParams(MATCH,tall?0:WRAP,tall?1:0));
+        d.setContentView(box);d.box=box;d.dragWith(bar);
+        Window w=d.getWindow();
+        if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setLayout(MATCH,height);w.setGravity(Gravity.BOTTOM);w.setDimAmount(.5f);
+            w.setWindowAnimations(activity.motionEnabled()?R.style.DotSheetFade:0);if(activity.smoothRate()>0){WindowManager.LayoutParams attrs=w.getAttributes();attrs.preferredRefreshRate=activity.smoothRate();w.setAttributes(attrs);}w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+        d.setOnDismissListener(x->{activity.releaseTileRequests(box);if(activity.activeSheet==d)activity.activeSheet=null;});
+        activity.activeSheet=d;
+        // Start on the first laid-out frame: the height is known and building the window cannot eat into the motion.
+        if(activity.motionEnabled()){
+            box.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+                @Override public boolean onPreDraw(){
+                    box.getViewTreeObserver().removeOnPreDrawListener(this);
+                    box.setTranslationY(box.getHeight());
+                    box.animate().setStartDelay(0).translationY(0).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer().start();
+                    return false;
+                }
+            });
+        }
+        d.show();return d;
+    }
+    void sheetRow(LinearLayout body,int res,String label,Runnable action){
+        LinearLayout row=horizontal();row.setPadding(dp(4),0,dp(4),0);row.addView(icon(res,secondary()),lp(22,22));
+        TextView t=text(label,16,WHITE,false);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,WRAP,1);tp.leftMargin=dp(16);row.addView(t,tp);
+        row.setMinimumHeight(dp(52));row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setContentDescription(label);press(row,R_SM,dismissThen(action));body.addView(row,lp(MATCH,WRAP));
+    }
+    void quickAction(LinearLayout row,int res,String label,Runnable action){
+        LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER_HORIZONTAL);cell.setPadding(0,dp(6),0,dp(6));
+        FrameLayout bubble=new FrameLayout(activity);bubble.setBackground(rounded(panel(),R_MD));bubble.addView(icon(res,primary()),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));cell.addView(bubble,lp(52,44));
+        TextView t=text(label,12,MUTE,false);t.setGravity(Gravity.CENTER);t.setMaxLines(2);t.setPadding(dp(2),dp(6),dp(2),0);cell.addView(t,lp(MATCH,WRAP));
+        cell.setContentDescription(label);press(cell,R_MD,dismissThen(action));row.addView(cell,new LinearLayout.LayoutParams(0,WRAP,1));
+    }
+    TextView text(String s,float size,int color,boolean bold){TextView v=new TextView(activity);v.setText(s);v.setTextSize(size);v.setTextColor(color==WHITE?primary():color==MUTE?secondary():color);v.setIncludeFontPadding(false);if(bold)v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));return v;}
+    void press(View v,Runnable click){press(v,R_MD,click);}
+    void press(View v,int radius,Runnable click){v.setClickable(true);v.setFocusable(true);v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,radius)));v.setOnClickListener(x->click.run());}
+    TextView pill(String s,int fg,int bg,Runnable click){
+        TextView v=text(s,14,fg,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(18),dp(12),dp(18),dp(12));v.setBackground(rounded(bg,R_PILL));v.setMinHeight(dp(48));press(v,R_PILL,click);return v;
+    }
+    void gap(LinearLayout l,int height){l.addView(new View(activity),lp(MATCH,height));}
+    void toast(String s){Toast.makeText(activity,s,Toast.LENGTH_SHORT).show();}
+    void hideKeyboard(){View focus=activity.getCurrentFocus();if(focus!=null&&focus.onCheckIsTextEditor()){InputMethodManager imm=(InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(focus.getWindowToken(),0);}}
+    boolean kosmos(){return activity.themeMode==LauncherPalette.KOSMOS;}
+    /** Empty slots show a plus, or a small star on Kosmos. The action is the same. */
+    ImageView emptySlotMark(){return kosmos()?icon(R.drawable.ic_sparkle,accent()):icon(R.drawable.ic_plus,secondary());}
+    PlanetDrawable planet(boolean front,boolean ring){
+        return new PlanetDrawable(DockLayout.opaqueBlend(accent(),panel(),55),DockLayout.opaqueBlend(accent(),surface(),12),ring?(accent()&0xFFFFFF)|0x99000000:0,front,Math.max(1,dp(1.2f)));
+    }
+    int folderPlate(){return DockLayout.opaqueBlend(accent(),panel(),14);}
+    Switch toggle(String label,boolean checked,android.widget.CompoundButton.OnCheckedChangeListener listener){
+        Switch sw=new Switch(activity);sw.setText(label);sw.setTextColor(primary());sw.setTextSize(15);sw.setMinHeight(dp(52));sw.setChecked(checked);sw.setSwitchPadding(dp(12));
+        int[][] states={new int[]{android.R.attr.state_checked},new int[]{}};
+        sw.setThumbTintList(new ColorStateList(states,new int[]{accent(),secondary()}));
+        sw.setTrackTintList(new ColorStateList(states,new int[]{DockLayout.opaqueBlend(accent(),card(),45),palette().stroke}));sw.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
+        sw.setOnCheckedChangeListener(listener);return sw;
+    }
+    void settingRow(LinearLayout container,String title,String subtitle,Runnable action){
+        LinearLayout row=horizontal();row.setPadding(0,dp(12),0,dp(12));row.setMinimumHeight(dp(56));LinearLayout words=vertical();words.addView(text(title,16,WHITE,false));gap(words,4);TextView small=text(subtitle,13,MUTE,false);small.setMaxLines(2);words.addView(small);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.rightMargin=dp(8);row.addView(words,wp);row.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));row.setContentDescription(title+". "+subtitle);press(row,R_SM,action);container.addView(row,lp(MATCH,WRAP));
+    }
+    SeekBar slider(String description,int max,int value,java.util.function.IntConsumer onMove,java.util.function.IntConsumer onDone){
+        SeekBar bar=new SeekBar(activity);bar.setMax(max);bar.setProgress(value);bar.setContentDescription(description);bar.setMinimumHeight(dp(48));
+        bar.setProgressTintList(ColorStateList.valueOf(accent()));bar.setThumbTintList(ColorStateList.valueOf(accent()));bar.setProgressBackgroundTintList(ColorStateList.valueOf(palette().stroke));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            boolean tracking;
+            @Override public void onProgressChanged(SeekBar b,int progress,boolean fromUser){onMove.accept(progress);if(fromUser&&!tracking)onDone.accept(progress);}
+            @Override public void onStartTrackingTouch(SeekBar b){tracking=true;}
+            @Override public void onStopTrackingTouch(SeekBar b){tracking=false;onDone.accept(b.getProgress());}
+        });
+        return bar;
+    }
+}
