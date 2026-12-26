@@ -24,6 +24,27 @@ Compile API 35 (Android 15), target API 34 (Android 14), minimum API 26 (Android
 Android Studio: buka direktori ini, install Android SDK 35, JDK 17 atau yang kompatibel dengan AGP 8.7.3, Sync Gradle; Build > Build APK(s). Tidak ada dependensi runtime pihak ketiga.
 Alternatif Linux: Android SDK build-tools 35.0.0, platform android-35, JDK, zip. Jalankan build-apk.sh dengan ANDROID_HOME, DOT_KEYSTORE dan DOT_KEY_ALIAS. Script meminta password keystore saat signing. APK beta unduhan menggunakan kunci pengujian lokal; build yang lu sign sendiri mungkin perlu uninstall beta dahulu karena signature berbeda. Jangan gunakan kunci pengujian untuk distribusi publik.
 
+## Rilis lewat GitHub Actions
+CI (`.github/workflows/ci.yml`) menjalankan `scripts/check.sh` pada setiap push dan pull request: build APK unsigned, DEX, lalu semua JVM test. Workflow Release (`.github/workflows/release.yml`) menjalankan pemeriksaan yang sama, lalu build dan sign APK dengan keystore milik sendiri yang disimpan sebagai secret. Release hanya berjalan di repo ini, lewat tombol Run workflow atau tag `v*`; tidak pernah untuk pull request atau fork.
+
+Jangan pernah membagikan keystore, teks base64-nya, atau password-nya, dan jangan commit keystore ke repo (`*.jks`, `*.keystore` dan `*.p12` sudah ada di `.gitignore`). Simpan cadangan keystore di tempat pribadi: tanpa kunci yang sama, APK baru tidak bisa meng-update APK lama tanpa uninstall.
+
+1. Ubah keystore menjadi teks base64. Simpan hasilnya di luar folder repo dan hapus setelah disalin ke secret:
+   - Linux atau Termux: `base64 -w0 kunci.jks > ~/kunci.b64`
+   - macOS: `base64 -i kunci.jks -o ~/kunci.b64`
+   - Windows: `certutil -encode kunci.jks %USERPROFILE%\kunci.b64`. Baris `-----BEGIN CERTIFICATE-----` dan `-----END CERTIFICATE-----` boleh ikut disalin; workflow mengabaikannya.
+2. Di GitHub buka Settings → Secrets and variables → Actions → New repository secret, lalu tambahkan:
+   - `DOT_KEYSTORE_BASE64`: seluruh isi `kunci.b64`.
+   - `DOT_KEYSTORE_PASSWORD`: password keystore.
+   - `DOT_KEY_ALIAS`: alias kunci (lihat dengan `keytool -list -keystore kunci.jks`).
+   - `DOT_KEY_PASSWORD`: opsional, isi hanya jika password kunci berbeda dari password keystore.
+
+   Jika secret wajib belum ada, Release berhenti di langkah pertama dan menyebut nama secret yang kurang.
+3. Rilis dari HP: buka repo di browser, tab Actions → Release → Run workflow, pilih branch `main`, lalu tekan Run workflow. Setelah run selesai dengan centang hijau, buka run itu dan unduh `DotLauncher-v<versionName>.apk` dari bagian Artifacts (harus login GitHub). Unduhannya langsung berupa APK, bukan zip. Artifact terhapus setelah masa simpan repo (default 90 hari). Ringkasan run menampilkan SHA-256 sertifikat penanda tangan; nilainya harus sama di setiap rilis.
+4. Rilis publik lewat tag: naikkan `versionName` dan `versionCode` di `app/build.gradle` dan di baris manifest `build-apk.sh` (Release gagal jika versionName keduanya beda), commit, lalu push tag berawalan `v`, misalnya `git tag v3.9 && git push origin v3.9`. Release membuat GitHub Release untuk tag itu dengan APK terlampir, memakai GITHUB_TOKEN bawaan (tanpa token pribadi). Tag yang mengandung `beta` (misalnya `v4.0-beta1`) ditandai pre-release. APK ada di halaman Releases, bagian Assets. Dari HP tanpa git: Releases → Draft a new release, buat tag baru `v…` (untuk beta centang Set as a pre-release), lalu Publish release; workflow melampirkan APK ke rilis itu beberapa menit kemudian.
+
+Di komputer sendiri, `scripts/check.sh` (output di `build/check`) berjalan tanpa kunci. `build-apk.sh` tetap meminta password; untuk signing tanpa prompt, set `DOT_KEYSTORE_PASSWORD` dan, jika password kunci berbeda, `DOT_KEY_PASSWORD`. Script tidak pernah mencetak password.
+
 ## Perubahan 1.1
 Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars normal untuk startup. Wallpaper tidak aktif secara default; dapat diaktifkan melalui pengaturan Dot. Jika home gagal dimuat, detail exception ditampilkan dan dapat disalin. APK menggunakan sertifikat yang sama dengan v1.0 sehingga dapat di-update. Penyebab crash HyperOS v1.0 belum diketahui tanpa log perangkat.
 
