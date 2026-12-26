@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     final DrawerScreen drawerScreen=new DrawerScreen(this);
     final HomeScreen homeScreen=new HomeScreen(this);
     final Gestures gestures=new Gestures(this);
+    final Diagnostics diagnostics=new Diagnostics(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -73,16 +74,12 @@ public class MainActivity extends Activity {
     int abortedScans=0;
     long backgroundIconCancelled=0;
     final java.util.concurrent.atomic.AtomicLong iconDecodes=new java.util.concurrent.atomic.AtomicLong();
-    private long idleStart=-1,idleCpu,idleDecodes;
-    private int idleScans;
     final Runnable retryIconLoads=()->{if(visible&&!this.startupFailed&&!isDestroyed()){appIcons.resumeVisibleIcons(root);appIcons.resumeSheetIcons();}};
-    private final Runnable idleEnd=()->finishIdleTest();
     long lastScanMillis=0; int memoryTrims=0,scanFailures=0;
     private long prefsResetEpoch;
     final Runnable delayedScan=()->{if(visible)catalog.refreshApps();};
     int homeBuilds=0, drawerBuilds=0, appScans=0, lastSurface=-1;
     long iconHits=0,iconMisses=0,iconCancelled=0,iconRetained=0;
-    private FrameStats captureStats; private HandlerThread metricThread; private Window.OnFrameMetricsAvailableListener metricListener;
     final Handler mainHandler=new Handler(Looper.getMainLooper());
     ScrollView homeScroll,settingsScroll;
     boolean reduceMotion, gestureCandidate, gestureDragging, consumeGesture, verticalCandidate, tabCandidate, tabDragging;
@@ -124,9 +121,9 @@ public class MainActivity extends Activity {
     static WeakReference<MainActivity> latest;
     final ThreadPoolExecutor iconLoader=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new LinkedBlockingQueue<Runnable>(96));
     final HashMap<String,Future<?>> pendingLoads=new HashMap<>();
-    private static final int MIB=1024*1024;
+    static final int MIB=1024*1024;
     volatile IconPack iconPack;
-    private int cacheLimit=24*MIB;
+    int cacheLimit=24*MIB;
     final android.util.LruCache<String,Bitmap> iconCache=new android.util.LruCache<String,Bitmap>(24*MIB){
         @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
     };
@@ -219,7 +216,7 @@ public class MainActivity extends Activity {
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
-    @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;gestures.resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
+    @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);diagnostics.stopIdleTest(false);if(diagnostics.metricListener!=null)diagnostics.stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;gestures.resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
     @Override protected void onStop(){visible=false;if(!startupFailed)drawerScreen.resetDrawerSearch();mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
@@ -236,7 +233,7 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
-    @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();stopFrameCapture(false);super.onDestroy();}
+    @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();diagnostics.stopFrameCapture(false);super.onDestroy();}
     @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){settingsScreen.backSettings();}else if(drawer)homeScreen.showHome();else if(dockEdit)dockBar.setDockEdit(false);else if(!isDefault())finish();}
     Dialog activeSheet;
     void activateScreen(LinearLayout next,boolean isDrawer){
@@ -492,64 +489,6 @@ public class MainActivity extends Activity {
         if(attrs.preferredRefreshRate!=rate){attrs.preferredRefreshRate=rate;getWindow().setAttributes(attrs);}
     }
     boolean prebuilding;
-    void startIdleTest(){
-        if(idleStart>=0||metricListener!=null){ui.toast("Pengukuran sedang berjalan");return;}
-        homeScreen.showHome();idleCpu=android.os.Process.getElapsedCpuTime();idleStart=SystemClock.elapsedRealtime();
-        idleScans=appScans;idleDecodes=iconDecodes.get();
-        ui.toast("Diam di Home selama 60 detik. Sentuhan atau keluar Home membatalkan.");
-        mainHandler.postDelayed(idleEnd,60000);
-    }
-    void stopIdleTest(boolean notify){
-        if(idleStart<0)return;
-        idleStart=-1;mainHandler.removeCallbacks(idleEnd);
-        if(notify)ui.toast("Uji idle dibatalkan");
-    }
-    private void finishIdleTest(){
-        if(idleStart<0||!visible||drawer||settingsOpen){stopIdleTest(false);return;}
-        long wall=SystemClock.elapsedRealtime()-idleStart,cpu=Math.max(0,android.os.Process.getElapsedCpuTime()-idleCpu);
-        String report=String.format(Locale.US,"Durasi: %.1f detik%nCPU proses Dot: %d ms (%.2f%% satu core rata-rata)%nScan aplikasi: %d%nDecode ikon: %d%nMode: %s%nIni aktivitas CPU, bukan pengukuran energi atau baterai. Layar dan proses aplikasi lain tidak dihitung.",wall/1000.0,cpu,BatteryPolicy.cpuPercent(cpu,wall),appScans-idleScans,iconDecodes.get()-idleDecodes,extraSaver||systemSaver?"Hemat":"Normal");
-        stopIdleTest(false);prefs.edit().putString("idle_report",report).apply();ui.toast("Uji idle selesai. Buka Hasil uji idle.");
-    }
-    void showIdleReport(){
-        String report=prefs.getString("idle_report","Belum ada hasil. Jalankan uji idle 60 detik.");
-        ui.dialog().setTitle("Uji idle Dot").setMessage(report).setPositiveButton("Salin",(d,w)->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot idle",report));ui.toast("Hasil disalin");}).setNegativeButton("Tutup",null).show();
-    }
-    private int measuredHomeBuilds,measuredDrawerBuilds,measuredScans,measuredMotion,measuredSettles,measuredOpens,measuredCloses,measuredTabs;private long measuredHits,measuredMisses,measuredCancelled,measuredRetained;
-    void startFrameCapture(){
-        if(metricListener!=null||idleStart>=0){ui.toast("Pengukuran sedang berjalan");return;}
-        try{
-            captureStats=new FrameStats();
-            measuredHomeBuilds=homeBuilds;measuredDrawerBuilds=drawerBuilds;measuredScans=appScans;measuredHits=iconHits;measuredMisses=iconMisses;measuredCancelled=iconCancelled;measuredRetained=iconRetained;measuredMotion=motionTransitions;measuredSettles=motionSettles;measuredOpens=gestureOpens;measuredCloses=gestureCloses;measuredTabs=tabSwipes;
-            metricThread=new HandlerThread("Dot-frame-metrics",android.os.Process.THREAD_PRIORITY_BACKGROUND);metricThread.start();
-            final FrameStats current=captureStats;
-            final long endAt=SystemClock.elapsedRealtime()+20000;
-            metricListener=(window,metrics,dropped)->{
-                if(SystemClock.elapsedRealtime()>endAt)return;
-                long deadline=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.DEADLINE):-1;
-                long gpu=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.GPU_DURATION):-1;
-                current.addDetailed(metrics.getMetric(FrameMetrics.TOTAL_DURATION),dropped,deadline,metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME)==1,
-                        metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),metrics.getMetric(FrameMetrics.DRAW_DURATION),gpu);
-            };
-            getWindow().addOnFrameMetricsAvailableListener(metricListener,new Handler(metricThread.getLooper()));
-            homeScreen.showHome();ui.toast("Ukur 20 detik: pindah Home/Drawer dan scroll.");
-            mainHandler.postDelayed(captureEnd,20000);
-        }catch(RuntimeException ex){stopFrameCapture(false);ui.toast("Pengukuran frame tidak tersedia di perangkat.");}
-    }
-    private final Runnable captureEnd=()->stopFrameCapture(true);
-    private void stopFrameCapture(boolean save){
-        mainHandler.removeCallbacks(captureEnd);
-        if(metricListener!=null){try{getWindow().removeOnFrameMetricsAvailableListener(metricListener);}catch(RuntimeException ignored){}metricListener=null;}
-        if(metricThread!=null){metricThread.quitSafely();metricThread=null;}
-        if(save&&captureStats!=null){
-            String report=String.format(Locale.US,"%s%nHome dibangun: %d%nDrawer dibangun: %d%nScan aplikasi: %d%nCache hit: %d · miss: %d · dibatalkan: %d%nIkon tetap dipakai: %d%nCache: %.1f MiB / %d MiB%nAplikasi terdeteksi: %d%nScan terakhir: %d ms%nMemory trim: %d%nTransisi: %d · settle: %d%nSwipe buka: %d · tutup: %d%nSwipe tab: %d%nHanya frame milik jendela Dot; bukan FPS sistem atau aplikasi lain.",captureStats.summary(),homeBuilds-measuredHomeBuilds,drawerBuilds-measuredDrawerBuilds,appScans-measuredScans,iconHits-measuredHits,iconMisses-measuredMisses,iconCancelled-measuredCancelled,iconRetained-measuredRetained,iconCache.size()/(double)MIB,cacheLimit/MIB,apps.size(),lastScanMillis,memoryTrims,motionTransitions-measuredMotion,motionSettles-measuredSettles,gestureOpens-measuredOpens,gestureCloses-measuredCloses,tabSwipes-measuredTabs);
-            prefs.edit().putString("frame_report",report).apply();ui.toast("Pengukuran selesai. Buka Hasil pengukuran.");
-        }
-        captureStats=null;
-    }
-    void showPerformanceReport(){
-        String report=prefs.getString("frame_report","Belum ada hasil. Jalankan ukur kelancaran 20 detik, kemudian scroll dan pindah layar.");
-        ui.dialog().setTitle("Performance report").setMessage(report).setPositiveButton("Salin",(d,w)->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot performance",report));ui.toast("Hasil disalin");}).setNegativeButton("Tutup",null).show();
-    }
     @Override public boolean dispatchTouchEvent(MotionEvent e){return gestures.dispatchTouchEvent(e);}
     /** The activity's own dispatch to the views, for the gesture handler to pass events on. */
     boolean superDispatchTouchEvent(MotionEvent e){return super.dispatchTouchEvent(e);}

@@ -49,7 +49,7 @@ final class Gestures extends Ui {
         if(action==MotionEvent.ACTION_DOWN){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);float rate=activity.smoothRate();if(rate>0)activity.applyRefreshRate(rate);}
         else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,1500);}
         if(action==MotionEvent.ACTION_DOWN){
-            activity.stopIdleTest(true);
+            activity.diagnostics.stopIdleTest(true);
             if(activity.activeDockDrag!=null){activity.dockBar.highlightDock(-1);activity.activeDockDrag=null;}
             activity.dockBar.clearHeld();activity.drawerTouchDown=activity.drawer&&!activity.settingsOpen&&activity.grid!=null;int dockAt=activity.dockBar.dockSlotAtRaw(e.getRawX(),e.getRawY());activity.homeDockTouchDown=dockAt>=0;
             activity.dockSwipeTarget=null;if(activity.homeDockTouchDown&&activity.dockSecondary){String target=activity.dockSwipeActions.get(activity.homeDock.get(dockAt));if(target!=null&&!activity.hidden.contains(target))activity.dockSwipeTarget=activity.find(target);}

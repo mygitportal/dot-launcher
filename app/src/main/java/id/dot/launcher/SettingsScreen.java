@@ -192,12 +192,12 @@ final class SettingsScreen extends Ui {
             LinearLayout battery=settingsCard(body,"BATERAI");
             battery.addView(toggle("Hemat ekstra",activity.extraSaver,(b,v)->{activity.extraSaver=v;activity.prefs.edit().putBoolean("extra_saver",v).apply();activity.invalidateBoth();activity.wallpapers.refreshParallaxZoom();if(v){activity.resetMotion(activity.screen);activity.resetMotion(activity.drawerPage);}redisplaySettings();}),lp(MATCH,WRAP));
             battery.addView(text("Normal: scan fallback 10 menit saat kembali ke launcher. Hemat ekstra atau Battery Saver Android: 30 menit, animasi launcher nonaktif. Perubahan aplikasi tetap memicu refresh saat aktif.",12,MUTE,false));
-            settingRow(battery,"Uji idle 60 detik","Ukur CPU proses Dot tanpa animasi atau interaksi",activity::startIdleTest);
-            settingRow(battery,"Hasil uji idle","CPU proses, scan, decode ikon; bukan persentase baterai",activity::showIdleReport);
+            settingRow(battery,"Uji idle 60 detik","Ukur CPU proses Dot tanpa animasi atau interaksi",activity.diagnostics::startIdleTest);
+            settingRow(battery,"Hasil uji idle","CPU proses, scan, decode ikon; bukan persentase baterai",activity.diagnostics::showIdleReport);
             settingRow(battery,"Diagnostik kerja launcher","Scan dibatalkan: "+activity.abortedScans+" · decode ikon: "+activity.iconDecodes.get(),()->dialog().setTitle("Aktivitas launcher").setMessage("Scan dibatalkan saat tidak aktif: "+activity.abortedScans+"\nPermintaan ikon dibatalkan saat pause: "+activity.backgroundIconCancelled+"\nDecode ikon dimulai: "+activity.iconDecodes.get()+"\nAntrean ikon: "+activity.iconLoader.getQueue().size()+"\nCPU proses sejak mulai: "+android.os.Process.getElapsedCpuTime()+" ms\nTidak mengukur mAh atau konsumsi daya perangkat.").setPositiveButton("Tutup",null).show());
             LinearLayout perf=settingsCard(body,"PERFORMA");
-            settingRow(perf,"Ukur kelancaran 20 detik","Frame time dan deadline Android",activity::startFrameCapture);
-            settingRow(perf,"Hasil pengukuran","Laporan frame time, scan dan cache",activity::showPerformanceReport);
+            settingRow(perf,"Ukur kelancaran 20 detik","Frame time dan deadline Android",activity.diagnostics::startFrameCapture);
+            settingRow(perf,"Hasil pengukuran","Laporan frame time, scan dan cache",activity.diagnostics::showPerformanceReport);
             settingRow(perf,"Diagnostik katalog","Scan terakhir: "+activity.lastScanMillis+" ms · gagal beruntun: "+activity.scanFailures,()->dialog().setTitle("Katalog aplikasi").setMessage("Aplikasi: "+activity.apps.size()+"\nScan aktif: "+activity.loadingApps+"\nGagal beruntun: "+activity.scanFailures+"\nCache ikon: "+(activity.iconCache.size()/1024)+" KiB\nKatalog sebelumnya dipertahankan jika scan gagal.").setPositiveButton("Tutup",null).show());
             settingRow(perf,"Statistik buka aplikasi","Waktu dispatch ke Android, bukan cold-start aplikasi",()->dialog().setTitle("Dispatch launcher").setMessage(activity.launchStats.summary()).setPositiveButton("Tutup",null).show());
             LinearLayout about=settingsCard(body,"TENTANG DOT");about.addView(text("Dot Launcher 3.9 beta · Native offline",15,WHITE,true));gap(about,8);
