@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     final Ui ui=new Ui(this);
     final BackupFiles backupFiles=new BackupFiles(this);
     final Wallpapers wallpapers=new Wallpapers(this);
+    final Widgets widgets=new Widgets(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     private String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -56,9 +57,9 @@ public class MainActivity extends Activity {
     DockDrag activeDockDrag;private int highlightedDockSlot=-1;
     private static final class DockDrag {final String key;final boolean fromDrawer;boolean dropped;int oldSlot=-1,targetSlot=-1;DockDrag(String key,boolean fromDrawer){this.key=key;this.fromDrawer=fromDrawer;}}
     private boolean drawerDataDirty=true;
-    private volatile boolean visible=false;
+    volatile boolean visible=false;
     private boolean returnHomeOnResume=false, defaultHomeKnown=false, defaultHome=false;
-    private volatile int workEpoch;
+    volatile int workEpoch;
     private boolean extraSaver=false,systemSaver=false;
     private int abortedScans=0;
     private long backgroundIconCancelled=0;
@@ -88,11 +89,11 @@ public class MainActivity extends Activity {
     private int motionTransitions=0, motionSettles=0, gestureOpens=0,gestureCloses=0,tabSwipes=0;
     private final LinkedHashSet<String> recent=new LinkedHashSet<>();
     private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
-    private AppWidgetHost widgetHost; private AppWidgetManager widgetManager;
-    private AppWidgetHostView widgetView; private int widgetId=-1,pendingWidgetId=-1,widgetHeight=140;
-    private static final int REQ_WIDGET_BIND=71,REQ_WIDGET_CONFIG=72,HOST_ID=181;
-    private boolean widgetsReady=false;
-    private int widgetPickerRequest; private Dialog widgetPickerDialog;
+    AppWidgetHost widgetHost; AppWidgetManager widgetManager;
+    int widgetId=-1,pendingWidgetId=-1,widgetHeight=140;
+    static final int REQ_WIDGET_BIND=71,REQ_WIDGET_CONFIG=72,HOST_ID=181;
+    boolean widgetsReady=false;
+    int widgetPickerRequest; Dialog widgetPickerDialog;
     private final ArrayList<TextView> filterChips=new ArrayList<>();
     private final ArrayList<Integer> filterIds=new ArrayList<>();
     int drawerFilter=0, drawerTabMask=DrawerTabs.DEFAULT_MASK,selectedCategory=AppCategories.ALL,settingsPage=0;
@@ -255,8 +256,8 @@ public class MainActivity extends Activity {
         }
         if(request==REQ_WIDGET_BIND||request==REQ_WIDGET_CONFIG){
             if(pendingWidgetId<0)return;
-            if(result!=RESULT_OK){cancelPendingWidget();return;}
-            if(request==REQ_WIDGET_BIND)configurePendingWidget();else finishPendingWidget();
+            if(result!=RESULT_OK){widgets.cancelPendingWidget();return;}
+            if(request==REQ_WIDGET_BIND)widgets.configurePendingWidget();else widgets.finishPendingWidget();
         }
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}if(root!=null&&!startupFailed){if(drawer||settingsOpen)showHomeContent();else renderFavorites();}}
@@ -342,7 +343,7 @@ public class MainActivity extends Activity {
     }
     boolean parallaxEnabled=true;
     private final android.animation.ValueAnimator.AnimatorUpdateListener parallaxUpdate=a->wallpapers.syncParallax();
-    private void showHome(){
+    void showHome(){
         boolean animate=drawer&&!settingsOpen&&visible;
         showHomeContent();if(animate)enterMotion(-1);
     }
@@ -455,7 +456,7 @@ public class MainActivity extends Activity {
         }
         // Weighted central area keeps the dock and search at thumb height, even at large font scales.
         ScrollView content=new ScrollView(this);homeScroll=content;content.setFillViewport(true);content.setVerticalScrollBarEnabled(false);LinearLayout body=ui.vertical();
-        if(widgetId>=0)renderWidget(body);
+        if(widgetId>=0)widgets.renderWidget(body);
         pins=null;recentRow=null;
         if(showShortcuts){
             body.addView(ui.sectionHeader("Pintasan","Kelola",()->openDrawerFilter(1)),ui.lp(MATCH,WRAP));
@@ -1338,7 +1339,7 @@ public class MainActivity extends Activity {
             bindTile(tile,filtered.get(p-folderTiles.size()));return tile.view;
         }
     }
-    private void checkScanEpoch(int epoch){
+    void checkScanEpoch(int epoch){
         if(!BatteryPolicy.activeEpoch(visible,workEpoch,epoch)||Thread.currentThread().isInterrupted())throw new CancellationException();
     }
     private void refreshApps(){
@@ -1595,158 +1596,6 @@ public class MainActivity extends Activity {
             });
         }catch(RuntimeException ex){ui.toast("Shortcut tidak tersedia pada konfigurasi ini.");}
     }
-    private Bundle widgetOptions(){
-        Bundle opts=new Bundle();int width=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density)-48;
-        opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,Math.max(100,width));opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,Math.max(100,width));
-        opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,widgetHeight);opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,widgetHeight);opts.putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN);return opts;
-    }
-    private void renderWidget(LinearLayout body){
-        body.addView(ui.sectionHeader("Widget","Kelola",this::manageWidget),ui.lp(MATCH,WRAP));
-        try{
-            if(!widgetsReady)throw new IllegalStateException("Widget service unavailable");
-            AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(widgetId);if(info==null)throw new IllegalStateException("Widget provider unavailable");
-            if(widgetView==null||widgetView.getAppWidgetId()!=widgetId){widgetView=widgetHost.createView(this,widgetId,info);}
-            android.view.ViewParent old=widgetView.getParent();if(old instanceof android.view.ViewGroup)((android.view.ViewGroup)old).removeView(widgetView);
-            widgetView.setBackground(ui.rounded(ui.card(),R_LG));widgetView.setClipToOutline(true);body.addView(widgetView,ui.lp(MATCH,widgetHeight));
-            Bundle desired=widgetOptions(), current=widgetManager.getAppWidgetOptions(widgetId);
-            if(current==null||current.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,-1)!=desired.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)||current.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,-1)!=desired.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT))widgetManager.updateAppWidgetOptions(widgetId,desired);
-        }catch(RuntimeException ex){TextView error=ui.text("Widget tidak tersedia. Ketuk Kelola untuk menghapus atau mengganti.",13,MUTE,false);error.setPadding(ui.dp(16),ui.dp(14),ui.dp(16),ui.dp(14));error.setBackground(ui.rounded(ui.card(),R_MD));body.addView(error,ui.lp(MATCH,WRAP));android.util.Log.w("DotLauncher","Widget display unavailable",ex);}
-        ui.gap(body,16);
-    }
-    private void manageWidget(){
-        if(!widgetsReady){ui.toast("Layanan widget tidak tersedia");return;}
-        if(widgetId<0){selectWidget();return;}
-        String[] actions={"Tinggi 120 dp","Tinggi 180 dp","Tinggi 240 dp","Hapus widget"};
-        ui.dialog().setTitle("Widget home").setItems(actions,(d,n)->{
-            if(n==3){try{widgetHost.deleteAppWidgetId(widgetId);}catch(RuntimeException ignored){}widgetId=-1;widgetView=null;invalidateHome();prefs.edit().remove("widget_id").apply();ui.toast("Widget dihapus");if(!settingsOpen)showHome();}
-            else{widgetHeight=new int[]{120,180,240}[n];prefs.edit().putInt("widget_height",widgetHeight).apply();invalidateHome();if(!settingsOpen)showHome();}
-        }).show();
-    }
-    private static final class WidgetChoice {
-        final AppWidgetProviderInfo provider;
-        final String title,app,pkg;
-        final WidgetSearchIndex index;
-        WidgetChoice(AppWidgetProviderInfo provider,String title,String app,String pkg){
-            this.provider=provider;this.title=title;this.app=app;this.pkg=pkg;
-            index=new WidgetSearchIndex(title,app,pkg);
-        }
-    }
-    private void selectWidget(){
-        if(!visible||!widgetsReady)return;
-        if(pendingWidgetId>=0)cancelPendingWidget();
-        final int request=++widgetPickerRequest,epoch=workEpoch;
-        final View source=root;
-        if(widgetPickerDialog!=null&&widgetPickerDialog.isShowing())widgetPickerDialog.dismiss();
-        try{loader.execute(()->{
-            ArrayList<WidgetChoice> choices=new ArrayList<>();
-            try{
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                checkScanEpoch(epoch);
-                PackageManager pm=getPackageManager();
-                HashMap<String,String> appsByPackage=new HashMap<>();
-                List<AppWidgetProviderInfo> providers=widgetManager.getInstalledProviders();
-                if(providers!=null)for(AppWidgetProviderInfo info:providers){
-                    checkScanEpoch(epoch);
-                    if(info==null||info.provider==null)continue;
-                    String pkg=info.provider.getPackageName(),app=appsByPackage.get(pkg);
-                    if(app==null){
-                        try{CharSequence label=pm.getApplicationLabel(pm.getApplicationInfo(pkg,0));app=label==null?pkg:label.toString();}
-                        catch(PackageManager.NameNotFoundException|RuntimeException unavailable){app=pkg;}
-                        appsByPackage.put(pkg,app);
-                    }
-                    String title;
-                    try{CharSequence label=info.loadLabel(pm);title=label==null?app:label.toString();}
-                    catch(RuntimeException unavailable){title=app;}
-                    choices.add(new WidgetChoice(info,title,app,pkg));
-                }
-                Collator coll=Collator.getInstance();
-                choices.sort((x,y)->{int c=coll.compare(x.app,y.app);if(c==0)c=coll.compare(x.title,y.title);return c!=0?c:x.provider.provider.flattenToString().compareTo(y.provider.provider.flattenToString());});
-            }catch(CancellationException cancel){return;}catch(RuntimeException ex){android.util.Log.w("DotLauncher","Widget catalog unavailable",ex);}
-            runOnUiThread(()->{
-                if(isFinishing()||isDestroyed()||startupFailed||!BatteryPolicy.activeEpoch(visible,workEpoch,epoch)||request!=widgetPickerRequest||root!=source)return;
-                if(choices.isEmpty()){ui.toast("Tidak ada widget yang dapat dipilih");return;}
-                showWidgetPicker(choices);
-            });
-        });}catch(RejectedExecutionException ignored){ui.toast("Pemilih widget tidak tersedia");}
-    }
-    private void showWidgetPicker(ArrayList<WidgetChoice> choices){
-        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout page=ui.vertical();page.setFocusableInTouchMode(true);page.setBackgroundColor(ui.surface());page.setPadding(ui.dp(18),ui.dp(14),ui.dp(18),ui.dp(10));
-        LinearLayout header=ui.horizontal();ui.cornerBtn(header,R.drawable.ic_close,"Tutup pemilih widget",dialog::dismiss);
-        TextView heading=ui.text("Pilih widget",24,WHITE,true);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,WRAP,1);hp.leftMargin=ui.dp(8);header.addView(heading,hp);page.addView(header,ui.lp(MATCH,WRAP));ui.gap(page,14);
-        SearchBox searchBox=ui.searchBox("Cari aplikasi atau widget");EditText field=searchBox.field;page.addView(searchBox.shell,ui.lp(MATCH,52));ui.gap(page,8);
-        TextView count=ui.text("",13,MUTE,false);count.setPadding(ui.dp(4),ui.dp(5),0,ui.dp(7));page.addView(count,ui.lp(MATCH,WRAP));
-        FrameLayout results=new FrameLayout(this);ListView list=new ListView(this);list.setDivider(new ColorDrawable(LauncherPalette.get(themeMode).stroke));list.setDividerHeight(ui.dp(1));list.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,ui.rounded(Color.WHITE,R_SM)));list.setContentDescription("Daftar widget yang tersedia");
-        results.addView(list,new FrameLayout.LayoutParams(MATCH,MATCH));
-        TextView empty=ui.text("Tidak ada widget yang cocok.\nCoba kata kunci lain.",15,MUTE,false);empty.setGravity(Gravity.CENTER);empty.setPadding(ui.dp(20),ui.dp(12),ui.dp(20),ui.dp(12));results.addView(empty,new FrameLayout.LayoutParams(MATCH,MATCH));list.setEmptyView(empty);
-        page.addView(results,new LinearLayout.LayoutParams(MATCH,0,1));
-        ArrayList<WidgetChoice> matches=new ArrayList<>(choices);
-        BaseAdapter adapter=new BaseAdapter(){
-            public int getCount(){return matches.size();}
-            public Object getItem(int position){return matches.get(position);}
-            public long getItemId(int position){return position;}
-            public View getView(int position,View old,ViewGroup parent){
-                LinearLayout row;
-                if(old instanceof LinearLayout&&old.getTag() instanceof TextView[]){row=(LinearLayout)old;}
-                else{
-                    row=ui.vertical();row.setPadding(ui.dp(6),ui.dp(12),ui.dp(6),ui.dp(12));row.setMinimumHeight(ui.dp(68));
-                    TextView title=ui.text("",16,WHITE,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);row.addView(title,ui.lp(MATCH,WRAP));ui.gap(row,4);
-                    TextView detail=ui.text("",12,MUTE,false);detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);row.addView(detail,ui.lp(MATCH,WRAP));row.setTag(new TextView[]{title,detail});
-                }
-                WidgetChoice choice=matches.get(position);TextView[] labels=(TextView[])row.getTag();
-                labels[0].setText(choice.title);labels[1].setText(choice.app.equals(choice.pkg)?choice.pkg:choice.app+" · "+choice.pkg);
-                row.setContentDescription(choice.title+", "+choice.app);return row;
-            }
-        };
-        list.setAdapter(adapter);count.setText(matches.size()+" widget");
-        field.addTextChangedListener(new TextWatcher(){
-            public void beforeTextChanged(CharSequence s,int start,int c,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int c){
-                SearchIndex.Query q=new SearchIndex.Query(s.toString());matches.clear();
-                if(q.empty())matches.addAll(choices);
-                else{
-                    TreeMap<Integer,ArrayList<WidgetChoice>> ranked=new TreeMap<>();
-                    for(WidgetChoice choice:choices){int rank=choice.index.score(q);if(rank>=0)ranked.computeIfAbsent(rank,k->new ArrayList<>()).add(choice);}
-                    for(ArrayList<WidgetChoice> bucket:ranked.values())matches.addAll(bucket);
-                }
-                adapter.notifyDataSetChanged();list.setSelection(0);count.setText(matches.size()+" dari "+choices.size()+" widget");
-            }
-            public void afterTextChanged(Editable e){}
-        });
-        field.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){InputMethodManager ime=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(field.getWindowToken(),0);return true;}return false;});
-        list.setOnItemClickListener((parent,view,position,id)->{
-            if(position<0||position>=matches.size()||!visible)return;
-            WidgetChoice chosen=matches.get(position);
-            dialog.dismiss();bindWidget(chosen.provider);
-        });
-        dialog.setContentView(page);dialog.setOnDismissListener(d->{if(widgetPickerDialog==dialog)widgetPickerDialog=null;});
-        widgetPickerDialog=dialog;dialog.show();
-        Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(ui.surface()));window.setLayout(MATCH,MATCH);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
-        page.requestFocus();
-    }
-    private void bindWidget(AppWidgetProviderInfo info){
-        try{
-            pendingWidgetId=widgetHost.allocateAppWidgetId();prefs.edit().putInt("pending_widget",pendingWidgetId).apply();
-            if(widgetManager.bindAppWidgetIdIfAllowed(pendingWidgetId,info.getProfile(),info.provider,widgetOptions()))configurePendingWidget();
-            else{
-                Intent request=new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
-                request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidgetId);request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,info.provider);request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE,info.getProfile());request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS,widgetOptions());
-                startActivityForResult(request,REQ_WIDGET_BIND);
-            }
-        }catch(RuntimeException ex){cancelPendingWidget();ui.toast("HyperOS belum mengizinkan widget ini.");}
-    }
-    private void configurePendingWidget(){
-        try{AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(pendingWidgetId);if(info==null){cancelPendingWidget();ui.toast("Binding widget gagal");return;}
-            if(info.configure!=null)widgetHost.startAppWidgetConfigureActivityForResult(this,pendingWidgetId,0,REQ_WIDGET_CONFIG,null);
-            else finishPendingWidget();
-        }catch(RuntimeException ex){cancelPendingWidget();ui.toast("Konfigurasi widget tidak tersedia.");}
-    }
-    private void finishPendingWidget(){
-        if(pendingWidgetId<0)return;
-        try{if(widgetManager.getAppWidgetInfo(pendingWidgetId)==null){cancelPendingWidget();ui.toast("Widget tidak terikat.");return;}}catch(RuntimeException ex){cancelPendingWidget();ui.toast("Widget gagal dimuat.");return;}
-        widgetId=pendingWidgetId;pendingWidgetId=-1;widgetView=null;invalidateHome();prefs.edit().putInt("widget_id",widgetId).remove("pending_widget").apply();showHome();
-    }
-    private void cancelPendingWidget(){if(pendingWidgetId>=0){try{if(widgetHost!=null)widgetHost.deleteAppWidgetId(pendingWidgetId);}catch(RuntimeException ignored){}pendingWidgetId=-1;prefs.edit().remove("pending_widget").apply();}}
     private static final String[] PAGE_TITLES={"Pengaturan","Home & Dock","App Drawer","Tampilan","Aplikasi & data","Sistem & performa","Jam"};
     private static final String[] PAGE_SUBTITLES={"Personalisasi launcher","Pintasan, search, dock dan cara membuka drawer","Tab, kategori, grid dan search","Tema, ikon dan gerakan","Widget, aplikasi tersembunyi, riwayat","Kompatibilitas, pengukuran dan diagnostik","Model jam dan tanggal di Home"};
     private void showOptions(){
@@ -1881,7 +1730,7 @@ public class MainActivity extends Activity {
             motions.addView(ui.toggle("Kurangi animasi launcher",reduceMotion,(b,v)->{reduceMotion=v;prefs.edit().putBoolean("reduce_motion",v).apply();if(v)resetMotion(screen);invalidateBoth();wallpapers.refreshParallaxZoom();}),ui.lp(MATCH,WRAP));motions.addView(ui.text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
         }else if(settingsPage==4){
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
-            ui.settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",this::manageWidget);
+            ui.settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",widgets::manageWidget);
             ui.settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",this::manageHidden);
             ui.settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{scanFailures=0;appsDirty=true;refreshApps();ui.toast("Memperbarui aplikasi");});
             LinearLayout backup=settingsCard(body,"BACKUP");
