@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
     }
     private boolean settingsOpen=false, settingsFromDrawer=false;
     private EditText search;private LinearLayout searchShell;private View searchGap;
-    private GridView grid;private FrameLayout drawerPage;private TextView emptyState,jumpButton;private ScrollRail scrollRail;private boolean drawerScrolling;
+    private GridView grid;private FrameLayout drawerPage;private TextView emptyState,jumpButton,calcRow;private ScrollRail scrollRail;private boolean drawerScrolling;
     private TextView resultCount;
     private AppAdapter adapter;
     private final ArrayList<App> apps=new ArrayList<>(), filtered=new ArrayList<>();
@@ -237,6 +237,10 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
         if(request==50){defaultHomeKnown=false;showHome();return;}
+        if(request==REQ_BACKUP_SAVE||request==REQ_BACKUP_OPEN){
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null){if(request==REQ_BACKUP_SAVE)writeBackup(data.getData());else readBackup(data.getData());}
+            return;
+        }
         if(request==REQ_WIDGET_BIND||request==REQ_WIDGET_CONFIG){
             if(pendingWidgetId<0)return;
             if(result!=RESULT_OK){cancelPendingWidget();return;}
@@ -438,7 +442,7 @@ public class MainActivity extends Activity {
     private void invalidateHome(){releaseTileRequests(pins);releaseTileRequests(dock);releaseTileRequests(recentRow);homeRoot=null;pins=null;dock=null;recentRow=null;homeScroll=null;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();}
     private void invalidateDrawer(){
         if(grid!=null&&lastQuery.trim().isEmpty())tabPositions.save(drawerFilter,grid.getFirstVisiblePosition());
-        releaseTileRequests(drawerRoot);resetMotion(drawerPage);drawerRoot=null;drawerDataDirty=true;filterChips.clear();filterIds.clear();categoryPicker=null;scrollRail=null;jumpButton=null;search=null;searchShell=null;searchGap=null;grid=null;drawerPage=null;emptyState=null;adapter=null;resultCount=null;
+        releaseTileRequests(drawerRoot);resetMotion(drawerPage);drawerRoot=null;drawerDataDirty=true;filterChips.clear();filterIds.clear();categoryPicker=null;scrollRail=null;jumpButton=null;search=null;searchShell=null;searchGap=null;grid=null;drawerPage=null;emptyState=null;calcRow=null;adapter=null;resultCount=null;
     }
     private void invalidateBoth(){invalidateHome();invalidateDrawer();}
     private boolean isDefault(){
@@ -943,6 +947,7 @@ public class MainActivity extends Activity {
         }
         categoryPicker=text("Semua kategori",14,WHITE,true);categoryPicker.setGravity(Gravity.CENTER_VERTICAL);categoryPicker.setPadding(dp(16),0,dp(14),0);categoryPicker.setBackground(rounded(card(),R_PILL));endIcon(categoryPicker,R.drawable.ic_expand,secondary());press(categoryPicker,R_PILL,this::selectCategory);
         categoryPicker.setContentDescription("Pilih kategori aplikasi");categoryPicker.setMinHeight(dp(48));LinearLayout.LayoutParams pickerParams=lp(WRAP,WRAP);screen.addView(categoryPicker,pickerParams);categoryPicker.setVisibility(View.GONE);gap(screen,4);
+        calcRow=text("",22,WHITE,true);calcRow.setPadding(dp(16),dp(14),dp(16),dp(14));calcRow.setBackground(rounded(card(),R_MD));press(calcRow,R_MD,this::copyCalculation);calcRow.setVisibility(View.GONE);screen.addView(calcRow,lp(MATCH,WRAP));
         grid=new GridView(this);grid.setContentDescription("Daftar aplikasi, geser kiri atau kanan untuk pindah tab");grid.setNumColumns(columns);grid.setVerticalSpacing(dp(6));grid.setHorizontalSpacing(dp(4));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setClipToPadding(false);grid.setPadding(0,dp(4),dp(3),dp(9));grid.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,R_MD)));grid.setDrawSelectorOnTop(true);grid.setFastScrollEnabled(false);grid.setFastScrollAlwaysVisible(false);grid.setVerticalScrollBarEnabled(false);
         adapter=new AppAdapter();grid.setAdapter(adapter);
         drawerScrolling=false;
@@ -1033,6 +1038,8 @@ public class MainActivity extends Activity {
         if(!changed)for(int i=0;i<next.size();i++){App a=filtered.get(i),b=next.get(i);if(!a.key().equals(b.key())||!a.label.equals(b.label)){changed=true;break;}}
         if(changed){filtered.clear();filtered.addAll(next);if(adapter!=null){adapter.rebuildSections();adapter.notifyDataSetChanged();}if(scrollRail!=null&&filtered.isEmpty())scrollRail.update(0,0,0);}
         drawerDataDirty=false;
+        String calculated=Calculator.evaluate(q);
+        if(calcRow!=null){calcRow.setVisibility(calculated==null?View.GONE:View.VISIBLE);if(calculated!=null){calcRow.setText("= "+calculated);calcRow.setContentDescription("Hasil "+calculated+". Ketuk untuk menyalin");}}
         if(resultCount!=null){
             String detail=filtered.isEmpty()?(query.empty()&&!appsLoaded?"Memuat aplikasi…":"0 aplikasi"):filtered.size()+" aplikasi";
             if(!detail.contentEquals(resultCount.getText()))resultCount.setText(detail);
@@ -1042,9 +1049,14 @@ public class MainActivity extends Activity {
                     :drawerFilter==1?"Belum ada favorit.\nTahan ikon di tab Semua, lalu tambah ke favorit."
                     :drawerFilter==2?"Belum ada riwayat.\nBuka aplikasi melalui Dot untuk melihatnya di sini.":"Tidak ada aplikasi.\nCoba refresh di Pengaturan.";
             if(drawerFilter==DrawerTabs.CATEGORIES&&query.empty()&&appsLoaded)message="Tidak ada aplikasi di kategori ini.\nPilih kategori lain atau ubah kategori lewat menu ikon.";
+            if(calculated!=null)message="Ketuk hasil untuk menyalin.";
             if(!message.contentEquals(emptyState.getText()))emptyState.setText(message);
         }
         if(categoryPicker!=null&&drawerFilter==DrawerTabs.CATEGORIES){String label=AppCategories.label(selectedCategory);if(!label.contentEquals(categoryPicker.getText()))categoryPicker.setText(label);}
+    }
+    private void copyCalculation(){
+        String result=Calculator.evaluate(lastQuery);if(result==null)return;
+        ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot",result));toast("Disalin: "+result);
     }
     private void collectMatch(App a,SearchIndex.Query q,ArrayList<ArrayList<App>> buckets){
         if(a==null||hidden.contains(a.key()))return;
@@ -1351,7 +1363,7 @@ public class MainActivity extends Activity {
         quickAction(second,R.drawable.ic_info,"Info",()->openAppInfo(a));
         quickAction(second,R.drawable.ic_hide,"Sembunyikan",()->confirmHide(a));
         body.addView(quick,lp(MATCH,WRAP));if(second!=quick)body.addView(second,lp(MATCH,WRAP));gap(body,10);body.addView(divider(),lp(MATCH,1));gap(body,6);
-        sheetRow(body,R.drawable.ic_bolt,"Shortcut aplikasi",()->showAppShortcuts(a));
+        addShortcutRows(body,a);
         sheetRow(body,R.drawable.ic_tag,"Ubah kategori",()->changeCategory(a));
         if(pinned){sheetRow(body,R.drawable.ic_chevron_left,"Geser favorit ke kiri",()->moveFavorite(a,-1));sheetRow(body,R.drawable.ic_chevron_right,"Geser favorit ke kanan",()->moveFavorite(a,1));}
         if(docked){
@@ -1360,6 +1372,29 @@ public class MainActivity extends Activity {
             if(dockIndex>=0){sheetRow(body,R.drawable.ic_arrow_up,"Aksi swipe up ikon",()->configureDockSwipe(a));if(!drawer&&!settingsOpen)sheetRow(body,R.drawable.ic_edit,dockEdit?"Selesai edit Dock":"Edit Dock",()->setDockEdit(!dockEdit));}
         }
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet(a.label,scroll,false);
+    }
+    /** Up to four app shortcuts, read before the sheet is built so it never resizes while animating in. */
+    private void addShortcutRows(LinearLayout body,App a){
+        ArrayList<ShortcutInfo> items=new ArrayList<>();LauncherApps service=launcherApps();boolean allowed=false;
+        try{
+            allowed=service!=null&&service.hasShortcutHostPermission();
+            if(allowed){
+                LauncherApps.ShortcutQuery q=new LauncherApps.ShortcutQuery().setPackage(a.component.getPackageName()).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC|LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST|LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
+                List<ShortcutInfo> result=service.getShortcuts(q,a.user);if(result!=null)for(ShortcutInfo item:result)if(item.isEnabled())items.add(item);
+            }
+        }catch(RuntimeException e){android.util.Log.w("DotLauncher","Shortcuts unavailable",e);}
+        // Without the Home role Android hides shortcuts; the old row explains that.
+        if(!allowed){sheetRow(body,R.drawable.ic_bolt,"Shortcut aplikasi",()->showAppShortcuts(a));return;}
+        items.sort((x,y)->x.getRank()-y.getRank());
+        for(int i=0;i<Math.min(4,items.size());i++){
+            ShortcutInfo item=items.get(i);CharSequence label=item.getShortLabel();
+            sheetRow(body,R.drawable.ic_bolt,label==null?item.getId():label.toString(),()->{try{service.startShortcut(a.component.getPackageName(),item.getId(),null,null,a.user);returnHomeOnResume=drawer;}catch(RuntimeException ex){toast("Shortcut tidak bisa dibuka.");}});
+            try{
+                Drawable drawable=service.getShortcutIconDrawable(item,getResources().getDisplayMetrics().densityDpi);
+                if(drawable!=null){ImageView view=(ImageView)((ViewGroup)body.getChildAt(body.getChildCount()-1)).getChildAt(0);view.setImageTintList(null);view.setImageDrawable(drawable);}
+            }catch(RuntimeException ignored){}
+        }
+        if(items.size()>4)sheetRow(body,R.drawable.ic_chevron_right,"Semua shortcut",()->showAppShortcuts(a));
     }
     private void toggleFavorite(App a){
         if(favorites.contains(a.key()))favorites.remove(a.key());
@@ -1700,6 +1735,10 @@ public class MainActivity extends Activity {
             settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",this::manageWidget);
             settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",this::manageHidden);
             settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{scanFailures=0;appsDirty=true;refreshApps();toast("Memperbarui aplikasi");});
+            LinearLayout backup=settingsCard(body,"BACKUP");
+            settingRow(backup,"Simpan backup","Favorit, Dock, folder, kategori dan pengaturan ke file",this::exportBackup);
+            settingRow(backup,"Pulihkan backup","Ganti pengaturan dengan isi file backup",this::importBackup);
+            backup.addView(text("File berisi daftar aplikasi favorit, tersembunyi dan riwayat. Simpan di tempat pribadi. Widget tidak ikut disimpan.",12,MUTE,false));
             LinearLayout data=settingsCard(body,"DATA LOKAL");
             data.addView(toggle("Catat aplikasi yang dibuka",recordHistory,(b,v)->{recordHistory=v;prefs.edit().putBoolean("record_history",v).apply();lastRecentRender="";invalidateHome();}),lp(MATCH,WRAP));
             data.addView(text("Nonaktifkan untuk berhenti mencatat pembukaan berikutnya. Riwayat lama bisa dihapus terpisah.",12,MUTE,false));
@@ -1763,6 +1802,59 @@ public class MainActivity extends Activity {
         // UI_HIDDEN alone is not pressure: preserve cached icons across normal app launches.
         int target=BatteryPolicy.cacheTarget(level,cacheLimit);
         if(target<cacheLimit){memoryTrims++;iconCache.trimToSize(target);}
+    }
+    private static final int REQ_BACKUP_SAVE=73,REQ_BACKUP_OPEN=74;
+    private void exportBackup(){
+        try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"dot-launcher-backup.json"),REQ_BACKUP_SAVE);}
+        catch(RuntimeException e){toast("Pemilih file tidak tersedia.");}
+    }
+    private void importBackup(){
+        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),REQ_BACKUP_OPEN);}
+        catch(RuntimeException e){toast("Pemilih file tidak tersedia.");}
+    }
+    private void writeBackup(Uri uri){
+        final String content;
+        try{
+            JSONObject values=new JSONObject();
+            for(Map.Entry<String,?> e:prefs.getAll().entrySet())if(BackupRules.type(e.getKey())!=0)values.put(e.getKey(),e.getValue());
+            content=new JSONObject().put("format",BackupRules.FORMAT).put("version",BackupRules.VERSION).put("values",values).toString(2);
+        }catch(JSONException e){toast("Backup gagal dibuat.");return;}
+        loader.execute(()->{
+            boolean ok=false;
+            try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out!=null){out.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));ok=true;}}
+            catch(Exception e){android.util.Log.w("DotLauncher","Backup write failed",e);}
+            final boolean saved=ok;runOnUiThread(()->toast(saved?"Backup disimpan":"Backup gagal disimpan."));
+        });
+    }
+    private void readBackup(Uri uri){
+        loader.execute(()->{
+            JSONObject found=null;
+            try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[8192];int count;
+                while((count=in.read(buffer))>0){bytes.write(buffer,0,count);if(bytes.size()>BackupRules.MAX_BYTES)throw new java.io.IOException("Backup too large");}
+                JSONObject file=new JSONObject(bytes.toString("UTF-8"));
+                if(BackupRules.FORMAT.equals(file.optString("format"))&&file.optInt("version")==BackupRules.VERSION)found=file.getJSONObject("values");
+            }catch(Exception e){android.util.Log.w("DotLauncher","Backup read failed",e);}
+            final JSONObject values=found;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                if(values==null){toast("Bukan file backup Dot yang valid.");return;}
+                dialog().setTitle("Pulihkan backup?").setMessage("Favorit, Dock, folder dan pengaturan sekarang akan diganti.").setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(values)).show();
+            });
+        });
+    }
+    private void restoreBackup(JSONObject values){
+        SharedPreferences.Editor editor=prefs.edit();
+        for(String key:prefs.getAll().keySet())if(BackupRules.type(key)!=0)editor.remove(key);
+        Iterator<String> keys=values.keys();
+        while(keys.hasNext()){
+            String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);
+            if(type=='b'&&value instanceof Boolean)editor.putBoolean(key,(Boolean)value);
+            else if(type=='i'&&value instanceof Integer)editor.putInt(key,(Integer)value);
+            else if(type=='s'&&value instanceof String)editor.putString(key,(String)value);
+        }
+        editor.putLong("reset_epoch",System.currentTimeMillis()).apply();
+        toast("Backup dipulihkan");recreate();
     }
     private void chooseIconPack(){
         LinkedHashMap<String,String> installed=IconPack.installed(getPackageManager());
