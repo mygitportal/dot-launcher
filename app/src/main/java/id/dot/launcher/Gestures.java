@@ -41,7 +41,7 @@ final class Gestures extends Ui {
     }
     private void cancelChildTouch(MotionEvent e){
         MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
-        activity.superDispatchTouchEvent(cancel);cancel.recycle();
+        activity.dotSuperDispatchTouchEvent(cancel);cancel.recycle();
     }
     /** MainActivity.dispatchTouchEvent hands every event to this method. */
     boolean dispatchTouchEvent(MotionEvent e){
@@ -58,13 +58,13 @@ final class Gestures extends Ui {
             activity.verticalCandidate=eligibleGesture(e)||activity.dockSwipeTarget!=null;activity.tabCandidate=eligibleTabGesture(e);activity.gestureCandidate=activity.verticalCandidate||activity.tabCandidate;
             downX=e.getX();downY=e.getY();downTime=e.getEventTime();
             if(activity.gestureCandidate){gestureVelocity=VelocityTracker.obtain();gestureVelocity.addMovement(e);}
-            return activity.superDispatchTouchEvent(e);
+            return activity.dotSuperDispatchTouchEvent(e);
         }
         if(activity.activeDockDrag!=null)return true;
         if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null)&&action==MotionEvent.ACTION_MOVE){
             float dx=e.getX()-downX,dy=e.getY()-downY,slop=dp(14);
             if(!activity.dragAttempted&&dx*dx+dy*dy>slop*slop&&activity.dockBar.startDockDrag())return true;
-            return activity.superDispatchTouchEvent(e);
+            return activity.dotSuperDispatchTouchEvent(e);
         }
         if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null)&&action==MotionEvent.ACTION_UP){
             App app=activity.heldDrawerApp;String entry=activity.heldDockEntry;activity.dockBar.clearHeld();resetGesture();cancelChildTouch(e);
@@ -74,7 +74,7 @@ final class Gestures extends Ui {
             activity.dockBar.clearHeld();boolean swallowed=activity.gestureDragging||activity.consumeGesture;
             if(activity.gestureDragging){if(activity.tabDragging)activity.drawerScreen.settleTab();else activity.settleMotion();}
             resetGesture();activity.consumeGesture=swallowed;
-            return swallowed||activity.superDispatchTouchEvent(e);
+            return swallowed||activity.dotSuperDispatchTouchEvent(e);
         }
         if(activity.consumeGesture){
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){activity.dockBar.clearHeld();resetGesture();}
@@ -82,7 +82,7 @@ final class Gestures extends Ui {
         }
         if(action==MotionEvent.ACTION_CANCEL){
             activity.dockBar.clearHeld();boolean swallowed=activity.gestureDragging;if(swallowed){if(activity.tabDragging)activity.drawerScreen.settleTab();else activity.settleMotion();}
-            resetGesture();return swallowed||activity.superDispatchTouchEvent(e);
+            resetGesture();return swallowed||activity.dotSuperDispatchTouchEvent(e);
         }
         if(activity.gestureCandidate&&(action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP)){
             if(gestureVelocity!=null)gestureVelocity.addMovement(e);
@@ -91,7 +91,7 @@ final class Gestures extends Ui {
             float slop=Math.max(10f,ViewConfiguration.get(activity).getScaledTouchSlop()/density);
             if(!activity.gestureDragging){
                 if(e.getEventTime()-downTime>ViewConfiguration.getLongPressTimeout()){
-                    resetGesture();return activity.superDispatchTouchEvent(e);
+                    resetGesture();return activity.dotSuperDispatchTouchEvent(e);
                 }
                 if(activity.tabCandidate&&MotionPolicy.vertical(dy,Math.abs(dx),1,slop)){
                     activity.tabDragging=true;activity.tabDirection=dx<0?-1:1;activity.gestureDragging=true;cancelChildTouch(e);
@@ -100,7 +100,7 @@ final class Gestures extends Ui {
                 }else if((Math.abs(dy)>slop&&Math.abs(dy)>=Math.abs(dx))
                         ||(!activity.tabCandidate&&MotionPolicy.reject(dx,dy,gestureDirection,slop))){
                     // Lock to native vertical scrolling when the gesture is not a valid screen swipe.
-                    resetGesture();return activity.superDispatchTouchEvent(e);
+                    resetGesture();return activity.dotSuperDispatchTouchEvent(e);
                 }
             }
             if(activity.gestureDragging){
@@ -128,6 +128,6 @@ final class Gestures extends Ui {
             }
         }
         if(action==MotionEvent.ACTION_UP){activity.dockBar.clearHeld();resetGesture();}
-        return activity.superDispatchTouchEvent(e);
+        return activity.dotSuperDispatchTouchEvent(e);
     }
 }

@@ -25,7 +25,7 @@ public final class UiOverhaulTest {
             }
             Matcher refs=Pattern.compile("(?<!android\\.)R\\.drawable\\.(\\w+)").matcher(code);
             while(refs.find())check(Files.exists(Paths.get("app/src/main/res/drawable/"+refs.group(1)+".xml")),"missing drawable "+refs.group(1));
-            check(!code.contains("new AlertDialog.Builder(this)"),file+": dialogs use the themed builder");
+            check(!Pattern.compile("new\\s+(?:android\\.app\\.)?AlertDialog\\.Builder\\(\\s*[\\w.]+\\s*\\)").matcher(code).find(),file+": dialogs use the themed builder");
         }
         String styles=read("app/src/main/res/values/styles.xml").toUpperCase(java.util.Locale.ROOT);
         String[] styleNames={"MIDNIGHT","FOREST","MONO","AMOLED","KOSMOS"};

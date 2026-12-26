@@ -375,5 +375,5 @@ public class MainActivity extends Activity {
     boolean prebuilding;
     @Override public boolean dispatchTouchEvent(MotionEvent e){return gestures.dispatchTouchEvent(e);}
     /** The activity's own dispatch to the views, for the gesture handler to pass events on. */
-    boolean superDispatchTouchEvent(MotionEvent e){return super.dispatchTouchEvent(e);}
+    boolean dotSuperDispatchTouchEvent(MotionEvent e){return super.dispatchTouchEvent(e);}
 }
