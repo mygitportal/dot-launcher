@@ -980,7 +980,7 @@ public class MainActivity extends Activity {
         SearchBox box=searchBox("Cari aplikasi");searchShell=box.shell;search=box.field;screen.addView(searchShell,lp(MATCH,52));
 
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){tabPositions.clear();applyFilter(s.toString());if(grid!=null)grid.setSelection(0);}public void afterTextChanged(Editable e){}});
-        search.setOnEditorActionListener((v,id,event)->{if(filtered.size()==1)launch(filtered.get(0));else hideKeyboard();return true;});
+        search.setOnEditorActionListener((v,id,event)->{if(!filtered.isEmpty()&&!new SearchIndex.Query(lastQuery).empty())launch(filtered.get(0));else hideKeyboard();return true;});
         lastQuery=restoreQuery;setFilter(restoreFilter);
         if(!restoreQuery.isEmpty())search.setText(restoreQuery);
         else if(grid!=null)grid.setSelection(tabPositions.restore(restoreFilter,gridCount()));
@@ -1026,14 +1026,17 @@ public class MainActivity extends Activity {
     }
     private void applyFilter(String q){
         lastQuery=q;ArrayList<App> next=new ArrayList<>();SearchIndex.Query query=new SearchIndex.Query(q);
-        // Stable score buckets preserve catalog / recency ordering within equivalent results.
-        ArrayList<ArrayList<App>> buckets=new ArrayList<>();
-        for(int i=0;i<7;i++)buckets.add(new ArrayList<>());
+        // Ordered by score; within a score the catalog order is kept, recent apps first while searching.
+        TreeMap<Integer,ArrayList<App>> buckets=new TreeMap<>();
         if(drawerFilter==2){for(String key:recent)collectMatch(find(key),query,buckets);}
         else for(App a:apps)if(drawerFilter==DrawerTabs.ALL
                 ||drawerFilter==DrawerTabs.FAVORITES&&favorites.contains(a.key())
                 ||drawerFilter==DrawerTabs.CATEGORIES&&AppCategories.matches(selectedCategory,categoryOf(a)))collectMatch(a,query,buckets);
-        for(ArrayList<App> group:buckets)next.addAll(group);
+        List<String> used=new ArrayList<>(recent);
+        for(ArrayList<App> group:buckets.values()){
+            if(!query.empty())group.sort((x,y)->Integer.compare(usageRank(used,x),usageRank(used,y)));
+            next.addAll(group);
+        }
         ArrayList<DrawerFolders.Folder> tiles=new ArrayList<>();int foldered=0;StringBuilder signature=new StringBuilder();
         if(drawerFilter==DrawerTabs.ALL&&query.empty()){
             for(DrawerFolders.Folder f:drawerFolders.all()){
@@ -1233,7 +1236,9 @@ public class MainActivity extends Activity {
         search.field.setOnEditorActionListener((v,id,event)->{InputMethodManager ime=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(v.getWindowToken(),0);return true;});
         search.field.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence c,int a,int b,int d){}public void afterTextChanged(Editable e){}
             public void onTextChanged(CharSequence c,int a,int b,int d){
-                SearchIndex.Query q=new SearchIndex.Query(c.toString());matches.clear();for(App app:all)if(q.empty()||app.searchable.score(q)>=0)matches.add(app);
+                SearchIndex.Query q=new SearchIndex.Query(c.toString());matches.clear();
+                if(q.empty())matches.addAll(all);
+                else{TreeMap<Integer,ArrayList<App>> ranked=new TreeMap<>();for(App app:all){int score=app.searchable.score(q);if(score>=0)ranked.computeIfAbsent(score,k->new ArrayList<>()).add(app);}for(ArrayList<App> bucket:ranked.values())matches.addAll(bucket);}
                 rows.notifyDataSetChanged();list.setSelection(0);
             }});
         body.addView(list,new LinearLayout.LayoutParams(MATCH,0,1));
@@ -1263,9 +1268,10 @@ public class MainActivity extends Activity {
         EditText field=new EditText(this);field.setSingleLine(true);field.setText(initial);field.setHint("Nama folder");field.setTextColor(primary());field.setHintTextColor(secondary());
         dialog().setTitle(title).setView(field).setNegativeButton("Batal",null).setPositiveButton("Simpan",(d,w)->onName.accept(field.getText().toString())).show();
     }
-    private void collectMatch(App a,SearchIndex.Query q,ArrayList<ArrayList<App>> buckets){
+    private int usageRank(List<String> used,App a){int i=used.indexOf(a.key());return i>=0?i:favorites.contains(a.key())?used.size():used.size()+1;}
+    private void collectMatch(App a,SearchIndex.Query q,TreeMap<Integer,ArrayList<App>> buckets){
         if(a==null||hidden.contains(a.key()))return;
-        int score=a.searchable.score(q);if(score>=0)buckets.get(score==25?3:score/10+(score>=30?1:0)).add(a);
+        int score=a.searchable.score(q);if(score>=0)buckets.computeIfAbsent(score,k->new ArrayList<>()).add(a);
     }
     private static final class IconState {
         final String key;final int generation;boolean loaded;

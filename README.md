@@ -185,3 +185,4 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Backup/restore pengaturan lewat pemilih file Android (tanpa izin penyimpanan), maksimal 4 shortcut aplikasi langsung di panel tahan ikon, dan kalkulator offline di pencarian drawer.
 - Folder di drawer: tampil di tab Semua; isinya disembunyikan dari daftar tetapi tetap bisa dicari. Buat lewat tahan ikon > Masukkan ke folder. Ikut dalam backup.
 - Tampilan folder baru: kartu di tengah yang membesar dari ikon, nama bisa diedit langsung, pilih banyak aplikasi sekaligus, ikon folder dengan "+N". Berlaku untuk folder drawer dan Dock.
+- Pencarian: toleran salah ketik, singkatan (wa, ig, yt), sinonim Indonesia/Inggris (kamera, pengaturan, galeri), mengabaikan spasi dan tanda baca, aplikasi yang baru dipakai diurutkan dulu; tombol cari di keyboard membuka hasil teratas.

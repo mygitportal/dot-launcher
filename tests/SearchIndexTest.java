@@ -24,6 +24,22 @@ public final class SearchIndexTest {
         eq(0,score(new SearchIndex("カメラ","com.example"),"カメラ"),"non Latin");
         eq(0,score(new SearchIndex("📷 Camera","com.example"),"📷 camera"),"supplementary character");
         eq(-1,score(new SearchIndex("","com.example"),"camera"),"empty label");
+        SearchIndex wa=new SearchIndex("WhatsApp","com.whatsapp");
+        eq(5,score(wa,"wa"),"nickname");
+        eq(5,score(new SearchIndex("YouTube","x.y"),"yt"),"yt");
+        eq(5,score(new SearchIndex("Instagram","com.instagram.android"),"ig"),"ig");
+        eq(true,score(wa,"watsapp")>=60,"missing letter");
+        eq(true,score(wa,"whatsap")<60,"prefix is not a typo");
+        eq(true,score(wa,"whtasapp")>=60,"swapped letters");
+        eq(true,score(new SearchIndex("Instagram","x.y"),"instgram")>=60,"typo");
+        eq(1,score(wa,"whats app"),"spaces ignored");
+        eq(1,score(new SearchIndex("m-BCA","x.y"),"mbca"),"punctuation ignored");
+        eq(15,score(new SearchIndex("Camera","x.y"),"kamera"),"synonym");
+        eq(15,score(new SearchIndex("Settings","x.y"),"pengat"),"synonym prefix");
+        eq(15,score(new SearchIndex("Galeri","x.y"),"gallery"),"synonym both directions");
+        eq(-1,score(wa,"xy"),"short query stays strict");
+        eq(-1,score(wa,"telegram"),"unrelated");
+        eq(-1,score(new SearchIndex("Maps","x.y"),"mars1234"),"digits do not fuzz");
         System.out.println("SearchIndex: "+passed+" checks passed");
     }
 }
