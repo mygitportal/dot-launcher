@@ -42,8 +42,9 @@ public class MainActivity extends Activity {
     // Launcher parts. Shared state stays in this activity; each part reads it through its activity field.
     final Ui ui=new Ui(this);
     final BackupFiles backupFiles=new BackupFiles(this);
-    private LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
-    private FrameLayout screenHost;
+    final Wallpapers wallpapers=new Wallpapers(this);
+    LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
+    FrameLayout screenHost;
     private String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
     private final DockModel homeDock=new DockModel();private boolean dockInitialized,dockLabels=false,dockLeft=false,dockEdit=false,dockSecondary=false,dockVertical;
     private int requestedDockSlots=DockLayout.DEFAULT,dockIconSize=52;
@@ -52,7 +53,7 @@ public class MainActivity extends Activity {
     private static final int DOCK_MOVE_LEFT=R.id.action_dock_move_left,DOCK_MOVE_RIGHT=R.id.action_dock_move_right;
     private final ArrayList<View> dockSlotViews=new ArrayList<>(DockModel.SIZE);
     private App heldDrawerApp;private String heldDockEntry;private View heldDrawerSource;private boolean drawerTouchDown,homeDockTouchDown,dragAttempted;
-    private DockDrag activeDockDrag;private int highlightedDockSlot=-1;
+    DockDrag activeDockDrag;private int highlightedDockSlot=-1;
     private static final class DockDrag {final String key;final boolean fromDrawer;boolean dropped;int oldSlot=-1,targetSlot=-1;DockDrag(String key,boolean fromDrawer){this.key=key;this.fromDrawer=fromDrawer;}}
     private boolean drawerDataDirty=true;
     private volatile boolean visible=false;
@@ -72,7 +73,7 @@ public class MainActivity extends Activity {
     private int homeBuilds=0, drawerBuilds=0, appScans=0, lastSurface=-1;
     private long iconHits=0,iconMisses=0,iconCancelled=0,iconRetained=0;
     private FrameStats captureStats; private HandlerThread metricThread; private Window.OnFrameMetricsAvailableListener metricListener;
-    private final Handler mainHandler=new Handler(Looper.getMainLooper());
+    final Handler mainHandler=new Handler(Looper.getMainLooper());
     private ScrollView homeScroll,settingsScroll;
     private boolean reduceMotion, gestureCandidate, gestureDragging, consumeGesture, verticalCandidate, tabCandidate, tabDragging;
     private boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
@@ -94,7 +95,7 @@ public class MainActivity extends Activity {
     private int widgetPickerRequest; private Dialog widgetPickerDialog;
     private final ArrayList<TextView> filterChips=new ArrayList<>();
     private final ArrayList<Integer> filterIds=new ArrayList<>();
-    private int drawerFilter=0, drawerTabMask=DrawerTabs.DEFAULT_MASK,selectedCategory=AppCategories.ALL,settingsPage=0;
+    int drawerFilter=0, drawerTabMask=DrawerTabs.DEFAULT_MASK,selectedCategory=AppCategories.ALL,settingsPage=0;
     private TextView categoryPicker;
     private final HashMap<String,Integer> categoryOverrides=new HashMap<>();
     private final LaunchStats launchStats=new LaunchStats();private LauncherApps launcherService;private int visibleProfileCount=1,additionalProfileApps=0,profileFailures=0;
@@ -111,8 +112,8 @@ public class MainActivity extends Activity {
         appsDirty=true;iconGeneration++;drawerDataDirty=true;invalidatePackageIcons(pkg);
         mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);
     }
-    private boolean settingsOpen=false, settingsFromDrawer=false;
-    private EditText search;private LinearLayout searchShell;private View searchGap;
+    boolean settingsOpen=false, settingsFromDrawer=false;
+    EditText search;private LinearLayout searchShell;private View searchGap;
     private GridView grid;private FrameLayout drawerPage;private TextView emptyState,jumpButton,calcRow;private ScrollRail scrollRail;private boolean drawerScrolling;
     private TextView resultCount;
     private AppAdapter adapter;
@@ -121,10 +122,10 @@ public class MainActivity extends Activity {
     private final ArrayList<App> apps=new ArrayList<>(), filtered=new ArrayList<>();
     private final HashMap<String,App> appByKey=new HashMap<>();
     private final LinkedHashSet<String> favorites=new LinkedHashSet<>();
-    private final ExecutorService loader=Executors.newSingleThreadExecutor();
+    final ExecutorService loader=Executors.newSingleThreadExecutor();
     // Backup and image files may come from slow providers; they must not hold up app scans.
     final ExecutorService documents=Executors.newSingleThreadExecutor();
-    private static WeakReference<MainActivity> latest;
+    static WeakReference<MainActivity> latest;
     private final ThreadPoolExecutor iconLoader=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new LinkedBlockingQueue<Runnable>(96));
     private final HashMap<String,Future<?>> pendingLoads=new HashMap<>();
     private static final int MIB=1024*1024;
@@ -156,7 +157,7 @@ public class MainActivity extends Activity {
         }
     };
     android.content.SharedPreferences prefs;
-    private boolean drawer=false, showLabels=true, initialized=false, defaultAtRender=false, startupFailed=false;
+    boolean drawer=false, showLabels=true, initialized=false, defaultAtRender=false, startupFailed=false;
     private int columns=4, loadGeneration=0;
     private float downX, downY;
     private long downTime;
@@ -201,7 +202,7 @@ public class MainActivity extends Activity {
         getWindow().setBackgroundDrawable(new ColorDrawable(INK));
         getWindow().setWindowAnimations(0);
         if(prefs.contains("wallpaper")||prefs.contains("shade"))prefs.edit().remove("wallpaper").remove("shade").apply();
-        screenHost=new FrameLayout(this);screenHost.setBackgroundColor(ui.surface());screenHost.setLayoutTransition(null);screenHost.setOnDragListener(this::handleDockDrag);loadWallpaperAsync();
+        screenHost=new FrameLayout(this);screenHost.setBackgroundColor(ui.surface());screenHost.setLayoutTransition(null);screenHost.setOnDragListener(this::handleDockDrag);wallpapers.loadWallpaperAsync();
 
         setContentView(screenHost);
         drawBehindSystemBars();
@@ -231,7 +232,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();if(prefs!=null&&prefs.getLong("reset_epoch",0)!=prefsResetEpoch){recreate();return;}if(startupFailed)return;
         try {
-            visible=true;PowerManager power=getSystemService(PowerManager.class);systemSaver=power!=null&&power.isPowerSaveMode();boolean zoomChanged=refreshParallaxZoom();launchStats.resetGate();mainHandler.removeCallbacks(delayedScan);defaultHomeKnown=false;
+            visible=true;PowerManager power=getSystemService(PowerManager.class);systemSaver=power!=null&&power.isPowerSaveMode();boolean zoomChanged=wallpapers.refreshParallaxZoom();launchStats.resetGate();mainHandler.removeCallbacks(delayedScan);defaultHomeKnown=false;
             boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;
             if(returnHomeOnResume){returnHomeOnResume=false;showHomeContent();}
             else if(root!=null&&!drawer&&!settingsOpen&&(defaultAtRender!=now||zoomChanged))showHome();
@@ -247,7 +248,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
         if(request==50){defaultHomeKnown=false;showHome();return;}
-        if(request==REQ_WALLPAPER){if(result==RESULT_OK&&data!=null&&data.getData()!=null)setWallpaper(data.getData());return;}
+        if(request==REQ_WALLPAPER){if(result==RESULT_OK&&data!=null&&data.getData()!=null)wallpapers.setWallpaper(data.getData());return;}
         if(request==REQ_BACKUP_SAVE||request==REQ_BACKUP_OPEN){
             if(result==RESULT_OK&&data!=null&&data.getData()!=null){if(request==REQ_BACKUP_SAVE)backupFiles.writeBackup(data.getData());else backupFiles.readBackup(data.getData());}
             return;
@@ -283,13 +284,13 @@ public class MainActivity extends Activity {
             if(next.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)next.getParent()).removeView(next);
             screenHost.addView(next,new FrameLayout.LayoutParams(MATCH,MATCH));screenHost.requestLayout();
         }
-        applyBackdrop(next);
+        wallpapers.applyBackdrop(next);
         if(lastSurface!=ui.surface()){lastSurface=ui.surface();getWindow().setBackgroundDrawable(new ColorDrawable(lastSurface));}
         next.setAlpha(1f);next.setVisibility(View.VISIBLE);next.requestFocus();if(visible)resumeVisibleIcons(next);
     }
     private void setScreen(boolean isDrawer){
         // With a wallpaper, Home (and optionally the Drawer) is transparent over the host's backdrop. Still one attached screen.
-        int fill=transparentLayers(isDrawer)?Color.TRANSPARENT:ui.surface();
+        int fill=wallpapers.transparentLayers(isDrawer)?Color.TRANSPARENT:ui.surface();
         LinearLayout next=ui.vertical();next.setFocusableInTouchMode(true);next.setLayoutTransition(null);next.setBackgroundColor(fill);
         LinearLayout layer=ui.vertical();layer.setAlpha(1f);layer.setBackgroundColor(fill);layer.setPadding(ui.dp(18),ui.dp(12),ui.dp(18),ui.dp(10));
         next.addView(layer,new LinearLayout.LayoutParams(MATCH,MATCH));
@@ -297,8 +298,8 @@ public class MainActivity extends Activity {
         if(prebuilding){drawer=isDrawer;root=next;screen=layer;return;}
         activateScreen(next,isDrawer);
     }
-    private void invalidateHome(){releaseTileRequests(pins);releaseTileRequests(dock);releaseTileRequests(recentRow);homeRoot=null;pins=null;dock=null;recentRow=null;homeScroll=null;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();}
-    private void invalidateDrawer(){
+    void invalidateHome(){releaseTileRequests(pins);releaseTileRequests(dock);releaseTileRequests(recentRow);homeRoot=null;pins=null;dock=null;recentRow=null;homeScroll=null;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();}
+    void invalidateDrawer(){
         if(grid!=null&&lastQuery.trim().isEmpty())tabPositions.save(drawerFilter,grid.getFirstVisiblePosition());
         releaseTileRequests(drawerRoot);resetMotion(drawerPage);drawerRoot=null;drawerDataDirty=true;filterChips.clear();filterIds.clear();categoryPicker=null;scrollRail=null;jumpButton=null;search=null;searchShell=null;searchGap=null;grid=null;drawerPage=null;emptyState=null;calcRow=null;adapter=null;resultCount=null;
     }
@@ -322,7 +323,7 @@ public class MainActivity extends Activity {
     }
     private void openSettings(){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception e){ui.toast("Buka Pengaturan secara manual.");}}
     boolean motionEnabled(){return BatteryPolicy.animations(reduceMotion,extraSaver,systemSaver,android.animation.ValueAnimator.areAnimatorsEnabled());}
-    private void resetMotion(View layer){if(layer!=null){layer.animate().cancel();if(layer.getAlpha()!=1f)layer.setAlpha(1f);if(layer.getScaleX()!=1f){layer.setScaleX(1f);layer.setScaleY(1f);}if(layer.getTranslationY()!=0)layer.setTranslationY(0);if(layer.getTranslationX()!=0)layer.setTranslationX(0);if(layer==screen)syncParallax();}}
+    private void resetMotion(View layer){if(layer!=null){layer.animate().cancel();if(layer.getAlpha()!=1f)layer.setAlpha(1f);if(layer.getScaleX()!=1f){layer.setScaleX(1f);layer.setScaleY(1f);}if(layer.getTranslationY()!=0)layer.setTranslationY(0);if(layer.getTranslationX()!=0)layer.setTranslationX(0);if(layer==screen)wallpapers.syncParallax();}}
     private void settleMotion(){
         if(screen==null)return;
         if(!motionEnabled()){resetMotion(screen);return;}
@@ -339,23 +340,8 @@ public class MainActivity extends Activity {
         if(launch)motion.scaleX(1f).scaleY(1f);
         motionTransitions++;motion.start();
     }
-    private boolean parallaxEnabled=true;
-    private final android.animation.ValueAnimator.AnimatorUpdateListener parallaxUpdate=a->syncParallax();
-    private float parallaxZoom(){return parallaxEnabled&&motionEnabled()?WallpaperPolicy.PARALLAX_ZOOM:1f;}
-    private float appliedZoom=-1;
-    /** Zoom exists only for parallax. Glass reads it when Home is built, so a change rebuilds Home. */
-    private boolean refreshParallaxZoom(){
-        float zoom=parallaxZoom();if(zoom==appliedZoom)return false;
-        boolean first=appliedZoom<0;appliedZoom=zoom;
-        if(backdrop!=null)backdrop.setZoom(zoom);
-        if(!first){invalidateHome();syncParallax();}
-        return !first;
-    }
-    /** The sky follows the moving screen at a quarter of its speed; at rest it is exactly in place. */
-    private void syncParallax(){
-        if(backdrop==null)return;
-        backdrop.setParallax(parallaxEnabled&&motionEnabled()&&screen!=null?screen.getTranslationY():0);
-    }
+    boolean parallaxEnabled=true;
+    private final android.animation.ValueAnimator.AnimatorUpdateListener parallaxUpdate=a->wallpapers.syncParallax();
     private void showHome(){
         boolean animate=drawer&&!settingsOpen&&visible;
         showHomeContent();if(animate)enterMotion(-1);
@@ -429,13 +415,7 @@ public class MainActivity extends Activity {
         if(style==ClockStyle.DOTS){ui.gap(block,8);View markLine=new View(this);markLine.setBackground(ui.rounded(ui.accent(),2));block.addView(markLine,ui.lp(28,3));}
         return block;
     }
-    private Drawable glassOrFill(View owner,int color,int transparency,boolean glass,int corner){
-        int fill=(color&0xFFFFFF)|((100-transparency)*255/100<<24);
-        if(!glass)return ui.rounded(fill,corner);
-        owner.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->v.invalidate());
-        return new GlassDrawable(owner,screenHost,wallpaperBitmap!=null?wallpaperBlur:backdropBitmap()!=null?spaceBlur:null,fill,backdropDim(),ui.dp(corner),Math.max(1,ui.dp(1)),parallaxZoom());
-    }
-    private void showHomeContent(){
+    void showHomeContent(){
         ui.hideKeyboard();computeDockLayout();
         boolean defaultNow=isDefault();
         if(homeRoot!=null&&defaultAtRender==defaultNow){activateScreen(homeRoot,false);renderFavorites();return;}
@@ -460,7 +440,7 @@ public class MainActivity extends Activity {
         if(showClock){
             ui.gap(homeContent,16);
             LinearLayout timeBlock=clockBlock(clockStyle(),false);
-            if(clockGlass){timeBlock.setPadding(ui.dp(18),ui.dp(16),ui.dp(18),ui.dp(16));timeBlock.setBackground(glassOrFill(timeBlock,ui.card(),65,true,R_LG+4));}
+            if(clockGlass){timeBlock.setPadding(ui.dp(18),ui.dp(16),ui.dp(18),ui.dp(16));timeBlock.setBackground(wallpapers.glassOrFill(timeBlock,ui.card(),65,true,R_LG+4));}
             bindHomeSettingsLongPress(timeBlock);homeContent.addView(timeBlock,ui.lp(MATCH,WRAP));ui.gap(homeContent,20);
         }else ui.gap(homeContent,12);
         defaultAtRender=defaultNow;
@@ -497,7 +477,7 @@ public class MainActivity extends Activity {
         }
         LinearLayout dockArea=dockVertical?dockColumn:homeContent;
         dock=dockVertical?ui.vertical():ui.horizontal();dock.setGravity(Gravity.CENTER);dock.setPadding(ui.dp(6),ui.dp(4),ui.dp(6),ui.dp(4));
-        dock.setBackground(glassOrFill(dock,DockLayout.opaqueBlend(ui.panel(),ui.surface(),80),dockTransparency,dockGlass,28));
+        dock.setBackground(wallpapers.glassOrFill(dock,DockLayout.opaqueBlend(ui.panel(),ui.surface(),80),dockTransparency,dockGlass,28));
         if(ui.kosmos())dock.setForeground(new EdgeGlowDrawable(ui.accent(),ui.dp(28),Math.max(1,ui.dp(1.2f))));
         // Keep Home minimal. A background long press or Settings can enter edit mode.
         dock.setOnLongClickListener(v->{setDockEdit(!dockEdit);return true;});
@@ -835,7 +815,7 @@ public class MainActivity extends Activity {
         boolean animate=!drawer&&!settingsOpen&&!keyboard&&visible;
         showDrawerContent(keyboard);if(animate)enterMotion(1);
     }
-    private void showDrawerContent(boolean keyboard){
+    void showDrawerContent(boolean keyboard){
         if(drawerWallpaperStale){drawerWallpaperStale=false;invalidateDrawer();}
         if(drawerRoot!=null){
             activateScreen(drawerRoot,true);setDrawerSearchVisible(DrawerAccess.searchVisible(drawerSearchEnabled,keyboard));
@@ -1886,8 +1866,8 @@ public class MainActivity extends Activity {
                 wall.addView(ui.toggle("Tampilkan di Drawer",wallpaperInDrawer,(b,v)->{wallpaperInDrawer=v;prefs.edit().putBoolean("wallpaper_drawer",v).apply();invalidateDrawer();}),ui.lp(MATCH,WRAP));
             }
             if(themeMode==LauncherPalette.KOSMOS)wall.addView(ui.text(wallpaperBitmap==null?"Tema Kosmos memakai latar bintang bawaan.":"Hapus wallpaper untuk melihat latar bintang Kosmos.",13,MUTE,false),ui.lp(MATCH,WRAP));
-            ui.settingRow(wall,wallpaperBitmap==null?"Pilih gambar":"Ganti gambar","Dari galeri; disalin ke penyimpanan Dot saja",this::pickWallpaper);
-            if(wallpaperBitmap!=null)ui.settingRow(wall,"Hapus wallpaper","Kembali ke warna tema",this::removeWallpaper);
+            ui.settingRow(wall,wallpaperBitmap==null?"Pilih gambar":"Ganti gambar","Dari galeri; disalin ke penyimpanan Dot saja",wallpapers::pickWallpaper);
+            if(wallpaperBitmap!=null)ui.settingRow(wall,"Hapus wallpaper","Kembali ke warna tema",wallpapers::removeWallpaper);
             wall.addView(ui.text("Berlaku di Home. Wallpaper sistem dan live wallpaper tidak dipakai. Naikkan kegelapan jika teks sulit dibaca.",12,MUTE,false));
             LinearLayout packs=settingsCard(body,"ICON PACK");
             IconPack active=iconPack;String activeName="Ikon bawaan aplikasi";
@@ -1896,9 +1876,9 @@ public class MainActivity extends Activity {
             LinearLayout motions=settingsCard(body,"GERAKAN");
             motions.addView(ui.toggle("Gerakan halus (refresh tinggi)",smoothMotion,(b,v)->{smoothMotion=v;prefs.edit().putBoolean("smooth_motion",v).apply();if(!v)applyRefreshRate(0);}),ui.lp(MATCH,WRAP));
             motions.addView(ui.text("Meminta refresh rate tertinggi hanya saat layar disentuh. Nonaktif otomatis saat hemat baterai. Sistem bisa mengabaikan permintaan ini.",12,MUTE,false));
-            motions.addView(ui.toggle("Parallax latar",parallaxEnabled,(b,v)->{parallaxEnabled=v;prefs.edit().putBoolean("parallax",v).apply();refreshParallaxZoom();}),ui.lp(MATCH,WRAP));
+            motions.addView(ui.toggle("Parallax latar",parallaxEnabled,(b,v)->{parallaxEnabled=v;prefs.edit().putBoolean("parallax",v).apply();wallpapers.refreshParallaxZoom();}),ui.lp(MATCH,WRAP));
             motions.addView(ui.text("Wallpaper atau langit Kosmos ikut bergeser pelan saat layar digeser. Gambar diperbesar 6% agar tepinya tidak terlihat; tidak diperbesar saat animasi dikurangi atau hemat baterai.",12,MUTE,false));
-            motions.addView(ui.toggle("Kurangi animasi launcher",reduceMotion,(b,v)->{reduceMotion=v;prefs.edit().putBoolean("reduce_motion",v).apply();if(v)resetMotion(screen);invalidateBoth();refreshParallaxZoom();}),ui.lp(MATCH,WRAP));motions.addView(ui.text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
+            motions.addView(ui.toggle("Kurangi animasi launcher",reduceMotion,(b,v)->{reduceMotion=v;prefs.edit().putBoolean("reduce_motion",v).apply();if(v)resetMotion(screen);invalidateBoth();wallpapers.refreshParallaxZoom();}),ui.lp(MATCH,WRAP));motions.addView(ui.text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
         }else if(settingsPage==4){
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
             ui.settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",this::manageWidget);
@@ -1939,7 +1919,7 @@ public class MainActivity extends Activity {
             compat.addView(ui.text("Android native · API "+Build.VERSION.SDK_INT+" · "+Build.MODEL,13,MUTE,false));
             ui.settingRow(compat,"Diagnostik Dual Apps / profil","Profil terlihat: "+visibleProfileCount+" · aplikasi tambahan: "+additionalProfileApps,()->ui.dialog().setTitle("Profil Android yang dapat diakses").setMessage("Profil terlihat: "+visibleProfileCount+"\nAplikasi profil tambahan: "+additionalProfileApps+"\nProfil tidak dapat dibaca: "+profileFailures+"\nIkon P menandai profil tambahan yang diizinkan Android. Jika Dual Apps tidak muncul, HyperOS mungkin tidak mengekspos profil tersebut ke launcher pihak ketiga. Jadikan Dot default dan refresh aplikasi.").setPositiveButton("OK",null).show());
             LinearLayout battery=settingsCard(body,"BATERAI");
-            battery.addView(ui.toggle("Hemat ekstra",extraSaver,(b,v)->{extraSaver=v;prefs.edit().putBoolean("extra_saver",v).apply();invalidateBoth();refreshParallaxZoom();if(v){resetMotion(screen);resetMotion(drawerPage);}redisplaySettings();}),ui.lp(MATCH,WRAP));
+            battery.addView(ui.toggle("Hemat ekstra",extraSaver,(b,v)->{extraSaver=v;prefs.edit().putBoolean("extra_saver",v).apply();invalidateBoth();wallpapers.refreshParallaxZoom();if(v){resetMotion(screen);resetMotion(drawerPage);}redisplaySettings();}),ui.lp(MATCH,WRAP));
             battery.addView(ui.text("Normal: scan fallback 10 menit saat kembali ke launcher. Hemat ekstra atau Battery Saver Android: 30 menit, animasi launcher nonaktif. Perubahan aplikasi tetap memicu refresh saat aktif.",12,MUTE,false));
             ui.settingRow(battery,"Uji idle 60 detik","Ukur CPU proses Dot tanpa animasi atau interaksi",this::startIdleTest);
             ui.settingRow(battery,"Hasil uji idle","CPU proses, scan, decode ikon; bukan persentase baterai",this::showIdleReport);
@@ -1955,7 +1935,7 @@ public class MainActivity extends Activity {
         ui.gap(body,8);sc.addView(body);screen.addView(sc,new LinearLayout.LayoutParams(MATCH,0,1));
         if(restoreY>0)sc.post(()->{if(settingsOpen&&settingsScroll==sc)sc.scrollTo(0,restoreY);});
     }
-    private void redisplaySettings(){
+    void redisplaySettings(){
         int y=settingsScroll==null?0:settingsScroll.getScrollY();renderSettingsPage(settingsPage,y);
     }
     @Override public void onTrimMemory(int level){
@@ -1965,34 +1945,8 @@ public class MainActivity extends Activity {
         if(target<cacheLimit){memoryTrims++;iconCache.trimToSize(target);}
     }
     static final int REQ_BACKUP_SAVE=73,REQ_BACKUP_OPEN=74;
-    private static final int REQ_WALLPAPER=75;
-    private Bitmap wallpaperBitmap;private WallpaperDrawable backdrop;private int wallpaperDim=WallpaperPolicy.DEFAULT_DIM;private boolean wallpaperInDrawer,rendersSettings;
-    private boolean transparentLayers(boolean isDrawer){return backdropBitmap()!=null&&!rendersSettings&&(!isDrawer||wallpaperInDrawer||wallpaperBitmap==null);}
-    private Bitmap spaceSky,spaceBlur;
-    /** The picked image wins; otherwise the Kosmos theme paints its own sky, once. */
-    private Bitmap backdropBitmap(){
-        if(wallpaperBitmap!=null)return wallpaperBitmap;
-        if(themeMode!=LauncherPalette.KOSMOS)return null;
-        if(spaceSky==null)try{
-            android.util.DisplayMetrics m=getResources().getDisplayMetrics();
-            spaceSky=SpaceBackdrop.create(Math.min(m.widthPixels,m.heightPixels),Math.max(m.widthPixels,m.heightPixels),m.density,LauncherPalette.get(LauncherPalette.KOSMOS).surface);
-            spaceBlur=blurredCopy(spaceSky);
-        }catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Space backdrop unavailable",e);}
-        return spaceSky;
-    }
-    private int backdropDim(){return wallpaperBitmap!=null?wallpaperDim:0;}
-    private java.io.File wallpaperFile(){return new java.io.File(getFilesDir(),"wallpaper.jpg");}
-    /** The host paints behind the system bars too, so it must match the attached screen: sky or solid. */
-    private void applyBackdrop(View attached){
-        if(screenHost==null)return;
-        boolean see=attached!=null&&attached.getBackground() instanceof ColorDrawable&&((ColorDrawable)attached.getBackground()).getAlpha()==0;
-        Bitmap image=see?backdropBitmap():null;
-        if(image!=null){
-            if(backdrop==null||backdrop.bitmap()!=image)backdrop=new WallpaperDrawable(image,backdropDim());
-            appliedZoom=parallaxZoom();backdrop.setZoom(appliedZoom);syncParallax();
-            if(screenHost.getBackground()!=backdrop)screenHost.setBackground(backdrop);
-        }else screenHost.setBackgroundColor(ui.surface());
-    }
+    static final int REQ_WALLPAPER=75;
+    Bitmap wallpaperBitmap;WallpaperDrawable backdrop;int wallpaperDim=WallpaperPolicy.DEFAULT_DIM;boolean wallpaperInDrawer,rendersSettings;
     /** Transparent status and navigation bars; the host is padded so content and keyboard stay clear of them. */
     private void drawBehindSystemBars(){
         Window window=getWindow();window.setStatusBarColor(Color.TRANSPARENT);window.setNavigationBarColor(Color.TRANSPARENT);
@@ -2008,84 +1962,7 @@ public class MainActivity extends Activity {
         });
         screenHost.requestApplyInsets();
     }
-    /** Rebuilds only what shows the wallpaper, and never under a drag or a search being typed. */
-    private void refreshWallpaperUi(){
-        if(activeDockDrag!=null){mainHandler.postDelayed(this::refreshWallpaperUi,500);return;}
-        applyBackdrop(root);
-        boolean typing=drawer&&search!=null&&search.hasFocus();
-        if(wallpaperInDrawer&&!typing)invalidateDrawer();else if(wallpaperInDrawer)drawerWallpaperStale=true;
-        invalidateHome();
-        if(settingsOpen){if(settingsPage==3||settingsPage==6)redisplaySettings();}
-        else if(!drawer)showHomeContent();
-        else if(wallpaperInDrawer&&!typing)showDrawerContent(false);
-    }
-    private boolean drawerWallpaperStale;
-    private void loadWallpaperAsync(){
-        final java.io.File file=wallpaperFile();if(!file.exists())return;
-        loader.execute(()->{
-            Bitmap loaded=null,soft=null;
-            try{loaded=android.graphics.BitmapFactory.decodeFile(file.getPath());if(loaded!=null)soft=blurredCopy(loaded);}catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper unavailable",e);}
-            final Bitmap result=loaded,blur=soft;
-            runOnUiThread(()->{if(result==null||isFinishing()||isDestroyed()||startupFailed)return;wallpaperBitmap=result;wallpaperBlur=blur;refreshWallpaperUi();});
-        });
-    }
-    private void pickWallpaper(){
-        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),REQ_WALLPAPER);}
-        catch(RuntimeException e){ui.toast("Pemilih gambar tidak tersedia.");}
-    }
-    private void removeWallpaper(){
-        wallpaperFile().delete();wallpaperBitmap=null;wallpaperBlur=null;refreshWallpaperUi();ui.toast("Wallpaper dihapus");
-    }
-    /** Reads the picked image off the main thread, crops it to the screen shape and keeps a private copy. */
-    private void setWallpaper(Uri uri){
-        final android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
-        final int shortSide=Math.min(metrics.widthPixels,metrics.heightPixels),longSide=Math.max(metrics.widthPixels,metrics.heightPixels);
-        ui.toast("Memproses gambar…");
-        documents.execute(()->{
-            Bitmap result=null,soft=null;
-            try{
-                android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(in,null,bounds);}
-                if(bounds.outWidth<=0||bounds.outHeight<=0)throw new java.io.IOException("Not an image");
-                int degrees=0;
-                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
-                    int o=new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,android.media.ExifInterface.ORIENTATION_NORMAL);
-                    degrees=o==android.media.ExifInterface.ORIENTATION_ROTATE_90?90:o==android.media.ExifInterface.ORIENTATION_ROTATE_180?180:o==android.media.ExifInterface.ORIENTATION_ROTATE_270?270:0;
-                }catch(java.io.IOException|RuntimeException ignored){}
-                boolean swapped=degrees==90||degrees==270;
-                android.graphics.BitmapFactory.Options decode=new android.graphics.BitmapFactory.Options();
-                decode.inSampleSize=WallpaperPolicy.sampleSize(swapped?bounds.outHeight:bounds.outWidth,swapped?bounds.outWidth:bounds.outHeight,shortSide,longSide);
-                Bitmap source;try(java.io.InputStream in=getContentResolver().openInputStream(uri)){source=android.graphics.BitmapFactory.decodeStream(in,null,decode);}
-                if(source==null)throw new java.io.IOException("Cannot decode");
-                if(degrees!=0){android.graphics.Matrix turn=new android.graphics.Matrix();turn.postRotate(degrees);source=Bitmap.createBitmap(source,0,0,source.getWidth(),source.getHeight(),turn,true);}
-                int[] crop=WallpaperPolicy.cropRect(source.getWidth(),source.getHeight(),shortSide,longSide);
-                Bitmap cropped=Bitmap.createBitmap(source,crop[0],crop[1],crop[2],crop[3]);
-                if(cropped.getWidth()>shortSide)cropped=Bitmap.createScaledBitmap(cropped,shortSide,longSide,true);
-                java.io.File temp=new java.io.File(getFilesDir(),"wallpaper.tmp");
-                boolean written;try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){written=cropped.compress(Bitmap.CompressFormat.JPEG,90,out);}
-                if(!written){temp.delete();throw new java.io.IOException("Cannot write image");}
-                if(!temp.renameTo(wallpaperFile()))throw new java.io.IOException("Cannot save");
-                result=cropped;soft=blurredCopy(cropped);
-            }catch(Exception|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper failed",e);}
-            final Bitmap saved=result,blur=soft;
-            runOnUiThread(()->{
-                if(isDestroyed()){
-                    // Rotated while processing: let the current screen pick up the new file.
-                    MainActivity now=latest==null?null:latest.get();if(saved!=null&&now!=null&&now!=this&&!now.isDestroyed()&&!now.startupFailed)now.loadWallpaperAsync();return;
-                }
-                if(isFinishing()||startupFailed)return;
-                if(saved==null){ui.toast("Gambar tidak bisa dipakai. Coba gambar lain.");return;}
-                wallpaperBitmap=saved;wallpaperBlur=blur;refreshWallpaperUi();ui.toast("Wallpaper dipasang");
-            });
-        });
-    }
-    /** Small blurred copy used behind glass panels. Built once per wallpaper on the loader thread. */
-    private static Bitmap blurredCopy(Bitmap source){
-        int w=Math.max(1,source.getWidth()/8),h=Math.max(1,source.getHeight()/8);
-        Bitmap small=Bitmap.createScaledBitmap(source,w,h,true);int[] pixels=new int[w*h];small.getPixels(pixels,0,w,0,0,w,h);
-        BoxBlur.blur(pixels,w,h,3);return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
-    }
-    private Bitmap wallpaperBlur;
+    boolean drawerWallpaperStale;
     private boolean dockGlass,clockGlass;private int dockTransparency;
     private void chooseIconPack(){
         LinkedHashMap<String,String> installed=IconPack.installed(getPackageManager());
@@ -2283,7 +2160,7 @@ public class MainActivity extends Activity {
                             float offset=MotionPolicy.dragOffset(dx,tabDirection)*density;
                             if(DrawerTabs.next(drawerFilter,tabDirection,drawerTabMask)==drawerFilter)offset*=.45f;
                             drawerPage.setTranslationX(offset);
-                        }else if(screen!=null){screen.setTranslationY(MotionPolicy.dragOffset(dy,gestureDirection)*density);syncParallax();}
+                        }else if(screen!=null){screen.setTranslationY(MotionPolicy.dragOffset(dy,gestureDirection)*density);wallpapers.syncParallax();}
                     }
                 }else{
                     float speed=0;
