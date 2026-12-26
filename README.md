@@ -164,3 +164,12 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 ## Widget search 3.8
 - Settings → Aplikasi & data → Widget Home: pilihan widget dalam daftar native dengan pencarian nama widget, nama aplikasi dan package. Hasil terfilter langsung, jumlah hasil, kosong, dan tombol hapus pencarian.
 - Pilihan widget disimpan bersama identitas provider agar klik tetap benar setelah filter. Binding dan konfigurasi menggunakan persetujuan Android seperti sebelumnya. Tidak ada izin baru atau preview yang berat.
+
+## UI/UX overhaul (belum dirilis)
+- Sistem desain: radius 12/16/24 dp, skala teks konsisten, target sentuh minimal 48 dp. Glyph Unicode (⌕ ‹ › × ▾ ● ○ ⌂ ▦ ◐ ◇ ⚙) diganti ikon vektor sendiri agar tidak bergantung pada font OEM HyperOS.
+- Home: jam tanpa kartu berbingkai (64 sp), wordmark dot. dengan titik aksen, subjudul PERSONAL LAUNCHER dihapus. Banner "Jadikan utama" lebih ringkas. Header Widget/Pintasan/Terakhir dibuka seragam. Slot favorit kosong memakai lingkaran putus-putus. Indikator update Dock memakai progress native.
+- Drawer: tab sebagai segmented control, pemilih kategori dengan ikon, tombol hapus pencarian hanya muncul saat ada teks. Kotak pencarian yang sama dipakai di Drawer, pemilih widget dan pemilih aplikasi.
+- Bottom sheet menggantikan daftar dialog panjang: menu tahan ikon (header ikon + Buka, aksi cepat Favorit/Dock/Info/Sembunyikan, lalu aksi lain), folder Dock (grid ikon), A–Z (grid huruf), dan pemilih aplikasi Dock / swipe up (dengan ikon dan pencarian, sebelumnya daftar nama ±300 baris).
+- Pengaturan: hub dengan ikon, baris dan switch (thumb + track) mengikuti tema, pratinjau tema menampilkan warna surface/card/aksen, kolom grid sebagai segmented control. Semua AlertDialog memakai gaya per tema.
+- Setup: mengikuti tema tersimpan, langkah 1-2-3, tombol konsisten.
+- Perilaku, preferensi, gesture, drag & drop Dock, dan izin tidak berubah. 68 pemeriksaan UiOverhaul + 271 pemeriksaan JVM sebelumnya lulus; compile + DEX lulus. Belum diuji pada perangkat fisik.
