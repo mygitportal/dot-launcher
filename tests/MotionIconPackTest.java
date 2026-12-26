@@ -23,6 +23,9 @@ public final class MotionIconPackTest {
         map.setScale("0.8");check(map.scale==.8f,"scale");map.setScale("9");map.setScale("x");map.setScale(null);check(map.scale==.8f,"invalid scale ignored");
         check(map.back("a")==null,"no plate");map.backs.add("p1");map.backs.add("p2");
         check(map.back("a.b/a.b.Main").equals(map.back("a.b/a.b.Main")),"stable plate");
+        check(ClockStyle.resolve(-1,false)==ClockStyle.CLASSIC&&ClockStyle.resolve(-1,true)==ClockStyle.DOTS,"default follows theme");
+        check(ClockStyle.resolve(ClockStyle.ANALOG,true)==ClockStyle.ANALOG,"saved choice wins");
+        check(ClockStyle.resolve(99,false)==ClockStyle.CLASSIC,"invalid falls back");
         System.out.println("MotionIconPack: "+n+" checks passed");
     }
 }

@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     private ScrollView homeScroll,settingsScroll;
     private boolean reduceMotion, gestureCandidate, gestureDragging, consumeGesture, verticalCandidate, tabCandidate, tabDragging;
     private boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
-    private boolean showClock=true,drawerLabels=true,recordHistory=true;
+    private boolean showClock=true,drawerLabels=true,recordHistory=true;private int savedClockStyle=-1;
     private int drawerIconMode=LauncherOptions.NORMAL;
     private int drawerAccess=DrawerAccess.BOTH;
     private int themeMode=LauncherPalette.MIDNIGHT,tabDirection;
@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
     private void initialize(){
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
         prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);
-        showClock=prefs.getBoolean("show_clock",true);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
+        showClock=prefs.getBoolean("show_clock",true);savedClockStyle=prefs.getInt("clock_style",-1);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
         ActivityManager am=getSystemService(ActivityManager.class);
         if(am!=null){cacheLimit=am.isLowRamDevice()?8*MIB:Math.max(8*MIB,Math.min(32*MIB,(int)Math.min(32L*MIB,(long)am.getMemoryClass()*MIB/8)));iconCache.resize(cacheLimit);}
         iconLoader.allowCoreThreadTimeOut(true);
@@ -498,6 +498,41 @@ public class MainActivity extends Activity {
             return true;
         });
     }
+    private int clockStyle(){return ClockStyle.resolve(savedClockStyle,themeMode==LauncherPalette.MONO);}
+    private TextClock clockText(TextClock view,String format12,String format24,float size,int color){
+        view.setFormat12Hour(format12);view.setFormat24Hour(format24);view.setTextSize(size);view.setTextColor(color);view.setIncludeFontPadding(false);return view;
+    }
+    /** Date and time for Home, or a smaller copy used as the preview in settings. */
+    private LinearLayout clockBlock(int style,boolean preview){
+        float scale=preview?.55f:dockVertical?.7f:1f;
+        LinearLayout block=vertical();block.setPadding(dp(4),0,dp(4),0);
+        boolean centered=style==ClockStyle.CENTER||style==ClockStyle.ANALOG;
+        if(centered)block.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextClock date=clockText(new TextClock(this),"EEEE, d MMMM","EEEE, d MMMM",preview?12:15,secondary());
+        if(centered)date.setGravity(Gravity.CENTER);
+        TextClock time;
+        if(style==ClockStyle.ANALOG){
+            time=clockText(new AnalogClock(this,primary(),accent(),secondary()),"h:mm","HH:mm",1,primary());
+            int size=Math.round(160*scale);block.addView(time,lp(size,size));gap(block,10);block.addView(date,lp(MATCH,WRAP));
+            return block;
+        }
+        if(style==ClockStyle.COMPACT){
+            time=clockText(new TextClock(this),"h:mm","HH:mm",36*Math.max(.8f,scale),primary());time.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            LinearLayout row=horizontal();row.addView(time,lp(WRAP,WRAP));LinearLayout.LayoutParams dateParams=new LinearLayout.LayoutParams(0,WRAP,1);dateParams.leftMargin=dp(14);row.addView(date,dateParams);block.addView(row,lp(MATCH,WRAP));
+            return block;
+        }
+        block.addView(date,lp(MATCH,WRAP));gap(block,8);
+        if(style==ClockStyle.STACKED){
+            time=clockText(new TextClock(this),"hh\nmm","HH\nmm",72*scale,primary());time.setTypeface(Typeface.create("sans-serif-black",Typeface.NORMAL));time.setLineSpacing(0,.9f);
+        }else{
+            time=clockText(style==ClockStyle.DOTS?new DotMatrixClock(this):new TextClock(this),"h:mm","HH:mm",(style==ClockStyle.BOLD?72:64)*scale,style==ClockStyle.BOLD?accent():primary());
+            time.setTypeface(Typeface.create(style==ClockStyle.BOLD?"sans-serif-black":style==ClockStyle.CENTER?"sans-serif-thin":"sans-serif-light",Typeface.NORMAL));
+            if(centered)time.setGravity(Gravity.CENTER);
+        }
+        block.addView(time,lp(MATCH,WRAP));
+        if(style==ClockStyle.DOTS){gap(block,8);View markLine=new View(this);markLine.setBackground(rounded(accent(),2));block.addView(markLine,lp(28,3));}
+        return block;
+    }
     private void showHomeContent(){
         hideKeyboard();computeDockLayout();
         boolean defaultNow=isDefault();
@@ -521,13 +556,8 @@ public class MainActivity extends Activity {
         bindHomeSettingsLongPress(wordmark);bindHomeSettingsLongPress(top);
         top.addView(wordmark,new LinearLayout.LayoutParams(0,WRAP,1));homeContent.addView(top,lp(MATCH,WRAP));
         if(showClock){
-        // Open layout: no boxed card, so the clock reads as the focal point of Home.
-        gap(homeContent,16);
-        LinearLayout timeBlock=vertical();timeBlock.setPadding(dp(4),0,dp(4),0);
-        TextClock date=new TextClock(this);date.setFormat12Hour("EEEE, d MMMM");date.setFormat24Hour("EEEE, d MMMM");date.setTextSize(15);date.setTextColor(secondary());date.setIncludeFontPadding(false);timeBlock.addView(date,lp(MATCH,WRAP));
-        gap(timeBlock,8);
-        TextClock clock=themeMode==LauncherPalette.MONO?new DotMatrixClock(this):new TextClock(this);clock.setFormat12Hour("h:mm");clock.setFormat24Hour("HH:mm");clock.setTextSize(64);clock.setTextColor(primary());clock.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));clock.setIncludeFontPadding(false);timeBlock.addView(clock,lp(MATCH,WRAP));if(themeMode==LauncherPalette.MONO){gap(timeBlock,8);View markLine=new View(this);markLine.setBackground(rounded(accent(),2));timeBlock.addView(markLine,lp(28,3));}
-        bindHomeSettingsLongPress(timeBlock);homeContent.addView(timeBlock,lp(MATCH,WRAP));gap(homeContent,20);
+            gap(homeContent,16);
+            View timeBlock=clockBlock(clockStyle(),false);bindHomeSettingsLongPress(timeBlock);homeContent.addView(timeBlock,lp(MATCH,WRAP));gap(homeContent,20);
         }else gap(homeContent,12);
         defaultAtRender=defaultNow;
         if(!defaultAtRender){
@@ -1565,8 +1595,8 @@ public class MainActivity extends Activity {
         widgetId=pendingWidgetId;pendingWidgetId=-1;widgetView=null;invalidateHome();prefs.edit().putInt("widget_id",widgetId).remove("pending_widget").apply();showHome();
     }
     private void cancelPendingWidget(){if(pendingWidgetId>=0){try{if(widgetHost!=null)widgetHost.deleteAppWidgetId(pendingWidgetId);}catch(RuntimeException ignored){}pendingWidgetId=-1;prefs.edit().remove("pending_widget").apply();}}
-    private static final String[] PAGE_TITLES={"Pengaturan","Home & Dock","App Drawer","Tampilan","Aplikasi & data","Sistem & performa"};
-    private static final String[] PAGE_SUBTITLES={"Personalisasi launcher","Pintasan, search, dock dan cara membuka drawer","Tab, kategori, grid dan search","Tema, ikon dan gerakan","Widget, aplikasi tersembunyi, riwayat","Kompatibilitas, pengukuran dan diagnostik"};
+    private static final String[] PAGE_TITLES={"Pengaturan","Home & Dock","App Drawer","Tampilan","Aplikasi & data","Sistem & performa","Jam"};
+    private static final String[] PAGE_SUBTITLES={"Personalisasi launcher","Pintasan, search, dock dan cara membuka drawer","Tab, kategori, grid dan search","Tema, ikon dan gerakan","Widget, aplikasi tersembunyi, riwayat","Kompatibilitas, pengukuran dan diagnostik","Model jam dan tanggal di Home"};
     private void showOptions(){
         settingsFromDrawer=drawer;if(dockEdit){dockEdit=false;lastDockRender="";}hideKeyboard();renderSettingsPage(0,0);
     }
@@ -1591,9 +1621,9 @@ public class MainActivity extends Activity {
             banner.addView(text("Versi 3.8 · Native Android · Offline",13,MUTE,false));gap(banner,4);
             banner.addView(text((appsLoaded?apps.size()+" aplikasi":"Memuat aplikasi…")+" · Tema "+(new String[]{"Midnight","Forest","Dot Mono","AMOLED"}[LauncherPalette.sanitize(themeMode)]),13,MUTE,false));
             body.addView(banner,lp(MATCH,WRAP));gap(body,20);
-            int[] icons={0,R.drawable.ic_home,R.drawable.ic_apps,R.drawable.ic_palette,R.drawable.ic_layers,R.drawable.ic_tune};
+            int[] icons={0,R.drawable.ic_home,R.drawable.ic_apps,R.drawable.ic_palette,R.drawable.ic_layers,R.drawable.ic_tune,R.drawable.ic_clock};
             LinearLayout hub=vertical();hub.setBackground(rounded(card(),R_LG));hub.setPadding(dp(8),dp(6),dp(8),dp(6));
-            for(int i=1;i<PAGE_TITLES.length;i++){
+            for(int i:new int[]{1,2,3,6,4,5}){
                 final int next=i;LinearLayout item=horizontal();item.setPadding(dp(8),dp(12),dp(8),dp(12));
                 FrameLayout badge=new FrameLayout(this);badge.setBackground(rounded(panel(),R_SM));badge.addView(icon(icons[i],accent()),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));item.addView(badge,lp(44,44));
                 LinearLayout words=vertical();words.addView(text(PAGE_TITLES[i],16,WHITE,true));gap(words,4);TextView sub=text(PAGE_SUBTITLES[i],13,MUTE,false);sub.setMaxLines(2);words.addView(sub);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.leftMargin=dp(14);wp.rightMargin=dp(8);item.addView(words,wp);
@@ -1603,7 +1633,6 @@ public class MainActivity extends Activity {
             TextView tip=text("Tip: tahan area kosong di Home untuk membuka pengaturan ini.",12,MUTE,false);tip.setPadding(dp(4),0,dp(4),0);body.addView(tip,lp(MATCH,WRAP));
         }else if(settingsPage==1){
             LinearLayout home=settingsCard(body,"AREA HOME");
-            home.addView(toggle("Tampilkan jam dan tanggal",showClock,(b,v)->{showClock=v;prefs.edit().putBoolean("show_clock",v).apply();invalidateHome();}),lp(MATCH,WRAP));
             home.addView(toggle("Tampilkan Pintasan",showShortcuts,(b,v)->{showShortcuts=v;prefs.edit().putBoolean("show_shortcuts",v).apply();invalidateHome();}),lp(MATCH,WRAP));
             home.addView(toggle("Tampilkan Terakhir Dibuka",showRecents,(b,v)->{showRecents=v;prefs.edit().putBoolean("show_recents",v).apply();invalidateHome();}),lp(MATCH,WRAP));
             home.addView(toggle("Search bar Home",homeSearchEnabled,(b,v)->{homeSearchEnabled=v;prefs.edit().putBoolean("home_search",v).apply();invalidateHome();}),lp(MATCH,WRAP));
@@ -1678,6 +1707,21 @@ public class MainActivity extends Activity {
             settingRow(data,"Reset favorit","Kembalikan daftar favorit awal",()->dialog().setTitle("Reset favorit Dot?").setMessage("Data aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{favorites.clear();seedFavorites();saveFavorites();drawerDataDirty=true;toast("Favorit direset");}).show());
             settingRow(data,"Hapus riwayat","Hanya riwayat yang dicatat Dot",()->dialog().setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{recent.clear();prefs.edit().remove("recent").apply();drawerDataDirty=true;toast("Riwayat Dot dihapus");}).show());
             data.addView(text("Semua data pengaturan, favorit dan riwayat disimpan lokal. Dot tidak memiliki akses Internet.",12,MUTE,false));
+        }else if(settingsPage==6){
+            LinearLayout general=settingsCard(body,"JAM DI HOME");
+            general.addView(toggle("Tampilkan jam dan tanggal",showClock,(b,v)->{showClock=v;prefs.edit().putBoolean("show_clock",v).apply();invalidateHome();}),lp(MATCH,WRAP));
+            body.addView(sectionTitle("MODEL JAM"));gap(body,8);
+            for(int i=0;i<ClockStyle.NAMES.length;i++){
+                final int style=i;boolean selected=clockStyle()==i;
+                LinearLayout item=vertical();item.setPadding(dp(16),dp(12),dp(16),dp(16));
+                GradientDrawable frame=rounded(card(),R_LG);if(selected)frame.setStroke(dp(2),accent());item.setBackground(frame);
+                LinearLayout head=horizontal();head.addView(text(ClockStyle.NAMES[i],14,WHITE,true),new LinearLayout.LayoutParams(0,WRAP,1));
+                ImageView check=icon(R.drawable.ic_check,accent());check.setVisibility(selected?View.VISIBLE:View.INVISIBLE);head.addView(check,lp(20,20));
+                item.addView(head,lp(MATCH,WRAP));gap(item,10);item.addView(clockBlock(style,true),lp(MATCH,WRAP));
+                item.setContentDescription("Model jam "+ClockStyle.NAMES[i]+(selected?", dipilih":""));item.setSelected(selected);
+                press(item,R_LG,()->{savedClockStyle=style;prefs.edit().putInt("clock_style",style).apply();invalidateHome();redisplaySettings();});
+                body.addView(item,lp(MATCH,WRAP));gap(body,10);
+            }
         }else{
             LinearLayout compat=settingsCard(body,"KOMPATIBILITAS");
             settingRow(compat,"Launcher default","Pilih Dot atau POCO Launcher",this::chooseHome);

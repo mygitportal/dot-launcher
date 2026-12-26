@@ -181,3 +181,4 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Icon pack format Nova/ADW (appfilter.xml, iconback/iconmask/iconupon/scale). Pilih di Pengaturan > Tampilan > Icon pack. Tanpa izin baru; hanya query intent icon pack.
 - Drawer disiapkan saat idle agar geser pertama tidak membangun layout. Opsi "Gerakan halus" meminta refresh rate tertinggi hanya saat disentuh, nonaktif saat hemat baterai.
 - Belum diukur di perangkat; tidak ada klaim penghematan baterai.
+- Model jam: halaman Pengaturan > Jam dengan 7 model (Klasik, Tebal, Bertumpuk, Tengah tipis, Dot matrix, Analog, Ringkas) dan pratinjau. Tanpa timer tambahan; jam diperbarui per menit.
