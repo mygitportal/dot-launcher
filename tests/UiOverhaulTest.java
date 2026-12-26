@@ -24,7 +24,7 @@ public final class UiOverhaulTest {
         String main=read(src+"MainActivity.java");
         check(!main.contains("new AlertDialog.Builder(this)"),"dialogs use the themed builder");
         String styles=read("app/src/main/res/values/styles.xml").toUpperCase(java.util.Locale.ROOT);
-        String[] styleNames={"MIDNIGHT","FOREST","MONO","AMOLED"};
+        String[] styleNames={"MIDNIGHT","FOREST","MONO","AMOLED","KOSMOS"};
         for(int i=0;i<LauncherPalette.THEMES.length;i++){
             LauncherPalette p=LauncherPalette.get(i);
             int start=styles.indexOf("DOTDIALOG."+styleNames[i]),end=styles.indexOf("</STYLE>",start);
