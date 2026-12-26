@@ -148,16 +148,6 @@ public class MainActivity extends Activity {
     private float downX, downY;
     private long downTime;
     private String lastQuery="";
-    private static final class App {
-        final ComponentName component; final String label,key; final SearchIndex searchable; final ResolveInfo info;final LauncherActivityInfo profileInfo;final UserHandle user;final boolean additional;final int category;
-        App(ComponentName c,String l,ResolveInfo ri){component=c;label=l;info=ri;profileInfo=null;user=android.os.Process.myUserHandle();additional=false;key=ProfileKey.key(c.flattenToString(),true,0);searchable=new SearchIndex(l,c.getPackageName());category=AppCategories.androidCategory(ri.activityInfo!=null&&ri.activityInfo.applicationInfo!=null?ri.activityInfo.applicationInfo.category:-1,c.getPackageName());}
-        App(LauncherActivityInfo item,long serial){
-            component=item.getComponentName();user=item.getUser();additional=!user.equals(android.os.Process.myUserHandle());profileInfo=item;info=null;
-            key=ProfileKey.key(component.flattenToString(),!additional,serial);CharSequence rawLabel=item.getLabel();label=(rawLabel==null?component.getPackageName():rawLabel.toString())+(additional?" · P"+serial:"");searchable=new SearchIndex(label,component.getPackageName());
-            ApplicationInfo a=item.getApplicationInfo();category=AppCategories.androidCategory(a==null?-1:a.category,component.getPackageName());
-        }
-        String key(){return key;}
-    }
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);latest=new WeakReference<>(this);
