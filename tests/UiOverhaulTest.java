@@ -16,7 +16,7 @@ public final class UiOverhaulTest {
         for(String file:new String[]{"MainActivity.java","SetupActivity.java"}){
             String code=read(src+file);
             // Icon-like Unicode glyphs depend on the OEM font; vector drawables replace them.
-            Matcher glyph=Pattern.compile("\"[⌕‹›×⌂▦◐◇⚙●○▾]").matcher(code);
+            Matcher glyph=Pattern.compile("\"[^\"\\n]*[⌕‹›×⌂▦◐◇⚙●○▾]").matcher(code);
             check(!glyph.find(),file+" uses a font glyph as an icon");
             Matcher refs=Pattern.compile("(?<!android\\.)R\\.drawable\\.(\\w+)").matcher(code);
             while(refs.find())check(Files.exists(Paths.get("app/src/main/res/drawable/"+refs.group(1)+".xml")),"missing drawable "+refs.group(1));

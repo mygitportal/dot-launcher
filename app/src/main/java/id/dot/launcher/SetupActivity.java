@@ -35,10 +35,12 @@ public class SetupActivity extends Activity {
         words.addView(label(title,16,p.primary,true));TextView d=label(detail,14,p.secondary,false);d.setPadding(0,dp(3),0,0);words.addView(d);
         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(14);row.addView(words,wp);col.addView(row);
     }
+    private static int savedTheme(SharedPreferences prefs){return LauncherPalette.migrate(prefs.getInt("theme_mode",-1),prefs.getBoolean("alternate_theme",false));}
+    @Override protected void onResume(){super.onResume();if(savedTheme(getSharedPreferences("dot_home",MODE_PRIVATE))!=theme)recreate();}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         SharedPreferences prefs=getSharedPreferences("dot_home",MODE_PRIVATE);
-        theme=LauncherPalette.migrate(prefs.getInt("theme_mode",-1),prefs.getBoolean("alternate_theme",false));p=LauncherPalette.get(theme);
+        theme=savedTheme(prefs);p=LauncherPalette.get(theme);
         getWindow().setBackgroundDrawable(new ColorDrawable(p.surface));getWindow().setStatusBarColor(p.surface);getWindow().setNavigationBarColor(p.surface);
         ScrollView sc=new ScrollView(this);LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(dp(24),dp(40),dp(24),dp(24));col.setBackgroundColor(p.surface);sc.setFillViewport(true);sc.addView(col);setContentView(sc);
         TextView chip=label("BETA · POCO F7 / HYPEROS 3",11,p.secondary,true);chip.setLetterSpacing(.12f);col.addView(chip);
@@ -54,7 +56,7 @@ public class SetupActivity extends Activity {
         button(col,"Pilih launcher default",false,v->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception ex){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
         View spacer=new View(this);col.addView(spacer,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout more=new LinearLayout(this);more.setOrientation(LinearLayout.VERTICAL);more.setPadding(0,dp(24),0,0);col.addView(more);
-        button(more,"Reset pengaturan Dot saja",false,v->dialog().setTitle("Reset Dot saja?").setMessage("Favorit, riwayat, widget, dan tema Dot akan direset. Aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{try{new android.appwidget.AppWidgetHost(this,181).deleteHost();}catch(RuntimeException ignored){}getSharedPreferences("dot_home",MODE_PRIVATE).edit().clear().putLong("reset_epoch",System.currentTimeMillis()).apply();Toast.makeText(this,"Pengaturan Dot direset. Buka ulang Dot jika perlu.",Toast.LENGTH_LONG).show();}).show());
+        button(more,"Reset pengaturan Dot saja",false,v->dialog().setTitle("Reset Dot saja?").setMessage("Favorit, riwayat, widget, dan tema Dot akan direset. Aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{try{new android.appwidget.AppWidgetHost(this,181).deleteHost();}catch(RuntimeException ignored){}getSharedPreferences("dot_home",MODE_PRIVATE).edit().clear().putLong("reset_epoch",System.currentTimeMillis()).apply();Toast.makeText(this,"Pengaturan Dot direset. Buka ulang Dot jika perlu.",Toast.LENGTH_LONG).show();recreate();}).show());
         String error=prefs.getString("last_error","");
         if(!error.isEmpty())button(more,"Lihat detail error terakhir",false,v->showError(error));
         TextView foot=label("Tanpa root · Offline · Widget perlu persetujuan sistem",12,p.secondary,false);foot.setGravity(Gravity.CENTER);foot.setPadding(0,dp(18),0,0);more.addView(foot);

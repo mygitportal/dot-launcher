@@ -173,3 +173,4 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Pengaturan: hub dengan ikon, baris dan switch (thumb + track) mengikuti tema, pratinjau tema menampilkan warna surface/card/aksen, kolom grid sebagai segmented control. Semua AlertDialog memakai gaya per tema.
 - Setup: mengikuti tema tersimpan, langkah 1-2-3, tombol konsisten.
 - Perilaku, preferensi, gesture, drag & drop Dock, dan izin tidak berubah. 68 pemeriksaan UiOverhaul + 271 pemeriksaan JVM sebelumnya lulus; compile + DEX lulus. Belum diuji pada perangkat fisik.
+- Perbaikan hasil review: A–Z mencari huruf saat diketuk; baris, tombol dan banner mengikuti skala font; aksi cepat menjadi 2×2 bila label tidak muat; sheet lebih tinggi di landscape, punya judul untuk TalkBack dan tombol Tutup; tombol cari di pemilih aplikasi menutup keyboard; ikon di sheet dimuat ulang setelah paket berubah; layar Setup mengikuti pergantian tema dan reset.
