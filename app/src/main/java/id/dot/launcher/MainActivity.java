@@ -381,9 +381,17 @@ public class MainActivity extends Activity {
             w.setWindowAnimations(motionEnabled()?R.style.DotSheetFade:0);if(smoothRate()>0){WindowManager.LayoutParams attrs=w.getAttributes();attrs.preferredRefreshRate=smoothRate();w.setAttributes(attrs);}w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
         d.setOnDismissListener(x->{releaseTileRequests(box);if(activeSheet==d)activeSheet=null;});
         activeSheet=d;
-        if(motionEnabled()){box.setTranslationY(getResources().getDisplayMetrics().heightPixels);box.post(()->{if(!d.isShowing())return;box.setTranslationY(box.getHeight());spring(box,.88f,420,0).translationY(0).start();});}
-        // Never leave the sheet off screen if the animation is skipped.
-        box.postDelayed(()->{if(d.isShowing()&&box.getTranslationY()>0&&box.getAnimation()==null&&box.getTranslationY()>=getResources().getDisplayMetrics().heightPixels)box.setTranslationY(0);},400);
+        // Start on the first laid-out frame: the height is known and building the window cannot eat into the motion.
+        if(motionEnabled()){
+            box.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+                @Override public boolean onPreDraw(){
+                    box.getViewTreeObserver().removeOnPreDrawListener(this);
+                    box.setTranslationY(box.getHeight());
+                    box.animate().setStartDelay(0).translationY(0).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer().start();
+                    return false;
+                }
+            });
+        }
         d.show();return d;
     }
     private void sheetRow(LinearLayout body,int res,String label,Runnable action){
