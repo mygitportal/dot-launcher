@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
         selectedCategory=prefs.getInt("selected_category",AppCategories.ALL);if(selectedCategory<AppCategories.ALL||selectedCategory>=AppCategories.COUNT)selectedCategory=AppCategories.ALL;
         try{JSONObject saved=new JSONObject(prefs.getString("category_overrides","{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()){String key=keys.next();int c=saved.optInt(key,-1);if(c>=0&&c<AppCategories.COUNT)categoryOverrides.put(key,c);}}catch(JSONException ignored){}
         columns=prefs.getInt("columns",4)==5?5:4;
-        smoothMotion=prefs.getBoolean("smooth_motion",true);dockGlass=prefs.getBoolean("dock_glass",false);clockGlass=prefs.getBoolean("clock_glass",false);dockTransparency=Math.max(0,Math.min(100,prefs.getInt("dock_transparency",0)));wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
+        smoothMotion=prefs.getBoolean("smooth_motion",true);parallaxEnabled=prefs.getBoolean("parallax",true);dockGlass=prefs.getBoolean("dock_glass",false);clockGlass=prefs.getBoolean("clock_glass",false);dockTransparency=Math.max(0,Math.min(100,prefs.getInt("dock_transparency",0)));wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
         initialized=prefs.getBoolean("fav_initialized",false);
         try{JSONArray a=new JSONArray(prefs.getString("favorites","[]"));for(int i=0;i<a.length()&&favorites.size()<8;i++)favorites.add(a.getString(i));}catch(JSONException ignored){}
         try{JSONArray a=new JSONArray(prefs.getString("recent","[]"));for(int i=0;i<a.length()&&recent.size()<12;i++)recent.add(a.getString(i));}catch(JSONException ignored){}
@@ -228,10 +228,10 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();if(prefs!=null&&prefs.getLong("reset_epoch",0)!=prefsResetEpoch){recreate();return;}if(startupFailed)return;
         try {
-            visible=true;PowerManager power=getSystemService(PowerManager.class);systemSaver=power!=null&&power.isPowerSaveMode();launchStats.resetGate();mainHandler.removeCallbacks(delayedScan);defaultHomeKnown=false;
+            visible=true;PowerManager power=getSystemService(PowerManager.class);systemSaver=power!=null&&power.isPowerSaveMode();boolean zoomChanged=refreshParallaxZoom();launchStats.resetGate();mainHandler.removeCallbacks(delayedScan);defaultHomeKnown=false;
             boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;
             if(returnHomeOnResume){returnHomeOnResume=false;showHomeContent();}
-            else if(root!=null&&!drawer&&!settingsOpen&&defaultAtRender!=now)showHome();
+            else if(root!=null&&!drawer&&!settingsOpen&&(defaultAtRender!=now||zoomChanged))showHome();
             else if(drawer&&drawerDataDirty)applyFilter(lastQuery);
             else if(!drawer&&!settingsOpen)renderFavorites();
             resumeVisibleIcons(root);refreshApps();prebuildDrawer();
@@ -327,7 +327,7 @@ public class MainActivity extends Activity {
     /** Animates with a spring; velocity carries the gesture speed into the motion. */
     private ViewPropertyAnimator spring(View v,float damping,float stiffness,float velocity){
         SpringCurve curve=new SpringCurve(damping,stiffness,velocity);
-        return v.animate().setStartDelay(0).setDuration(curve.durationMs()).setInterpolator(curve::interpolate);
+        return v.animate().setStartDelay(0).setUpdateListener(null).setDuration(curve.durationMs()).setInterpolator(curve::interpolate);
     }
     private void scaleTo(View v,float scale){
         if(v==null)return;
@@ -490,18 +490,40 @@ public class MainActivity extends Activity {
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     private void hideKeyboard(){View focus=getCurrentFocus();if(focus!=null&&focus.onCheckIsTextEditor()){InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(focus.getWindowToken(),0);}}
     private boolean motionEnabled(){return BatteryPolicy.animations(reduceMotion,extraSaver,systemSaver,android.animation.ValueAnimator.areAnimatorsEnabled());}
-    private void resetMotion(View layer){if(layer!=null){layer.animate().cancel();if(layer.getAlpha()!=1f)layer.setAlpha(1f);if(layer.getTranslationY()!=0)layer.setTranslationY(0);if(layer.getTranslationX()!=0)layer.setTranslationX(0);}}
+    private void resetMotion(View layer){if(layer!=null){layer.animate().cancel();if(layer.getAlpha()!=1f)layer.setAlpha(1f);if(layer.getScaleX()!=1f){layer.setScaleX(1f);layer.setScaleY(1f);}if(layer.getTranslationY()!=0)layer.setTranslationY(0);if(layer.getTranslationX()!=0)layer.setTranslationX(0);if(layer==screen)syncParallax();}}
     private void settleMotion(){
         if(screen==null)return;
         if(!motionEnabled()){resetMotion(screen);return;}
-        if(screen.getTranslationY()!=0){motionSettles++;spring(screen,.82f,450,0).translationY(0).start();}
+        if(screen.getTranslationY()!=0){motionSettles++;spring(screen,.82f,450,0).translationY(0).setUpdateListener(parallaxUpdate).start();}
     }
     private float releaseSpeed;
     private void enterMotion(int direction){
         if(!motionEnabled()||screen==null||!visible)return;
         // Translate only the incoming layer, while a single opaque root stays attached.
         resetMotion(screen);screen.setTranslationY(direction*dp(96));screen.setAlpha(0f);
-        motionTransitions++;spring(screen,.86f,380,Math.abs(releaseSpeed)/96f).translationY(0).alpha(1f).withLayer().start();
+        // Kosmos: the drawer lifts off, rising and coming into focus while the sky drifts behind it.
+        boolean launch=direction>0&&kosmos();if(launch){screen.setScaleX(.94f);screen.setScaleY(.94f);}
+        ViewPropertyAnimator motion=spring(screen,.86f,380,Math.abs(releaseSpeed)/96f).translationY(0).alpha(1f).setUpdateListener(parallaxUpdate).withLayer();
+        if(launch)motion.scaleX(1f).scaleY(1f);
+        motionTransitions++;motion.start();
+    }
+    private boolean parallaxEnabled=true;
+    private final android.animation.ValueAnimator.AnimatorUpdateListener parallaxUpdate=a->syncParallax();
+    private boolean kosmos(){return themeMode==LauncherPalette.KOSMOS;}
+    private float parallaxZoom(){return parallaxEnabled&&motionEnabled()?WallpaperPolicy.PARALLAX_ZOOM:1f;}
+    private float appliedZoom=-1;
+    /** Zoom exists only for parallax. Glass reads it when Home is built, so a change rebuilds Home. */
+    private boolean refreshParallaxZoom(){
+        float zoom=parallaxZoom();if(zoom==appliedZoom)return false;
+        boolean first=appliedZoom<0;appliedZoom=zoom;
+        if(backdrop!=null)backdrop.setZoom(zoom);
+        if(!first){invalidateHome();syncParallax();}
+        return !first;
+    }
+    /** The sky follows the moving screen at a quarter of its speed; at rest it is exactly in place. */
+    private void syncParallax(){
+        if(backdrop==null)return;
+        backdrop.setParallax(parallaxEnabled&&motionEnabled()&&screen!=null?screen.getTranslationY():0);
     }
     private void showHome(){
         boolean animate=drawer&&!settingsOpen&&visible;
@@ -580,7 +602,7 @@ public class MainActivity extends Activity {
         int fill=(color&0xFFFFFF)|((100-transparency)*255/100<<24);
         if(!glass)return rounded(fill,corner);
         owner.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->v.invalidate());
-        return new GlassDrawable(owner,screenHost,wallpaperBitmap!=null?wallpaperBlur:backdropBitmap()!=null?spaceBlur:null,fill,backdropDim(),dp(corner),Math.max(1,dp(1)));
+        return new GlassDrawable(owner,screenHost,wallpaperBitmap!=null?wallpaperBlur:backdropBitmap()!=null?spaceBlur:null,fill,backdropDim(),dp(corner),Math.max(1,dp(1)),parallaxZoom());
     }
     private void showHomeContent(){
         hideKeyboard();computeDockLayout();
@@ -645,6 +667,7 @@ public class MainActivity extends Activity {
         LinearLayout dockArea=dockVertical?dockColumn:homeContent;
         dock=dockVertical?vertical():horizontal();dock.setGravity(Gravity.CENTER);dock.setPadding(dp(6),dp(4),dp(6),dp(4));
         dock.setBackground(glassOrFill(dock,DockLayout.opaqueBlend(panel(),surface(),80),dockTransparency,dockGlass,28));
+        if(kosmos())dock.setForeground(new EdgeGlowDrawable(accent(),dp(28),Math.max(1,dp(1.2f))));
         // Keep Home minimal. A background long press or Settings can enter edit mode.
         dock.setOnLongClickListener(v->{setDockEdit(!dockEdit);return true;});
         if(dockVertical){dockArea.addView(dock,new LinearLayout.LayoutParams(MATCH,0,1));}
@@ -748,15 +771,15 @@ public class MainActivity extends Activity {
         LinearLayout slot=vertical();slot.setGravity(Gravity.CENTER);slot.setPadding(dp(1),dp(2),dp(1),dp(2));
         final boolean labels=dockLabels&&!dockVertical;
         if(entry.isEmpty()){
-            if(dockEdit){FrameLayout plus=new FrameLayout(this);GradientDrawable dash=rounded(card(),R_MD);dash.setStroke(dp(1),secondary(),dp(4),dp(3));plus.setBackground(dash);plus.addView(icon(R.drawable.ic_plus,secondary()),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));slot.addView(plus,lp(dockIconSize,dockIconSize));press(slot,()->chooseAppForDockSlot(index));slot.setContentDescription("Slot Dock kosong "+(index+1)+" dari "+homeDock.limit());}
+            if(dockEdit){FrameLayout plus=new FrameLayout(this);GradientDrawable dash=rounded(card(),R_MD);dash.setStroke(dp(1),secondary(),dp(4),dp(3));plus.setBackground(dash);plus.addView(emptySlotMark(),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));slot.addView(plus,lp(dockIconSize,dockIconSize));press(slot,()->chooseAppForDockSlot(index));slot.setContentDescription("Slot Dock kosong "+(index+1)+" dari "+homeDock.limit());}
             else{slot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         }else{
             View icon;
             if(folder!=null){
-                LinearLayout folderIcon=vertical();folderIcon.setGravity(Gravity.CENTER);folderIcon.setBackground(rounded(folderPlate(),18));
+                LinearLayout folderIcon=vertical();folderIcon.setGravity(Gravity.CENTER);folderIcon.setBackground(kosmos()?planet(false,false):rounded(folderPlate(),18));
                 for(int row=0;row<2;row++){LinearLayout pair=horizontal();pair.setGravity(Gravity.CENTER);
                     for(int col=0;col<2;col++){int n=row*2+col;ImageView mini=new ImageView(this);mini.setScaleType(ImageView.ScaleType.FIT_CENTER);mini.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                        int size=Math.max(12,(dockIconSize-10)/2);pair.addView(mini,lp(size,size));if(n<folder.apps.size()){App m=find(folder.apps.get(n));if(m!=null&&!hidden.contains(m.key()))bindIcon(mini,m);}}
+                        int size=kosmos()?KosmosShapes.miniIcon(dockIconSize):Math.max(12,(dockIconSize-10)/2);pair.addView(mini,lp(size,size));if(n<folder.apps.size()){App m=find(folder.apps.get(n));if(m!=null&&!hidden.contains(m.key()))bindIcon(mini,m);}}
                     folderIcon.addView(pair,lp(WRAP,WRAP));}
                 icon=folderIcon;
             }else if(a!=null){
@@ -901,7 +924,7 @@ public class MainActivity extends Activity {
         }catch(RuntimeException e){activeDockDrag=null;return false;}
         clearHeld();resetGesture();if(fromDrawer)showHomeContent();dockEdit=true;lastDockRender="";renderDock();
         // Fade only: translating Home would move the drop targets while the finger is over them.
-        if(fromDrawer&&motionEnabled()&&screen!=null){screen.setAlpha(.3f);screen.animate().alpha(1f).setStartDelay(0).setDuration(220).setInterpolator(motionEase).start();}
+        if(fromDrawer&&motionEnabled()&&screen!=null){screen.setAlpha(.3f);screen.animate().setUpdateListener(null).alpha(1f).setStartDelay(0).setDuration(220).setInterpolator(motionEase).start();}
         int from=homeDock.indexOf(entry);if(from>=0&&from<dockSlotViews.size()){View child=slotIcon(from);if(child!=null)child.setAlpha(.3f);}
         return true;
     }
@@ -960,12 +983,17 @@ public class MainActivity extends Activity {
         // Dedicated action, deliberately excluded from dockSlotViews and drop targets.
         dock.addView(tile,dockVertical?new LinearLayout.LayoutParams(MATCH,0,1):new LinearLayout.LayoutParams(0,MATCH,1));
     }
+    /** Empty slots show a plus, or a small star on Kosmos. The action is the same. */
+    private ImageView emptySlotMark(){return kosmos()?icon(R.drawable.ic_sparkle,accent()):icon(R.drawable.ic_plus,secondary());}
+    private PlanetDrawable planet(boolean front,boolean ring){
+        return new PlanetDrawable(DockLayout.opaqueBlend(accent(),panel(),55),DockLayout.opaqueBlend(accent(),surface(),12),ring?(accent()&0xFFFFFF)|0x99000000:0,front,Math.max(1,dp(1.2f)));
+    }
     private void addHomeSlot(LinearLayout row,App a){
         View v;
         if(a==null){
             // Subtle dashed placeholder instead of a filled button, so empty slots do not compete with icons.
             FrameLayout plus=new FrameLayout(this);GradientDrawable dash=new GradientDrawable();dash.setShape(GradientDrawable.OVAL);dash.setStroke(dp(1),palette().stroke,dp(4),dp(3));plus.setBackground(dash);
-            plus.addView(icon(R.drawable.ic_plus,secondary()),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));plus.setContentDescription("Tambah aplikasi favorit");press(plus,24,()->openDrawerFilter(0));
+            plus.addView(emptySlotMark(),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));plus.setContentDescription("Tambah aplikasi favorit");press(plus,24,()->openDrawerFilter(0));
             LinearLayout wrap=vertical();wrap.setGravity(Gravity.CENTER);wrap.addView(plus,lp(48,48));v=wrap;}
         else {v=appTile(a,true);press(v,()->launch(a,v));v.setOnLongClickListener(x->{appMenu(a);return true;});}
         row.addView(v,new LinearLayout.LayoutParams(0,tileHeight(true),1));
@@ -1151,14 +1179,15 @@ public class MainActivity extends Activity {
         if(old!=null&&old.getTag() instanceof FolderTile){cell=(LinearLayout)old;tile=(FolderTile)old.getTag();}
         else{
             tile=new FolderTile();cell=vertical();cell.setGravity(Gravity.CENTER);cell.setPadding(dp(2),dp(4),dp(2),dp(3));
-            int size=drawerIconDp(),mini=Math.max(10,(size-12)/2);
-            LinearLayout plate=vertical();plate.setGravity(Gravity.CENTER);plate.setBackground(rounded(folderPlate(),18));
+            int size=drawerIconDp(),mini=kosmos()?KosmosShapes.miniIcon(size):Math.max(10,(size-12)/2);
+            LinearLayout plate=vertical();plate.setGravity(Gravity.CENTER);
+            if(kosmos()){plate.setBackground(planet(false,true));plate.setForeground(planet(true,true));}else plate.setBackground(rounded(folderPlate(),18));
             for(int row=0;row<2;row++){LinearLayout pair=horizontal();pair.setGravity(Gravity.CENTER);
                 for(int col=0;col<2;col++){ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);if(themeMode==LauncherPalette.MONO&&monoIcons)image.setColorFilter(GRAYSCALE);tile.icons[row*2+col]=image;LinearLayout.LayoutParams ip=lp(mini,mini);ip.setMargins(dp(1),dp(1),dp(1),dp(1));
                     if(row==1&&col==1){FrameLayout last=new FrameLayout(this);last.addView(image,new FrameLayout.LayoutParams(MATCH,MATCH));tile.more=text("",10,WHITE,true);tile.more.setGravity(Gravity.CENTER);last.addView(tile.more,new FrameLayout.LayoutParams(MATCH,MATCH));pair.addView(last,ip);}
                     else pair.addView(image,ip);}
                 plate.addView(pair,lp(WRAP,WRAP));}
-            cell.addView(plate,lp(size,size));
+            cell.addView(plate,lp(kosmos()?KosmosShapes.planetWidth(size,LauncherOptions.columnContentDp(columns,getResources().getConfiguration().screenWidthDp)):size,size));
             tile.title=text("",columns==5?11:12,WHITE,false);tile.title.setGravity(Gravity.CENTER);tile.title.setMaxLines(1);tile.title.setEllipsize(TextUtils.TruncateAt.END);tile.title.setPadding(dp(1),dp(7),dp(1),0);cell.addView(tile.title,lp(MATCH,WRAP));
             if(!drawerLabels)tile.title.setVisibility(View.GONE);
             cell.setTag(tile);pressScale(cell);cell.setLayoutParams(new AbsListView.LayoutParams(MATCH,tileHeight(false)));
@@ -1457,21 +1486,25 @@ public class MainActivity extends Activity {
         if(letters.length==0){toast("Belum ada aplikasi");return;}
         LinearLayout body=vertical();body.addView(text("Lompat ke huruf",20,WHITE,true),lp(MATCH,WRAP));gap(body,14);
         final int perRow=6;
+        final ConstellationLayout sky=kosmos()?new ConstellationLayout(this,(accent()&0xFFFFFF)|0x55000000,Math.max(1,dp(1))):null;
+        LinearLayout rows=sky!=null?sky:body;
         for(int start=0;start<letters.length;start+=perRow){
-            LinearLayout row=horizontal();
+            LinearLayout row=horizontal();if(sky!=null)sky.startRow();
             for(int col=0;col<perRow;col++){
                 int i=start+col;LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(52),1);cp.setMargins(dp(3),dp(3),dp(3),dp(3));
                 if(i>=letters.length){row.addView(new View(this),cp);continue;}
                 String letter=letters[i];
-                TextView cell=text(letter,18,WHITE,true);cell.setGravity(Gravity.CENTER);cell.setBackground(rounded(panel(),R_SM));cell.setContentDescription("Huruf "+letter);
-                press(cell,R_SM,dismissThen(()->{
+                TextView cell=text(letter,18,WHITE,true);cell.setGravity(Gravity.CENTER);cell.setContentDescription("Huruf "+letter);
+                if(sky!=null){cell.setBackground(ConstellationLayout.star(panel(),(accent()&0xFFFFFF)|0x88000000,Math.max(1,dp(1))));sky.addStar(cell);}else cell.setBackground(rounded(panel(),R_SM));
+                press(cell,sky!=null?26:R_SM,dismissThen(()->{
                     if(!drawer||settingsOpen||adapter!=current||grid!=target)return;
                     for(int n=0;n<current.sectionSnapshot.length;n++)if(letter.equals(current.sectionSnapshot[n])){int position=current.getPositionForSection(n);if(position<current.getCount())target.setSelection(position);break;}
                 }));
                 row.addView(cell,cp);
             }
-            body.addView(row,lp(MATCH,WRAP));
+            rows.addView(row,lp(MATCH,WRAP));
         }
+        if(sky!=null)body.addView(sky,lp(MATCH,WRAP));
         ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet("Lompat ke huruf",scroll,false);
     }
     private final class AppAdapter extends BaseAdapter implements SectionIndexer {
@@ -2038,7 +2071,9 @@ public class MainActivity extends Activity {
             LinearLayout motions=settingsCard(body,"GERAKAN");
             motions.addView(toggle("Gerakan halus (refresh tinggi)",smoothMotion,(b,v)->{smoothMotion=v;prefs.edit().putBoolean("smooth_motion",v).apply();if(!v)applyRefreshRate(0);}),lp(MATCH,WRAP));
             motions.addView(text("Meminta refresh rate tertinggi hanya saat layar disentuh. Nonaktif otomatis saat hemat baterai. Sistem bisa mengabaikan permintaan ini.",12,MUTE,false));
-            motions.addView(toggle("Kurangi animasi launcher",reduceMotion,(b,v)->{reduceMotion=v;prefs.edit().putBoolean("reduce_motion",v).apply();if(v)resetMotion(screen);invalidateBoth();}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
+            motions.addView(toggle("Parallax latar",parallaxEnabled,(b,v)->{parallaxEnabled=v;prefs.edit().putBoolean("parallax",v).apply();refreshParallaxZoom();}),lp(MATCH,WRAP));
+            motions.addView(text("Wallpaper atau langit Kosmos ikut bergeser pelan saat layar digeser. Gambar diperbesar 6% agar tepinya tidak terlihat; tidak diperbesar saat animasi dikurangi atau hemat baterai.",12,MUTE,false));
+            motions.addView(toggle("Kurangi animasi launcher",reduceMotion,(b,v)->{reduceMotion=v;prefs.edit().putBoolean("reduce_motion",v).apply();if(v)resetMotion(screen);invalidateBoth();refreshParallaxZoom();}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
         }else if(settingsPage==4){
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
             settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",this::manageWidget);
@@ -2079,7 +2114,7 @@ public class MainActivity extends Activity {
             compat.addView(text("Android native · API "+Build.VERSION.SDK_INT+" · "+Build.MODEL,13,MUTE,false));
             settingRow(compat,"Diagnostik Dual Apps / profil","Profil terlihat: "+visibleProfileCount+" · aplikasi tambahan: "+additionalProfileApps,()->dialog().setTitle("Profil Android yang dapat diakses").setMessage("Profil terlihat: "+visibleProfileCount+"\nAplikasi profil tambahan: "+additionalProfileApps+"\nProfil tidak dapat dibaca: "+profileFailures+"\nIkon P menandai profil tambahan yang diizinkan Android. Jika Dual Apps tidak muncul, HyperOS mungkin tidak mengekspos profil tersebut ke launcher pihak ketiga. Jadikan Dot default dan refresh aplikasi.").setPositiveButton("OK",null).show());
             LinearLayout battery=settingsCard(body,"BATERAI");
-            battery.addView(toggle("Hemat ekstra",extraSaver,(b,v)->{extraSaver=v;prefs.edit().putBoolean("extra_saver",v).apply();invalidateBoth();if(v){resetMotion(screen);resetMotion(drawerPage);}redisplaySettings();}),lp(MATCH,WRAP));
+            battery.addView(toggle("Hemat ekstra",extraSaver,(b,v)->{extraSaver=v;prefs.edit().putBoolean("extra_saver",v).apply();invalidateBoth();refreshParallaxZoom();if(v){resetMotion(screen);resetMotion(drawerPage);}redisplaySettings();}),lp(MATCH,WRAP));
             battery.addView(text("Normal: scan fallback 10 menit saat kembali ke launcher. Hemat ekstra atau Battery Saver Android: 30 menit, animasi launcher nonaktif. Perubahan aplikasi tetap memicu refresh saat aktif.",12,MUTE,false));
             settingRow(battery,"Uji idle 60 detik","Ukur CPU proses Dot tanpa animasi atau interaksi",this::startIdleTest);
             settingRow(battery,"Hasil uji idle","CPU proses, scan, decode ikon; bukan persentase baterai",this::showIdleReport);
@@ -2209,6 +2244,7 @@ public class MainActivity extends Activity {
         Bitmap image=see?backdropBitmap():null;
         if(image!=null){
             if(backdrop==null||backdrop.bitmap()!=image)backdrop=new WallpaperDrawable(image,backdropDim());
+            appliedZoom=parallaxZoom();backdrop.setZoom(appliedZoom);syncParallax();
             if(screenHost.getBackground()!=backdrop)screenHost.setBackground(backdrop);
         }else screenHost.setBackgroundColor(surface());
     }
@@ -2513,7 +2549,7 @@ public class MainActivity extends Activity {
                             float offset=MotionPolicy.dragOffset(dx,tabDirection)*density;
                             if(DrawerTabs.next(drawerFilter,tabDirection,drawerTabMask)==drawerFilter)offset*=.45f;
                             drawerPage.setTranslationX(offset);
-                        }else if(screen!=null)screen.setTranslationY(MotionPolicy.dragOffset(dy,gestureDirection)*density);
+                        }else if(screen!=null){screen.setTranslationY(MotionPolicy.dragOffset(dy,gestureDirection)*density);syncParallax();}
                     }
                 }else{
                     float speed=0;

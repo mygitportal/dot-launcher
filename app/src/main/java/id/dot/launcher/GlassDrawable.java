@@ -17,8 +17,9 @@ final class GlassDrawable extends Drawable {
     private final RectF rect=new RectF();
     private final Matrix matrix=new Matrix();
     private final int tint,dim;
-    GlassDrawable(View owner,View host,Bitmap blurred,int tint,int dim,float radius,float stroke){
-        this.owner=owner;this.host=host;this.blurred=blurred;this.tint=tint;this.dim=dim;this.radius=radius;this.stroke=stroke;
+    private final float zoom;
+    GlassDrawable(View owner,View host,Bitmap blurred,int tint,int dim,float radius,float stroke,float zoom){
+        this.zoom=zoom;this.owner=owner;this.host=host;this.blurred=blurred;this.tint=tint;this.dim=dim;this.radius=radius;this.stroke=stroke;
         if(blurred!=null)image.setShader(new BitmapShader(blurred,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP));
         edge.setStyle(Paint.Style.STROKE);edge.setStrokeWidth(stroke);edge.setColor(0x40FFFFFF);
     }
@@ -34,6 +35,7 @@ final class GlassDrawable extends Drawable {
             int[] crop=WallpaperPolicy.cropRect(blurred.getWidth(),blurred.getHeight(),host.getWidth(),host.getHeight());
             float scale=(float)host.getWidth()/crop[2];
             matrix.setScale(scale,(float)host.getHeight()/crop[3]);matrix.postTranslate(-crop[0]*scale-x,-crop[1]*((float)host.getHeight()/crop[3])-y);
+            if(zoom!=1f)matrix.postScale(zoom,zoom,host.getWidth()/2f-x,host.getHeight()/2f-y);
             image.getShader().setLocalMatrix(matrix);canvas.drawRoundRect(rect,radius,radius,image);
             shade.setColor(Color.argb(WallpaperPolicy.alpha(dim),0,0,0));canvas.drawRoundRect(rect,radius,radius,shade);
         }

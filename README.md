@@ -192,3 +192,7 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Tema Kosmos (biru angkasa) dengan latar bintang dan nebula yang digambar sekali lewat kode, serta model jam Orbit dan Fase bulan. Fase bulan dihitung offline dari rata-rata siklus sinodis sehingga bisa meleset hampir satu hari. Tanpa animasi yang berjalan terus, tanpa aset eksternal, tanpa izin baru.
 - Wallpaper dan latar Kosmos tembus ke belakang bar status dan navigasi (edge-to-edge); petunjuk "Geser ke atas" pindah ke atas Dock.
 - Pengujian 3.9 beta: dicoba pengguna di POCO F7 sebagai build terpisah "Dot Test" (paket id.dot.launcher.uitest). Upgrade langsung dari 3.8 dengan data lama belum diuji. JVM test dan compile/DEX lulus.
+
+## Kosmos tahap 3–5 (belum dirilis)
+- Tema Kosmos: Dock bertepi cahaya biru, garis orbit tipis di langit, slot kosong berupa bintang, folder Drawer berbentuk planet bercincin (folder Dock berupa planet), dan A–Z sebagai rasi bintang.
+- Drawer Kosmos terbuka sambil naik dan membesar sedikit. Parallax latar (semua tema dengan wallpaper atau langit Kosmos): latar bergeser seperempat kecepatan layar, hanya saat disentuh atau animasi; bisa dimatikan di Tampilan > Gerakan. Tanpa animasi berjalan terus dan tanpa izin baru.

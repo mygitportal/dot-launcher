@@ -7,9 +7,11 @@ final class LauncherOptions {
     static int iconDp(int mode,int columns,int screenWidthDp){
         int base=columns==5?43:52;
         int preferred=base+(sizeMode(mode)-NORMAL)*7;
-        int available=Math.max(24,(screenWidthDp-36-5-Math.max(0,columns-1)*4)/Math.max(1,columns)-4);
+        int available=Math.max(24,columnContentDp(columns,screenWidthDp));
         return Math.max(24,Math.min(preferred,available));
     }
+    /** Usable width of one drawer column, matching the grid's padding, rail and spacing. */
+    static int columnContentDp(int columns,int screenWidthDp){return (screenWidthDp-36-5-Math.max(0,columns-1)*4)/Math.max(1,columns)-4;}
     static int tileDp(int iconDp, boolean labels,float fontScale){
         return Math.max(48,labels?Math.max(84,iconDp+32)+Math.round(14*Math.max(0,fontScale-1)):iconDp+16);
     }
