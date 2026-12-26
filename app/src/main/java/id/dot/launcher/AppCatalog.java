@@ -46,7 +46,7 @@ final class AppCatalog extends Ui {
         if(changed)activity.saveDock();
         boolean foldersTouched=false;ArrayList<String> members=new ArrayList<>();for(DrawerFolders.Folder f:activity.drawerFolders.all())members.addAll(f.apps);
         for(String key:members){ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(!ProfileKey.additional(key)&&c!=null&&pkg.equals(c.getPackageName()))foldersTouched|=activity.drawerFolders.remove(key);}
-        if(foldersTouched)activity.saveFolders();
+        if(foldersTouched)activity.folderSheets.saveFolders();
     }
     /** Drops folder members uninstalled while Dot was not running. Other profiles may simply not be visible yet. */
     private void pruneFolderMembers(){
@@ -62,7 +62,7 @@ final class AppCatalog extends Ui {
                 if(activity.homeDock.indexOf(key)<0)dockTouched|=activity.homeDock.remove(key);
             }catch(RuntimeException ignored){}
         }
-        if(drawerTouched){activity.saveFolders();activity.drawerDataDirty=true;}
+        if(drawerTouched){activity.folderSheets.saveFolders();activity.drawerDataDirty=true;}
         if(dockTouched){activity.saveDock();activity.drawerDataDirty=true;}
     }
     void checkScanEpoch(int epoch){
