@@ -19,5 +19,10 @@ cp "$OUT/base.apk" "$OUT/unsigned.apk"
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 : "${DOT_KEYSTORE:?Set DOT_KEYSTORE to your own keystore path}"
 : "${DOT_KEY_ALIAS:?Set DOT_KEY_ALIAS to the alias}"
-"$BT/apksigner" sign --ks "$DOT_KEYSTORE" --ks-key-alias "$DOT_KEY_ALIAS" --out "$OUT/DotLauncher.apk" "$OUT/aligned.apk"
+# apksigner prompts for passwords unless DOT_KEYSTORE_PASSWORD / DOT_KEY_PASSWORD are set.
+# env:NAME hands apksigner the variable name only, so no password reaches the command line or the log.
+PASS_ARGS=()
+if [[ -n "${DOT_KEYSTORE_PASSWORD:-}" ]]; then PASS_ARGS+=(--ks-pass env:DOT_KEYSTORE_PASSWORD); fi
+if [[ -n "${DOT_KEY_PASSWORD:-}" ]]; then PASS_ARGS+=(--key-pass env:DOT_KEY_PASSWORD); fi
+"$BT/apksigner" sign --ks "$DOT_KEYSTORE" --ks-key-alias "$DOT_KEY_ALIAS" ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} --out "$OUT/DotLauncher.apk" "$OUT/aligned.apk"
 "$BT/apksigner" verify --verbose "$OUT/DotLauncher.apk"
