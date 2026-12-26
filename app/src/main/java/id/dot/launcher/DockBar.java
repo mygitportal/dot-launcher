@@ -206,7 +206,7 @@ final class DockBar extends Ui {
             case DragEvent.ACTION_DRAG_ENDED:
                 highlightDock(-1);activity.activeDockDrag=null;clearHeld();activity.resetGesture();
                 activity.dockEdit=false;activity.lastDockRender="";if(activity.visible&&!activity.drawer&&!activity.settingsOpen){renderDock();if(drag.dropped&&drag.oldSlot>=0)animateDockMove(drag.oldSlot,drag.targetSlot);else if(drag.dropped)popIn(slotIcon(drag.targetSlot),1.3f);}
-                if(!drag.dropped&&drag.fromDrawer&&activity.visible&&!activity.drawer&&!activity.settingsOpen&&!activity.isFinishing())activity.showDrawer(false);
+                if(!drag.dropped&&drag.fromDrawer&&activity.visible&&!activity.drawer&&!activity.settingsOpen&&!activity.isFinishing())activity.drawerScreen.showDrawer(false);
                 return true;
             default:return true;
         }
@@ -221,7 +221,7 @@ final class DockBar extends Ui {
         LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(1),dp(2),dp(1),dp(2));
         DrawerGlyph glyph=new DrawerGlyph(activity,accent());glyph.setBackground(rounded(card(),R_MD));tile.addView(glyph,lp(activity.dockIconSize,activity.dockIconSize));
         if(activity.dockLabels&&!activity.dockVertical){TextView label=text("Aplikasi",11,WHITE,false);label.setGravity(Gravity.CENTER);label.setMaxLines(1);label.setEllipsize(TextUtils.TruncateAt.END);label.setPadding(0,dp(4),0,0);tile.addView(label,lp(MATCH,WRAP));}
-        tile.setContentDescription("Buka laci aplikasi");press(tile,()->activity.showDrawer(false));
+        tile.setContentDescription("Buka laci aplikasi");press(tile,()->activity.drawerScreen.showDrawer(false));
         // Dedicated action, deliberately excluded from dockSlotViews and drop targets.
         activity.dock.addView(tile,activity.dockVertical?new LinearLayout.LayoutParams(MATCH,0,1):new LinearLayout.LayoutParams(0,MATCH,1));
     }

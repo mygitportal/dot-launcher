@@ -39,6 +39,7 @@ import static id.dot.launcher.Ui.WHITE;
 import static id.dot.launcher.Ui.WRAP;
 import id.dot.launcher.AppIcons.Tile;
 import id.dot.launcher.DockBar.DockDrag;
+import id.dot.launcher.DrawerScreen.AppAdapter;
 
 public class MainActivity extends Activity {
     // Launcher parts. Shared state stays in this activity; each part reads it through its activity field.
@@ -51,6 +52,7 @@ public class MainActivity extends Activity {
     final SettingsScreen settingsScreen=new SettingsScreen(this);
     final FolderSheets folderSheets=new FolderSheets(this);
     final DockBar dockBar=new DockBar(this);
+    final DrawerScreen drawerScreen=new DrawerScreen(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -91,7 +93,7 @@ public class MainActivity extends Activity {
     private int gestureDirection;private VelocityTracker gestureVelocity;
     private final int[] touchLocation=new int[2];
     final android.view.animation.Interpolator motionEase=new android.view.animation.PathInterpolator(.20f,.78f,.20f,1f);
-    private int motionTransitions=0, motionSettles=0, gestureOpens=0,gestureCloses=0,tabSwipes=0;
+    int motionTransitions=0, motionSettles=0, gestureOpens=0,gestureCloses=0,tabSwipes=0;
     final LinkedHashSet<String> recent=new LinkedHashSet<>();
     final LinkedHashSet<String> hidden=new LinkedHashSet<>();
     AppWidgetHost widgetHost; AppWidgetManager widgetManager;
@@ -99,20 +101,20 @@ public class MainActivity extends Activity {
     static final int REQ_WIDGET_BIND=71,REQ_WIDGET_CONFIG=72,HOST_ID=181;
     boolean widgetsReady=false;
     int widgetPickerRequest; Dialog widgetPickerDialog;
-    private final ArrayList<TextView> filterChips=new ArrayList<>();
-    private final ArrayList<Integer> filterIds=new ArrayList<>();
+    final ArrayList<TextView> filterChips=new ArrayList<>();
+    final ArrayList<Integer> filterIds=new ArrayList<>();
     int drawerFilter=0, drawerTabMask=DrawerTabs.DEFAULT_MASK,selectedCategory=AppCategories.ALL,settingsPage=0;
-    private TextView categoryPicker;
+    TextView categoryPicker;
     final HashMap<String,Integer> categoryOverrides=new HashMap<>();
     final LaunchStats launchStats=new LaunchStats();private LauncherApps launcherService;int visibleProfileCount=1,additionalProfileApps=0,profileFailures=0;
     private boolean profileCallbackRegistered;
     boolean settingsOpen=false, settingsFromDrawer=false;
-    EditText search;private LinearLayout searchShell;private View searchGap;
-    private GridView grid;FrameLayout drawerPage;private TextView emptyState,jumpButton,calcRow;private ScrollRail scrollRail;private boolean drawerScrolling;
-    private TextView resultCount;
-    private AppAdapter adapter;
+    EditText search;LinearLayout searchShell;View searchGap;
+    GridView grid;FrameLayout drawerPage;TextView emptyState,jumpButton,calcRow;ScrollRail scrollRail;boolean drawerScrolling;
+    TextView resultCount;
+    AppAdapter adapter;
     final DrawerFolders drawerFolders=new DrawerFolders();
-    private final ArrayList<DrawerFolders.Folder> folderTiles=new ArrayList<>();private String folderSignature="";
+    final ArrayList<DrawerFolders.Folder> folderTiles=new ArrayList<>();String folderSignature="";
     final ArrayList<App> apps=new ArrayList<>(), filtered=new ArrayList<>();
     final HashMap<String,App> appByKey=new HashMap<>();
     final LinkedHashSet<String> favorites=new LinkedHashSet<>();
@@ -212,15 +214,15 @@ public class MainActivity extends Activity {
             boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;
             if(returnHomeOnResume){returnHomeOnResume=false;showHomeContent();}
             else if(root!=null&&!drawer&&!settingsOpen&&(defaultAtRender!=now||zoomChanged))showHome();
-            else if(drawer&&drawerDataDirty)applyFilter(lastQuery);
+            else if(drawer&&drawerDataDirty)drawerScreen.applyFilter(lastQuery);
             else if(!drawer&&!settingsOpen)renderFavorites();
-            appIcons.resumeVisibleIcons(root);catalog.refreshApps();prebuildDrawer();
+            appIcons.resumeVisibleIcons(root);catalog.refreshApps();drawerScreen.prebuildDrawer();
         }
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
     @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
-    @Override protected void onStop(){visible=false;if(!startupFailed)resetDrawerSearch();mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
+    @Override protected void onStop(){visible=false;if(!startupFailed)drawerScreen.resetDrawerSearch();mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
         if(request==50){defaultHomeKnown=false;showHome();return;}
@@ -239,13 +241,8 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();stopFrameCapture(false);super.onDestroy();}
     @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){settingsScreen.backSettings();}else if(drawer)showHome();else if(dockEdit)dockBar.setDockEdit(false);else if(!isDefault())finish();}
     Dialog activeSheet;
-    /** A search is a one-off: the next visit to the drawer starts from the full list. */
-    private void resetDrawerSearch(){
-        if(search!=null&&search.length()>0){search.setText("");search.clearFocus();}
-        else if(!lastQuery.isEmpty()){lastQuery="";drawerDataDirty=true;}
-    }
-    private void activateScreen(LinearLayout next,boolean isDrawer){
-        if(!isDrawer){dockBar.clearHeld();resetDrawerSearch();}resetMotion(screen);resetMotion(drawerPage);
+    void activateScreen(LinearLayout next,boolean isDrawer){
+        if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}resetMotion(screen);resetMotion(drawerPage);
         drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
         if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
@@ -302,7 +299,7 @@ public class MainActivity extends Activity {
         if(screen.getTranslationY()!=0){motionSettles++;ui.spring(screen,.82f,450,0).translationY(0).setUpdateListener(parallaxUpdate).start();}
     }
     private float releaseSpeed;
-    private void enterMotion(int direction){
+    void enterMotion(int direction){
         if(!motionEnabled()||screen==null||!visible)return;
         // Translate only the incoming layer, while a single opaque root stays attached.
         resetMotion(screen);screen.setTranslationY(direction*ui.dp(96));screen.setAlpha(0f);
@@ -423,12 +420,12 @@ public class MainActivity extends Activity {
         if(widgetId>=0)widgets.renderWidget(body);
         pins=null;recentRow=null;
         if(showShortcuts){
-            body.addView(ui.sectionHeader("Pintasan","Kelola",()->openDrawerFilter(1)),ui.lp(MATCH,WRAP));
+            body.addView(ui.sectionHeader("Pintasan","Kelola",()->drawerScreen.openDrawerFilter(1)),ui.lp(MATCH,WRAP));
             pins=ui.vertical();body.addView(pins,ui.lp(MATCH,WRAP));if(showRecents)ui.gap(body,16);
         }
         if(showRecents){
             boolean recentTab=DrawerTabs.enabled(drawerTabMask,DrawerTabs.RECENT);
-            body.addView(ui.sectionHeader("Terakhir dibuka",recentTab?"Lihat semua":null,()->openDrawerFilter(2)),ui.lp(MATCH,WRAP));
+            body.addView(ui.sectionHeader("Terakhir dibuka",recentTab?"Lihat semua":null,()->drawerScreen.openDrawerFilter(2)),ui.lp(MATCH,WRAP));
             recentRow=ui.horizontal();body.addView(recentRow,ui.lp(MATCH,WRAP));
         }
         // fillViewport makes the body cover the otherwise empty middle of Home.
@@ -437,7 +434,7 @@ public class MainActivity extends Activity {
         ui.gap(homeContent,8);
         if(DrawerAccess.swipe(drawerAccess)&&!homeSearchEnabled&&!DrawerAccess.button(drawerAccess)){
             TextView hint=ui.text("Geser ke atas untuk aplikasi",12,MUTE,false);hint.setGravity(Gravity.CENTER);ui.endIcon(hint,R.drawable.ic_arrow_up,ui.secondary());hint.setContentDescription("Geser ke atas untuk membuka laci aplikasi");hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,"Buka laci aplikasi"));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
+            hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,"Buka laci aplikasi"));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){drawerScreen.showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
             hint.setGravity(Gravity.CENTER);LinearLayout.LayoutParams hintParams=ui.lp(WRAP,36);hintParams.gravity=Gravity.CENTER_HORIZONTAL;homeContent.addView(hint,hintParams);
         }
         LinearLayout dockArea=dockVertical?dockColumn:homeContent;
@@ -457,11 +454,10 @@ public class MainActivity extends Activity {
             LinearLayout finder=ui.horizontal();finder.setGravity(Gravity.CENTER_VERTICAL);finder.setBackground(ui.rounded(ui.card(),R_PILL+4));finder.setPadding(ui.dp(18),0,ui.dp(16),0);
             finder.addView(ui.icon(R.drawable.ic_search,ui.secondary()),ui.lp(20,20));
             TextView find=ui.text("Cari aplikasi",15,MUTE,false);find.setGravity(Gravity.CENTER_VERTICAL);find.setPadding(ui.dp(12),0,0,0);finder.addView(find,new LinearLayout.LayoutParams(0,ui.dp(56),1));
-            finder.setContentDescription("Cari aplikasi");ui.press(finder,R_PILL+4,()->showDrawer(true));homeContent.addView(finder,ui.lp(MATCH,56));
+            finder.setContentDescription("Cari aplikasi");ui.press(finder,R_PILL+4,()->drawerScreen.showDrawer(true));homeContent.addView(finder,ui.lp(MATCH,56));
         }
         renderFavorites();
     }
-    void openDrawerFilter(int filter){showDrawer(false);if(search!=null&&!lastQuery.isEmpty())search.setText("");setFilter(filter);}
     App find(String key){return appByKey.get(key);}
     int categoryOf(App app){Integer override=categoryOverrides.get(app.key());return override==null?app.category:override;}
     void saveCategories(){
@@ -475,16 +471,6 @@ public class MainActivity extends Activity {
         ui.dialog().setTitle("Kategori "+app.label).setSingleChoiceItems(labels,selected,(d,which)->{
             if(which==0)categoryOverrides.remove(app.key());else categoryOverrides.put(app.key(),which-1);
             saveCategories();refreshVisible();d.dismiss();
-        }).setNegativeButton("Batal",null).show();
-    }
-    private void selectCategory(){
-        int[] counts=new int[AppCategories.COUNT];int total=0;
-        for(App a:apps)if(!hidden.contains(a.key())){counts[categoryOf(a)]++;total++;}
-        String[] options=new String[AppCategories.COUNT+1];options[0]="Semua kategori ("+total+")";
-        for(int i=0;i<AppCategories.COUNT;i++)options[i+1]=AppCategories.label(i)+" ("+counts[i]+")";
-        ui.dialog().setTitle("Pilih kategori").setSingleChoiceItems(options,selectedCategory+1,(d,which)->{
-            selectedCategory=which-1;prefs.edit().putInt("selected_category",selectedCategory).apply();
-            applyFilter(lastQuery);if(grid!=null)grid.setSelection(0);d.dismiss();
         }).setNegativeButton("Batal",null).show();
     }
     String appSignature(ArrayList<App> items){
@@ -518,254 +504,10 @@ public class MainActivity extends Activity {
         if(a==null){
             // Subtle dashed placeholder instead of a filled button, so empty slots do not compete with icons.
             FrameLayout plus=new FrameLayout(this);GradientDrawable dash=new GradientDrawable();dash.setShape(GradientDrawable.OVAL);dash.setStroke(ui.dp(1),ui.palette().stroke,ui.dp(4),ui.dp(3));plus.setBackground(dash);
-            plus.addView(ui.emptySlotMark(),new FrameLayout.LayoutParams(ui.dp(20),ui.dp(20),Gravity.CENTER));plus.setContentDescription("Tambah aplikasi favorit");ui.press(plus,24,()->openDrawerFilter(0));
+            plus.addView(ui.emptySlotMark(),new FrameLayout.LayoutParams(ui.dp(20),ui.dp(20),Gravity.CENTER));plus.setContentDescription("Tambah aplikasi favorit");ui.press(plus,24,()->drawerScreen.openDrawerFilter(0));
             LinearLayout wrap=ui.vertical();wrap.setGravity(Gravity.CENTER);wrap.addView(plus,ui.lp(48,48));v=wrap;}
         else {v=appIcons.appTile(a,true);ui.press(v,()->launch(a,v));v.setOnLongClickListener(x->{appMenu(a);return true;});}
         row.addView(v,new LinearLayout.LayoutParams(0,appIcons.tileHeight(true),1));
-    }
-    void showDrawer(boolean keyboard){
-        if(dockEdit&&activeDockDrag==null){dockEdit=false;lastDockRender="";}
-        boolean animate=!drawer&&!settingsOpen&&!keyboard&&visible;
-        showDrawerContent(keyboard);if(animate)enterMotion(1);
-    }
-    void showDrawerContent(boolean keyboard){
-        if(drawerWallpaperStale){drawerWallpaperStale=false;invalidateDrawer();}
-        if(drawerRoot!=null){
-            activateScreen(drawerRoot,true);setDrawerSearchVisible(DrawerAccess.searchVisible(drawerSearchEnabled,keyboard));
-            if(drawerDataDirty)applyFilter(lastQuery);
-            if(keyboard){if(search!=null&&!lastQuery.isEmpty())search.setText("");if(drawerFilter!=0)setFilter(0);focusDrawerSearch();}
-            return;
-        }
-        int restoreFilter=keyboard?0:DrawerTabs.fallback(drawerTabMask,drawerFilter);String restoreQuery=DrawerAccess.visibleQuery(drawerSearchEnabled,keyboard,lastQuery);
-        setScreen(true);drawerRoot=root;drawerBuilds++;drawerFilter=restoreFilter;drawerDataDirty=true;filterChips.clear();filterIds.clear();
-        LinearLayout top=ui.horizontal();ui.cornerBtn(top,R.drawable.ic_back,"Kembali ke home",this::showHome);
-        LinearLayout heading=ui.vertical();TextView title=ui.text("Aplikasi",24,WHITE,true);heading.addView(title);ui.gap(heading,4);resultCount=ui.text("",12,MUTE,false);heading.addView(resultCount);
-        LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(0,WRAP,1);t.leftMargin=ui.dp(8);top.addView(heading,t);
-        jumpButton=ui.pill("A–Z",ui.primary(),ui.panel(),this::showAlphabetJump);jumpButton.setPadding(ui.dp(14),0,ui.dp(14),0);jumpButton.setTextSize(13);jumpButton.setContentDescription("Lompat ke huruf aplikasi");
-        jumpButton.setMinWidth(ui.dp(48));top.addView(jumpButton,ui.lp(WRAP,WRAP));
-        screen.addView(top);
-        ui.gap(screen,14);
-        String[] names={"Semua","Favorit","Terakhir","Kategori"};int[] enabledTabs=DrawerTabs.visible(drawerTabMask);
-        if(enabledTabs.length>1){
-            LinearLayout chips=ui.segmentTrack();
-            for(int i=0;i<enabledTabs.length;i++){final int f=enabledTabs[i];TextView chip=ui.segment(chips,names[f],()->setFilter(f));if(enabledTabs.length==4)chip.setTextSize(12);
-                chip.setContentDescription(names[f]+", tab "+(i+1)+" dari "+enabledTabs.length);filterChips.add(chip);filterIds.add(f);}
-            screen.addView(chips,ui.lp(MATCH,48));ui.gap(screen,8);
-        }
-        categoryPicker=ui.text("Semua kategori",14,WHITE,true);categoryPicker.setGravity(Gravity.CENTER_VERTICAL);categoryPicker.setPadding(ui.dp(16),0,ui.dp(14),0);categoryPicker.setBackground(ui.rounded(ui.card(),R_PILL));ui.endIcon(categoryPicker,R.drawable.ic_expand,ui.secondary());ui.press(categoryPicker,R_PILL,this::selectCategory);
-        categoryPicker.setContentDescription("Pilih kategori aplikasi");categoryPicker.setMinHeight(ui.dp(48));LinearLayout.LayoutParams pickerParams=ui.lp(WRAP,WRAP);screen.addView(categoryPicker,pickerParams);categoryPicker.setVisibility(View.GONE);ui.gap(screen,4);
-        calcRow=ui.text("",22,WHITE,true);calcRow.setPadding(ui.dp(16),ui.dp(14),ui.dp(16),ui.dp(14));calcRow.setBackground(ui.rounded(ui.card(),R_MD));ui.press(calcRow,R_MD,this::copyCalculation);calcRow.setVisibility(View.GONE);screen.addView(calcRow,ui.lp(MATCH,WRAP));
-        grid=new GridView(this);grid.setContentDescription("Daftar aplikasi, geser kiri atau kanan untuk pindah tab");grid.setNumColumns(columns);grid.setVerticalSpacing(ui.dp(6));grid.setHorizontalSpacing(ui.dp(4));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setClipToPadding(false);grid.setPadding(0,ui.dp(4),ui.dp(3),ui.dp(9));grid.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,ui.rounded(Color.WHITE,R_MD)));grid.setDrawSelectorOnTop(true);grid.setFastScrollEnabled(false);grid.setFastScrollAlwaysVisible(false);grid.setVerticalScrollBarEnabled(false);
-        adapter=new AppAdapter();grid.setAdapter(adapter);
-        drawerScrolling=false;
-        grid.setOnScrollListener(new AbsListView.OnScrollListener(){
-            @Override public void onScrollStateChanged(AbsListView view,int state){if(view==grid)drawerScrolling=state!=SCROLL_STATE_IDLE;}
-            @Override public void onScroll(AbsListView view,int first,int visibleCount,int total){if(view==grid&&scrollRail!=null)scrollRail.update(first,visibleCount,total);}
-        });
-        grid.setOnItemClickListener((parent,view,pos,id)->{
-            if(pos<folderTiles.size()){folderSheets.openDrawerFolder(folderTiles.get(pos).id,view);return;}
-            int i=pos-folderTiles.size();if(i<filtered.size())launch(filtered.get(i),view);
-        });
-        grid.setOnItemLongClickListener((parent,view,pos,id)->{
-            if(pos>=0&&pos<folderTiles.size()){folderSheets.drawerFolderMenu(folderTiles.get(pos).id);return true;}
-            int index=pos-folderTiles.size();if(index<0||index>=filtered.size())return false;
-            App app=filtered.get(index);
-            if(drawerTouchDown){heldDrawerApp=app;heldDrawerSource=view;dragAttempted=false;ui.scaleTo(dockBar.liftView(view),1.22f);}
-            else appMenu(app); // TalkBack/keyboard long-click has no touch release.
-            return true;
-        });
-        drawerPage=new FrameLayout(this);drawerPage.setClipChildren(true);
-        // The rail is genuinely outside the GridView, never an overlay on rightmost app icons.
-        LinearLayout gridRow=ui.horizontal();gridRow.setGravity(Gravity.TOP);
-        gridRow.addView(grid,new LinearLayout.LayoutParams(0,MATCH,1));
-        scrollRail=new ScrollRail(this,ui.secondary());gridRow.addView(scrollRail,ui.lp(5,MATCH));
-        drawerPage.addView(gridRow,new FrameLayout.LayoutParams(MATCH,MATCH));
-        emptyState=ui.text("",15,MUTE,false);emptyState.setGravity(Gravity.CENTER);emptyState.setPadding(ui.dp(24),ui.dp(10),ui.dp(24),ui.dp(10));
-        drawerPage.addView(emptyState,new FrameLayout.LayoutParams(MATCH,MATCH));grid.setEmptyView(emptyState);
-        screen.addView(drawerPage,new LinearLayout.LayoutParams(MATCH,0,1));
-        searchGap=new View(this);screen.addView(searchGap,ui.lp(MATCH,8));
-        SearchBox box=ui.searchBox("Cari aplikasi");searchShell=box.shell;search=box.field;screen.addView(searchShell,ui.lp(MATCH,52));
-
-        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){tabPositions.clear();applyFilter(s.toString());if(grid!=null)grid.setSelection(0);}public void afterTextChanged(Editable e){}});
-        search.setOnEditorActionListener((v,id,event)->{if(!filtered.isEmpty()&&!new SearchIndex.Query(lastQuery).empty())launch(filtered.get(0));else ui.hideKeyboard();return true;});
-        lastQuery=restoreQuery;setFilter(restoreFilter);
-        if(!restoreQuery.isEmpty())search.setText(restoreQuery);
-        else if(grid!=null)grid.setSelection(tabPositions.restore(restoreFilter,gridCount()));
-        setDrawerSearchVisible(DrawerAccess.searchVisible(drawerSearchEnabled,keyboard));
-        if(keyboard)focusDrawerSearch();
-    }
-    private void setDrawerSearchVisible(boolean show){
-        if(searchShell==null||searchGap==null)return;
-        if(!show&&search!=null){
-            if(search.hasFocus()){ui.hideKeyboard();search.clearFocus();}
-            // A hidden bar must never leave a hidden query filtering the app list.
-            if(search.length()>0)search.setText("");
-            else if(!lastQuery.isEmpty()){tabPositions.clear();applyFilter("");if(grid!=null)grid.setSelection(0);}
-        }
-        int visibility=show?View.VISIBLE:View.GONE;
-        if(searchShell.getVisibility()!=visibility)searchShell.setVisibility(visibility);
-        if(searchGap.getVisibility()!=visibility)searchGap.setVisibility(visibility);
-    }
-    private void focusDrawerSearch(){
-        final EditText field=search;if(field==null||searchShell==null||searchShell.getVisibility()!=View.VISIBLE)return;field.requestFocus();
-        field.postDelayed(()->{if(drawer&&search==field&&field.hasFocus()&&field.isAttachedToWindow()&&searchShell!=null&&searchShell.getVisibility()==View.VISIBLE)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);},80);
-    }
-    private void setFilter(int f){
-        f=DrawerTabs.fallback(drawerTabMask,f);int previous=drawerFilter;boolean changed=previous!=f;
-        if(changed&&grid!=null){if(lastQuery.trim().isEmpty())tabPositions.save(previous,grid.getFirstVisiblePosition());grid.smoothScrollBy(0,0);drawerScrolling=false;}
-        drawerFilter=f;
-        for(int i=0;i<filterChips.size();i++){TextView chip=filterChips.get(i);boolean selected=filterIds.get(i)==f;ui.styleSegment(chip,selected);}
-        if(categoryPicker!=null)categoryPicker.setVisibility(f==DrawerTabs.CATEGORIES?View.VISIBLE:View.GONE);
-        applyFilter(lastQuery);
-        if(changed&&grid!=null)grid.setSelection(lastQuery.trim().isEmpty()?tabPositions.restore(f,gridCount()):0);
-    }
-    private void swipeTab(int fingerDirection){
-        int previous=drawerFilter,next=DrawerTabs.next(previous,fingerDirection,drawerTabMask);
-        if(next==previous){settleTab();return;}
-        tabSwipes++;resetMotion(drawerPage);setFilter(next);
-        if(drawerPage!=null&&motionEnabled()){
-            drawerPage.setTranslationX(-fingerDirection*ui.dp(72));drawerPage.setAlpha(.2f);ui.spring(drawerPage,.86f,400,0).translationX(0).alpha(1f).withLayer().start();
-        }
-    }
-    private void settleTab(){
-        if(drawerPage==null)return;if(!motionEnabled()){resetMotion(drawerPage);return;}
-        if(drawerPage.getTranslationX()!=0)ui.spring(drawerPage,.82f,450,0).translationX(0).start();
-    }
-    void applyFilter(String q){
-        lastQuery=q;ArrayList<App> next=new ArrayList<>();SearchIndex.Query query=new SearchIndex.Query(q);
-        // Ordered by score; within a score the catalog order is kept, recent apps first while searching.
-        TreeMap<Integer,ArrayList<App>> buckets=new TreeMap<>();
-        if(drawerFilter==2){for(String key:recent)collectMatch(find(key),query,buckets);}
-        else for(App a:apps)if(drawerFilter==DrawerTabs.ALL
-                ||drawerFilter==DrawerTabs.FAVORITES&&favorites.contains(a.key())
-                ||drawerFilter==DrawerTabs.CATEGORIES&&AppCategories.matches(selectedCategory,categoryOf(a)))collectMatch(a,query,buckets);
-        List<String> used=new ArrayList<>(recent);
-        for(ArrayList<App> group:buckets.values()){
-            if(!query.empty())group.sort((x,y)->Integer.compare(usageRank(used,x),usageRank(used,y)));
-            next.addAll(group);
-        }
-        ArrayList<DrawerFolders.Folder> tiles=new ArrayList<>();int foldered=0;StringBuilder signature=new StringBuilder();
-        if(drawerFilter==DrawerTabs.ALL&&query.empty()){
-            for(DrawerFolders.Folder f:drawerFolders.all()){
-                ArrayList<App> members=folderSheets.folderApps(f);if(members.isEmpty())continue;
-                tiles.add(f);signature.append(f.id).append(f.name);for(App a:members)signature.append(a.key());
-            }
-            for(int i=next.size()-1;i>=0;i--)if(drawerFolders.of(next.get(i).key())!=null){next.remove(i);foldered++;}
-        }
-        if(jumpButton!=null){
-            boolean alphabetic=(drawerFilter==DrawerTabs.ALL||drawerFilter==DrawerTabs.CATEGORIES||drawerFilter==DrawerTabs.FAVORITES)&&query.empty();
-            jumpButton.setVisibility(alphabetic?View.VISIBLE:View.GONE);
-        }
-        boolean changed=drawerDataDirty||next.size()!=filtered.size()||!signature.toString().equals(folderSignature);
-        if(!changed)for(int i=0;i<next.size();i++){App a=filtered.get(i),b=next.get(i);if(!a.key().equals(b.key())||!a.label.equals(b.label)){changed=true;break;}}
-        if(changed){folderSignature=signature.toString();folderTiles.clear();folderTiles.addAll(tiles);filtered.clear();filtered.addAll(next);if(adapter!=null){adapter.rebuildSections();adapter.notifyDataSetChanged();}if(scrollRail!=null&&gridCount()==0)scrollRail.update(0,0,0);}
-        drawerDataDirty=false;
-        String calculated=Calculator.evaluate(q);
-        if(calcRow!=null){calcRow.setVisibility(calculated==null?View.GONE:View.VISIBLE);if(calculated!=null){calcRow.setText("= "+calculated);calcRow.setContentDescription("Hasil "+calculated+". Ketuk untuk menyalin");}}
-        if(resultCount!=null){
-            int total=filtered.size()+foldered;
-            String detail=total==0?(query.empty()&&!appsLoaded?"Memuat aplikasi…":"0 aplikasi"):total+" aplikasi"+(tiles.isEmpty()?"":" · "+tiles.size()+" folder");
-            if(!detail.contentEquals(resultCount.getText()))resultCount.setText(detail);
-        }
-        if(emptyState!=null&&filtered.isEmpty()){
-            String message=!appsLoaded?"Memuat aplikasi…":!query.empty()?"Tidak ada hasil.\nCoba nama atau kata kunci lain."
-                    :drawerFilter==1?"Belum ada favorit.\nTahan ikon di tab Semua, lalu tambah ke favorit."
-                    :drawerFilter==2?"Belum ada riwayat.\nBuka aplikasi melalui Dot untuk melihatnya di sini.":"Tidak ada aplikasi.\nCoba refresh di Pengaturan.";
-            if(drawerFilter==DrawerTabs.CATEGORIES&&query.empty()&&appsLoaded)message="Tidak ada aplikasi di kategori ini.\nPilih kategori lain atau ubah kategori lewat menu ikon.";
-            if(calculated!=null)message="Ketuk hasil untuk menyalin.";
-            if(!message.contentEquals(emptyState.getText()))emptyState.setText(message);
-        }
-        if(categoryPicker!=null&&drawerFilter==DrawerTabs.CATEGORIES){String label=AppCategories.label(selectedCategory);if(!label.contentEquals(categoryPicker.getText()))categoryPicker.setText(label);}
-    }
-    private void copyCalculation(){
-        String result=Calculator.evaluate(lastQuery);if(result==null)return;
-        ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot",result));ui.toast("Disalin: "+result);
-    }
-    private int gridCount(){return folderTiles.size()+filtered.size();}
-    private static final class FolderTile {final ImageView[] icons=new ImageView[4];TextView title,more;}
-    private View folderView(DrawerFolders.Folder folder,View old){
-        LinearLayout cell;FolderTile tile;
-        if(old!=null&&old.getTag() instanceof FolderTile){cell=(LinearLayout)old;tile=(FolderTile)old.getTag();}
-        else{
-            tile=new FolderTile();cell=ui.vertical();cell.setGravity(Gravity.CENTER);cell.setPadding(ui.dp(2),ui.dp(4),ui.dp(2),ui.dp(3));
-            int size=appIcons.drawerIconDp(),mini=ui.kosmos()?KosmosShapes.miniIcon(size):Math.max(10,(size-12)/2);
-            LinearLayout plate=ui.vertical();plate.setGravity(Gravity.CENTER);
-            if(ui.kosmos()){plate.setBackground(ui.planet(false,true));plate.setForeground(ui.planet(true,true));}else plate.setBackground(ui.rounded(ui.folderPlate(),18));
-            for(int row=0;row<2;row++){LinearLayout pair=ui.horizontal();pair.setGravity(Gravity.CENTER);
-                for(int col=0;col<2;col++){ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);if(themeMode==LauncherPalette.MONO&&monoIcons)image.setColorFilter(GRAYSCALE);tile.icons[row*2+col]=image;LinearLayout.LayoutParams ip=ui.lp(mini,mini);ip.setMargins(ui.dp(1),ui.dp(1),ui.dp(1),ui.dp(1));
-                    if(row==1&&col==1){FrameLayout last=new FrameLayout(this);last.addView(image,new FrameLayout.LayoutParams(MATCH,MATCH));tile.more=ui.text("",10,WHITE,true);tile.more.setGravity(Gravity.CENTER);last.addView(tile.more,new FrameLayout.LayoutParams(MATCH,MATCH));pair.addView(last,ip);}
-                    else pair.addView(image,ip);}
-                plate.addView(pair,ui.lp(WRAP,WRAP));}
-            cell.addView(plate,ui.lp(ui.kosmos()?KosmosShapes.planetWidth(size,LauncherOptions.columnContentDp(columns,getResources().getConfiguration().screenWidthDp)):size,size));
-            tile.title=ui.text("",columns==5?11:12,WHITE,false);tile.title.setGravity(Gravity.CENTER);tile.title.setMaxLines(1);tile.title.setEllipsize(TextUtils.TruncateAt.END);tile.title.setPadding(ui.dp(1),ui.dp(7),ui.dp(1),0);cell.addView(tile.title,ui.lp(MATCH,WRAP));
-            if(!drawerLabels)tile.title.setVisibility(View.GONE);
-            cell.setTag(tile);ui.pressScale(cell);cell.setLayoutParams(new AbsListView.LayoutParams(MATCH,appIcons.tileHeight(false)));
-        }
-        ArrayList<App> members=folderSheets.folderApps(folder);
-        for(int i=0;i<4;i++){
-            if(i<members.size()&&!(i==3&&members.size()>4))appIcons.bindIcon(tile.icons[i],members.get(i));
-            else{appIcons.releaseIconRequest(tile.icons[i]);tile.icons[i].setTag(null);tile.icons[i].setImageDrawable(null);}
-        }
-        tile.more.setText(members.size()>4?"+"+(members.size()-3):"");tile.title.setText(folder.name);cell.setContentDescription("Folder "+folder.name+", "+members.size()+" aplikasi");return cell;
-    }
-    private int usageRank(List<String> used,App a){int i=used.indexOf(a.key());return i>=0?i:favorites.contains(a.key())?used.size():used.size()+1;}
-    private void collectMatch(App a,SearchIndex.Query q,TreeMap<Integer,ArrayList<App>> buckets){
-        if(a==null||hidden.contains(a.key()))return;
-        int score=a.searchable.score(q);if(score>=0)buckets.computeIfAbsent(score,k->new ArrayList<>()).add(a);
-    }
-    /** Letter grid instead of a long dialog list: every available letter is one tap away. */
-    private void showAlphabetJump(){
-        if(!drawer||settingsOpen||adapter==null||grid==null)return;
-        final AppAdapter current=adapter;final GridView target=grid;String[] letters=current.sectionSnapshot.clone();
-        if(letters.length==0){ui.toast("Belum ada aplikasi");return;}
-        LinearLayout body=ui.vertical();body.addView(ui.text("Lompat ke huruf",20,WHITE,true),ui.lp(MATCH,WRAP));ui.gap(body,14);
-        final int perRow=6;
-        final ConstellationLayout sky=ui.kosmos()?new ConstellationLayout(this,(ui.accent()&0xFFFFFF)|0x55000000,Math.max(1,ui.dp(1))):null;
-        LinearLayout rows=sky!=null?sky:body;
-        for(int start=0;start<letters.length;start+=perRow){
-            LinearLayout row=ui.horizontal();if(sky!=null)sky.startRow();
-            for(int col=0;col<perRow;col++){
-                int i=start+col;LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,ui.dp(52),1);cp.setMargins(ui.dp(3),ui.dp(3),ui.dp(3),ui.dp(3));
-                if(i>=letters.length){row.addView(new View(this),cp);continue;}
-                String letter=letters[i];
-                TextView cell=ui.text(letter,18,WHITE,true);cell.setGravity(Gravity.CENTER);cell.setContentDescription("Huruf "+letter);
-                if(sky!=null){cell.setBackground(ConstellationLayout.star(ui.panel(),(ui.accent()&0xFFFFFF)|0x88000000,Math.max(1,ui.dp(1))));sky.addStar(cell);}else cell.setBackground(ui.rounded(ui.panel(),R_SM));
-                ui.press(cell,sky!=null?26:R_SM,ui.dismissThen(()->{
-                    if(!drawer||settingsOpen||adapter!=current||grid!=target)return;
-                    for(int n=0;n<current.sectionSnapshot.length;n++)if(letter.equals(current.sectionSnapshot[n])){int position=current.getPositionForSection(n);if(position<current.getCount())target.setSelection(position);break;}
-                }));
-                row.addView(cell,cp);
-            }
-            rows.addView(row,ui.lp(MATCH,WRAP));
-        }
-        if(sky!=null)body.addView(sky,ui.lp(MATCH,WRAP));
-        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);ui.sheet("Lompat ke huruf",scroll,false);
-    }
-    private final class AppAdapter extends BaseAdapter implements SectionIndexer {
-        private final ArrayList<String> sections=new ArrayList<>();
-        private final ArrayList<Integer> positions=new ArrayList<>();private String[] sectionSnapshot=new String[0];
-        void rebuildSections(){
-            sections.clear();positions.clear();HashSet<String> seen=new HashSet<>();
-            for(int i=0;i<filtered.size();i++){
-                String name=SearchIndex.normalize(filtered.get(i).label).toUpperCase(Locale.ROOT);
-                String letter=name.isEmpty()?"#":new String(Character.toChars(name.codePointAt(0)));
-                if(!Character.isLetter(letter.codePointAt(0)))letter="#";
-                if(seen.add(letter)){sections.add(letter);positions.add(i);}
-            }
-            sectionSnapshot=sections.toArray(new String[0]);
-        }
-        public Object[] getSections(){return sectionSnapshot;}
-        public int getPositionForSection(int section){return positions.isEmpty()?0:folderTiles.size()+positions.get(Math.max(0,Math.min(section,positions.size()-1)));}
-        public int getSectionForPosition(int p){for(int i=positions.size()-1;i>=0;i--)if(positions.get(i)<=p-folderTiles.size())return i;return 0;}
-        public int getCount(){return gridCount();}public Object getItem(int i){return i<folderTiles.size()?folderTiles.get(i):filtered.get(i-folderTiles.size());}public long getItemId(int i){return i;}
-        @Override public int getViewTypeCount(){return 2;}
-        @Override public int getItemViewType(int i){return i<folderTiles.size()?1:0;}
-        public View getView(int p,View old,android.view.ViewGroup parent){
-            if(p<folderTiles.size())return folderView(folderTiles.get(p),old);
-            Tile tile=old!=null&&old.getTag() instanceof Tile?(Tile)old.getTag():appIcons.createTile(false);
-            if(tile.view.getLayoutParams()==null)tile.view.setLayoutParams(new AbsListView.LayoutParams(MATCH,appIcons.tileHeight(false)));
-            appIcons.bindTile(tile,filtered.get(p-folderTiles.size()));return tile.view;
-        }
     }
     void saveFavorites(){JSONArray j=new JSONArray();for(String s:favorites)j.put(s);prefs.edit().putString("favorites",j.toString()).putBoolean("fav_initialized",true).apply();}
     void launch(App a){launch(a,null);}
@@ -866,7 +608,7 @@ public class MainActivity extends Activity {
     private void openAppInfo(App a){
         try{if(a.additional){LauncherApps svc=launcherApps();if(svc==null)throw new IllegalStateException();svc.startAppDetailsActivity(a.component,a.user,null,null);}else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+a.component.getPackageName())));}catch(Exception e){ui.toast("Info aplikasi tidak tersedia.");}
     }
-    void refreshVisible(){drawerDataDirty=true;if(drawer)applyFilter(lastQuery);else if(!settingsOpen)renderFavorites();}
+    void refreshVisible(){drawerDataDirty=true;if(drawer)drawerScreen.applyFilter(lastQuery);else if(!settingsOpen)renderFavorites();}
     private void saveHidden(){JSONArray j=new JSONArray();for(String key:hidden)j.put(key);prefs.edit().putString("hidden",j.toString()).apply();}
     private void saveHistory(){JSONArray j=new JSONArray();for(String key:recent)j.put(key);prefs.edit().putString("recent",j.toString()).apply();}
     private void moveFavorite(App a,int direction){
@@ -934,19 +676,7 @@ public class MainActivity extends Activity {
         WindowManager.LayoutParams attrs=getWindow().getAttributes();
         if(attrs.preferredRefreshRate!=rate){attrs.preferredRefreshRate=rate;getWindow().setAttributes(attrs);}
     }
-    /** Builds the drawer while the main thread is idle so the first swipe does not pay for it. */
-    void prebuildDrawer(){
-        Looper.myQueue().addIdleHandler(()->{
-            if(!visible||startupFailed||isDestroyed()||drawer||settingsOpen||drawerRoot!=null||root==null||!appsLoaded||gestureCandidate||activeDockDrag!=null)return false;
-            LinearLayout homeView=root,homeLayer=screen;
-            prebuilding=true;
-            try{showDrawerContent(false);}
-            catch(RuntimeException ex){android.util.Log.w("DotLauncher","Drawer prebuild failed",ex);invalidateDrawer();}
-            finally{prebuilding=false;drawer=false;root=homeView;screen=homeLayer;}
-            return false;
-        });
-    }
-    private boolean prebuilding;
+    boolean prebuilding;
     void startIdleTest(){
         if(idleStart>=0||metricListener!=null){ui.toast("Pengukuran sedang berjalan");return;}
         showHome();idleCpu=android.os.Process.getElapsedCpuTime();idleStart=SystemClock.elapsedRealtime();
@@ -1067,7 +797,7 @@ public class MainActivity extends Activity {
         }
         if(action==MotionEvent.ACTION_POINTER_DOWN){
             dockBar.clearHeld();boolean swallowed=gestureDragging||consumeGesture;
-            if(gestureDragging){if(tabDragging)settleTab();else settleMotion();}
+            if(gestureDragging){if(tabDragging)drawerScreen.settleTab();else settleMotion();}
             resetGesture();consumeGesture=swallowed;
             return swallowed||super.dispatchTouchEvent(e);
         }
@@ -1076,7 +806,7 @@ public class MainActivity extends Activity {
             return true;
         }
         if(action==MotionEvent.ACTION_CANCEL){
-            dockBar.clearHeld();boolean swallowed=gestureDragging;if(swallowed){if(tabDragging)settleTab();else settleMotion();}
+            dockBar.clearHeld();boolean swallowed=gestureDragging;if(swallowed){if(tabDragging)drawerScreen.settleTab();else settleMotion();}
             resetGesture();return swallowed||super.dispatchTouchEvent(e);
         }
         if(gestureCandidate&&(action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP)){
@@ -1113,9 +843,9 @@ public class MainActivity extends Activity {
                     boolean tab=tabDragging;int direction=tab?tabDirection:gestureDirection;
                     boolean commit=tab?MotionPolicy.commit(dy,dx,direction,speed):MotionPolicy.commit(dx,dy,direction,speed);
                     dockBar.clearHeld();resetGesture();
-                    if(tab){if(commit)swipeTab(direction);else settleTab();}
+                    if(tab){if(commit)drawerScreen.swipeTab(direction);else drawerScreen.settleTab();}
                     else if(commit){
-                        if(direction<0){if(dockSwipeTarget!=null){App target=dockSwipeTarget;dockSwipeTarget=null;resetMotion(screen);launch(target);}else{gestureOpens++;releaseSpeed=speed;showDrawer(false);releaseSpeed=0;}}
+                        if(direction<0){if(dockSwipeTarget!=null){App target=dockSwipeTarget;dockSwipeTarget=null;resetMotion(screen);launch(target);}else{gestureOpens++;releaseSpeed=speed;drawerScreen.showDrawer(false);releaseSpeed=0;}}
                         else{gestureCloses++;releaseSpeed=speed;showHome();releaseSpeed=0;}
                     }else settleMotion();
                 }

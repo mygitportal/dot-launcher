@@ -25,7 +25,7 @@ final class SettingsScreen extends Ui {
     }
     void backSettings(){
         if(activity.settingsPage!=0){renderSettingsPage(0,0);return;}
-        if(activity.settingsFromDrawer)activity.showDrawer(false);else activity.showHome();
+        if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.showHome();
     }
     private LinearLayout settingsCard(LinearLayout body,String section){
         if(section!=null&&!section.isEmpty()){TextView t=sectionTitle(section);t.setPadding(dp(4),0,0,0);body.addView(t);gap(body,8);}
@@ -85,7 +85,7 @@ final class SettingsScreen extends Ui {
                 option.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent(),secondary()}));access.addView(option,new RadioGroup.LayoutParams(MATCH,WRAP));if(i==activity.drawerAccess)access.check(option.getId());
             }
             access.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice==null||!(choice.getTag() instanceof Integer))return;activity.drawerAccess=DrawerAccess.sanitize((Integer)choice.getTag());activity.prefs.edit().putInt("drawer_access",activity.drawerAccess).apply();activity.invalidateHome();});
-            accessCard.addView(access,lp(MATCH,WRAP));settingRow(accessCard,"Buka laci sekarang","Akses cadangan dari pengaturan",()->activity.openDrawerFilter(0));
+            accessCard.addView(access,lp(MATCH,WRAP));settingRow(accessCard,"Buka laci sekarang","Akses cadangan dari pengaturan",()->activity.drawerScreen.openDrawerFilter(0));
         }else if(activity.settingsPage==2){
             LinearLayout tabs=settingsCard(body,"TAB DRAWER");
             TextView always=text("Semua  ·  selalu aktif",15,MUTE,true);always.setMinHeight(dp(48));always.setGravity(Gravity.CENTER_VERTICAL);tabs.addView(always,lp(MATCH,WRAP));

@@ -138,11 +138,11 @@ final class AppCatalog extends Ui {
                     if(!activity.apps.isEmpty())pruneFolderMembers();
                     if(!activity.initialized&&!activity.apps.isEmpty()){activity.initialized=true;seedFavorites();activity.saveFavorites();changed=true;}
                     if(!activity.dockInitialized&&activity.initialized){activity.dockBar.initializeDockFromFavorites();changed=true;}
-                    if(activity.visible)activity.prebuildDrawer();
+                    if(activity.visible)activity.drawerScreen.prebuildDrawer();
                     // Cache survives the ordinary resume and TTL scan.
                     if(changed||activity.drawerDataDirty||activity.pendingIcons.isEmpty()&&activity.iconCache.size()==0){
                         activity.drawerDataDirty=true;
-                        if(activity.visible){if(activity.drawer)activity.applyFilter(activity.lastQuery);else if(!activity.settingsOpen)activity.renderFavorites();}
+                        if(activity.visible){if(activity.drawer)activity.drawerScreen.applyFilter(activity.lastQuery);else if(!activity.settingsOpen)activity.renderFavorites();}
                     }
                     if(activity.appsDirty&&activity.visible){activity.mainHandler.removeCallbacks(activity.delayedScan);activity.mainHandler.postDelayed(activity.delayedScan,350);}
                 }catch(RuntimeException|LinkageError ex){activity.showFailure(ex);}
