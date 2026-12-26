@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
     final HomeScreen homeScreen=new HomeScreen(this);
     final Gestures gestures=new Gestures(this);
     final Diagnostics diagnostics=new Diagnostics(this);
+    final AppActions appActions=new AppActions(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -68,7 +69,7 @@ public class MainActivity extends Activity {
     DockDrag activeDockDrag;int highlightedDockSlot=-1;
     boolean drawerDataDirty=true;
     volatile boolean visible=false;
-    private boolean returnHomeOnResume=false, defaultHomeKnown=false, defaultHome=false;
+    boolean returnHomeOnResume=false, defaultHomeKnown=false, defaultHome=false;
     volatile int workEpoch;
     boolean extraSaver=false,systemSaver=false;
     int abortedScans=0;
@@ -312,18 +313,9 @@ public class MainActivity extends Activity {
         JSONObject data=new JSONObject();try{for(Map.Entry<String,Integer> e:categoryOverrides.entrySet())data.put(e.getKey(),e.getValue());}catch(JSONException ignored){}
         prefs.edit().putString("category_overrides",data.toString()).apply();
     }
-    private void changeCategory(App app){
-        String[] labels=new String[AppCategories.COUNT+1];labels[0]="Otomatis ("+AppCategories.label(app.category)+")";
-        for(int i=0;i<AppCategories.COUNT;i++)labels[i+1]=AppCategories.label(i);
-        int selected=categoryOverrides.containsKey(app.key())?categoryOverrides.get(app.key())+1:0;
-        ui.dialog().setTitle("Kategori "+app.label).setSingleChoiceItems(labels,selected,(d,which)->{
-            if(which==0)categoryOverrides.remove(app.key());else categoryOverrides.put(app.key(),which-1);
-            saveCategories();refreshVisible();d.dismiss();
-        }).setNegativeButton("Batal",null).show();
-    }
     void saveFavorites(){JSONArray j=new JSONArray();for(String s:favorites)j.put(s);prefs.edit().putString("favorites",j.toString()).putBoolean("fav_initialized",true).apply();}
     void launch(App a){launch(a,null);}
-    private LauncherApps launcherApps(){
+    LauncherApps launcherApps(){
         if(launcherService==null)launcherService=getSystemService(LauncherApps.class);return launcherService;
     }
     void launch(App a,View source){
@@ -353,103 +345,9 @@ public class MainActivity extends Activity {
         }
         returnHomeOnResume=drawer;
     }
-    /** Long-press sheet: identity header, four primary actions, then secondary actions as rows. */
-    void appMenu(App a){
-        boolean pinned=favorites.contains(a.key()),docked=homeDock.containsApp(a.key());int dockIndex=homeDock.indexOf(a.key());
-        LinearLayout body=ui.vertical();
-        LinearLayout head=ui.horizontal();
-        ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);if(themeMode==LauncherPalette.MONO&&monoIcons)img.setColorFilter(GRAYSCALE);appIcons.bindIcon(img,a);head.addView(img,ui.lp(48,48));
-        LinearLayout words=ui.vertical();TextView name=ui.text(a.label,18,WHITE,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);ui.gap(words,4);
-        words.addView(ui.text(AppCategories.label(categoryOf(a))+(a.additional?" · profil tambahan":"")+(pinned?" · favorit":""),13,MUTE,false));
-        LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.leftMargin=ui.dp(14);wp.rightMargin=ui.dp(8);head.addView(words,wp);
-        TextView open=ui.pill("Buka",INK,ui.accent(),ui.dismissThen(()->launch(a)));open.setContentDescription("Buka "+a.label);head.addView(open,ui.lp(WRAP,WRAP));
-        body.addView(head,ui.lp(MATCH,WRAP));ui.gap(body,18);
-        TextView probe=ui.text("Sembunyikan",12,MUTE,false);
-        int quickColumns=probe.getPaint().measureText("Sembunyikan")+ui.dp(8)>(getResources().getDisplayMetrics().widthPixels-ui.dp(40))/4f?2:4;
-        LinearLayout quick=ui.horizontal();quick.setGravity(Gravity.TOP);LinearLayout second=quickColumns==2?ui.horizontal():quick;second.setGravity(Gravity.TOP);
-        ui.quickAction(quick,pinned?R.drawable.ic_star_filled:R.drawable.ic_star,pinned?"Hapus favorit":"Favorit",()->toggleFavorite(a));
-        ui.quickAction(quick,R.drawable.ic_dock,docked?"Lepas Dock":"Ke Dock",()->{if(docked){homeDock.remove(a.key());dockBar.dockChanged();ui.toast("Dihapus dari Dock");}else dockBar.addToDock(a);});
-        ui.quickAction(second,R.drawable.ic_info,"Info",()->openAppInfo(a));
-        ui.quickAction(second,R.drawable.ic_hide,"Sembunyikan",()->confirmHide(a));
-        body.addView(quick,ui.lp(MATCH,WRAP));if(second!=quick)body.addView(second,ui.lp(MATCH,WRAP));ui.gap(body,10);body.addView(ui.divider(),ui.lp(MATCH,1));ui.gap(body,6);
-        addShortcutRows(body,a);
-        ui.sheetRow(body,R.drawable.ic_tag,"Ubah kategori",()->changeCategory(a));
-        DrawerFolders.Folder current=drawerFolders.of(a.key());
-        ui.sheetRow(body,R.drawable.ic_folder,current==null?"Masukkan ke folder":"Pindah folder",()->folderSheets.chooseFolder(a));
-        if(current!=null)ui.sheetRow(body,R.drawable.ic_close,"Keluarkan dari "+current.name,()->{drawerFolders.remove(a.key());folderSheets.foldersChanged();});
-        if(pinned){ui.sheetRow(body,R.drawable.ic_chevron_left,"Geser favorit ke kiri",()->moveFavorite(a,-1));ui.sheetRow(body,R.drawable.ic_chevron_right,"Geser favorit ke kanan",()->moveFavorite(a,1));}
-        if(docked){
-            if(dockIndex>0)ui.sheetRow(body,R.drawable.ic_chevron_left,"Geser di Dock ke kiri",()->dockBar.moveDockEntry(a.key(),dockIndex-1));
-            if(dockIndex>=0&&dockIndex<homeDock.limit()-1)ui.sheetRow(body,R.drawable.ic_chevron_right,"Geser di Dock ke kanan",()->dockBar.moveDockEntry(a.key(),dockIndex+1));
-            if(dockIndex>=0){ui.sheetRow(body,R.drawable.ic_arrow_up,"Aksi swipe up ikon",()->dockBar.configureDockSwipe(a));if(!drawer&&!settingsOpen)ui.sheetRow(body,R.drawable.ic_edit,dockEdit?"Selesai edit Dock":"Edit Dock",()->dockBar.setDockEdit(!dockEdit));}
-        }
-        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);ui.sheet(a.label,scroll,false);
-    }
-    /** Up to four app shortcuts, read before the sheet is built so it never resizes while animating in. */
-    private void addShortcutRows(LinearLayout body,App a){
-        ArrayList<ShortcutInfo> items=new ArrayList<>();LauncherApps service=launcherApps();boolean allowed=false;
-        try{
-            allowed=service!=null&&service.hasShortcutHostPermission();
-            if(allowed){
-                LauncherApps.ShortcutQuery q=new LauncherApps.ShortcutQuery().setPackage(a.component.getPackageName()).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC|LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST|LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
-                List<ShortcutInfo> result=service.getShortcuts(q,a.user);if(result!=null)for(ShortcutInfo item:result)if(item.isEnabled())items.add(item);
-            }
-        }catch(RuntimeException e){android.util.Log.w("DotLauncher","Shortcuts unavailable",e);}
-        // Without the Home role Android hides shortcuts; the old row explains that.
-        if(!allowed){ui.sheetRow(body,R.drawable.ic_bolt,"Shortcut aplikasi",()->showAppShortcuts(a));return;}
-        items.sort((x,y)->x.getRank()-y.getRank());
-        for(int i=0;i<Math.min(4,items.size());i++){
-            ShortcutInfo item=items.get(i);CharSequence label=item.getShortLabel();
-            ui.sheetRow(body,R.drawable.ic_bolt,label==null?item.getId():label.toString(),()->{try{service.startShortcut(a.component.getPackageName(),item.getId(),null,null,a.user);returnHomeOnResume=drawer;}catch(RuntimeException ex){ui.toast("Shortcut tidak bisa dibuka.");}});
-            try{
-                Drawable drawable=service.getShortcutIconDrawable(item,getResources().getDisplayMetrics().densityDpi);
-                if(drawable!=null){ImageView view=(ImageView)((ViewGroup)body.getChildAt(body.getChildCount()-1)).getChildAt(0);view.setImageTintList(null);view.setImageDrawable(drawable);}
-            }catch(RuntimeException ignored){}
-        }
-        if(items.size()>4)ui.sheetRow(body,R.drawable.ic_chevron_right,"Semua shortcut",()->showAppShortcuts(a));
-    }
-    private void toggleFavorite(App a){
-        if(favorites.contains(a.key()))favorites.remove(a.key());
-        else if(favorites.size()<8)favorites.add(a.key());
-        else{ui.toast("Maksimum 8 favorit. Hapus salah satu dulu.");return;}
-        saveFavorites();refreshVisible();
-    }
-    private void confirmHide(App a){
-        ui.dialog().setTitle("Sembunyikan "+a.label+"?").setMessage("Hanya disembunyikan dari tampilan Dot, bukan dihapus dan bukan pengunci aplikasi. Bisa ditampilkan lagi lewat Pengaturan.").setNegativeButton("Batal",null).setPositiveButton("Sembunyikan",(d,w)->{hidden.add(a.key());favorites.remove(a.key());recent.remove(a.key());if(homeDock.remove(a.key()))dockBar.saveDock();saveFavorites();saveHidden();saveHistory();refreshVisible();}).show();
-    }
-    private void openAppInfo(App a){
-        try{if(a.additional){LauncherApps svc=launcherApps();if(svc==null)throw new IllegalStateException();svc.startAppDetailsActivity(a.component,a.user,null,null);}else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+a.component.getPackageName())));}catch(Exception e){ui.toast("Info aplikasi tidak tersedia.");}
-    }
     void refreshVisible(){drawerDataDirty=true;if(drawer)drawerScreen.applyFilter(lastQuery);else if(!settingsOpen)homeScreen.renderFavorites();}
-    private void saveHidden(){JSONArray j=new JSONArray();for(String key:hidden)j.put(key);prefs.edit().putString("hidden",j.toString()).apply();}
-    private void saveHistory(){JSONArray j=new JSONArray();for(String key:recent)j.put(key);prefs.edit().putString("recent",j.toString()).apply();}
-    private void moveFavorite(App a,int direction){
-        ArrayList<String> keys=new ArrayList<>(favorites);int from=keys.indexOf(a.key()),to=from+direction;if(from<0||to<0||to>=keys.size()){ui.toast("Sudah di posisi paling ujung");return;}
-        Collections.swap(keys,from,to);favorites.clear();favorites.addAll(keys);saveFavorites();refreshVisible();
-    }
-    void manageHidden(){
-        if(hidden.isEmpty()){ui.toast("Tidak ada aplikasi tersembunyi");return;}
-        ArrayList<String> keys=new ArrayList<>(hidden);String[] labels=new String[keys.size()];boolean[] checked=new boolean[keys.size()];
-        for(int i=0;i<keys.size();i++){App app=find(keys.get(i));labels[i]=app!=null?app.label:keys.get(i);checked[i]=true;}
-        ui.dialog().setTitle("Aplikasi tersembunyi").setMultiChoiceItems(labels,checked,(d,i,b)->checked[i]=b).setNegativeButton("Batal",null).setPositiveButton("Simpan",(d,w)->{for(int i=0;i<keys.size();i++)if(!checked[i])hidden.remove(keys.get(i));saveHidden();drawerDataDirty=true;ui.toast("Daftar tersembunyi diperbarui");}).show();
-    }
-    private void showAppShortcuts(App a){
-        try{
-            LauncherApps service=getSystemService(LauncherApps.class);
-            if(service==null||!service.hasShortcutHostPermission()){ui.toast("Jadikan Dot sebagai launcher default untuk menggunakan shortcut.");return;}
-            loader.execute(()->{
-                ArrayList<ShortcutInfo> items=new ArrayList<>();
-                try{
-                    LauncherApps.ShortcutQuery q=new LauncherApps.ShortcutQuery().setPackage(a.component.getPackageName()).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC|LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST|LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
-                    List<ShortcutInfo> result=service.getShortcuts(q,a.user);if(result!=null)for(ShortcutInfo item:result)if(item.isEnabled())items.add(item);
-                }catch(RuntimeException ignored){}
-                runOnUiThread(()->{if(isFinishing()||isDestroyed())return;if(items.isEmpty()){ui.toast("Aplikasi tidak menyediakan shortcut yang tersedia.");return;}
-                    String[] names=new String[items.size()];for(int i=0;i<names.length;i++){CharSequence label=items.get(i).getShortLabel();names[i]=label==null?items.get(i).getId():label.toString();}
-                    ui.dialog().setTitle(a.label+" • Shortcut").setItems(names,(d,n)->{try{service.startShortcut(a.component.getPackageName(),items.get(n).getId(),null,null,a.user);returnHomeOnResume=drawer;}catch(RuntimeException ex){ui.toast("Shortcut tidak bisa dibuka.");}}).show();
-                });
-            });
-        }catch(RuntimeException ex){ui.toast("Shortcut tidak tersedia pada konfigurasi ini.");}
-    }
+    void saveHidden(){JSONArray j=new JSONArray();for(String key:hidden)j.put(key);prefs.edit().putString("hidden",j.toString()).apply();}
+    void saveHistory(){JSONArray j=new JSONArray();for(String key:recent)j.put(key);prefs.edit().putString("recent",j.toString()).apply();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
         // UI_HIDDEN alone is not pressure: preserve cached icons across normal app launches.

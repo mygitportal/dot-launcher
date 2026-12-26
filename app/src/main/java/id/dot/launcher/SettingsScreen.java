@@ -153,7 +153,7 @@ final class SettingsScreen extends Ui {
         }else if(activity.settingsPage==4){
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
             settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",activity.widgets::manageWidget);
-            settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",activity::manageHidden);
+            settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",activity.appActions::manageHidden);
             settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{activity.scanFailures=0;activity.appsDirty=true;activity.catalog.refreshApps();toast("Memperbarui aplikasi");});
             LinearLayout backup=settingsCard(body,"BACKUP");
             settingRow(backup,"Simpan backup","Favorit, Dock, folder, kategori dan pengaturan ke file",activity.backupFiles::exportBackup);

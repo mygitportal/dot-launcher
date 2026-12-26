@@ -81,7 +81,7 @@ final class DrawerScreen extends Ui {
             int index=pos-activity.folderTiles.size();if(index<0||index>=activity.filtered.size())return false;
             App app=activity.filtered.get(index);
             if(activity.drawerTouchDown){activity.heldDrawerApp=app;activity.heldDrawerSource=view;activity.dragAttempted=false;scaleTo(activity.dockBar.liftView(view),1.22f);}
-            else activity.appMenu(app); // TalkBack/keyboard long-click has no touch release.
+            else activity.appActions.appMenu(app); // TalkBack/keyboard long-click has no touch release.
             return true;
         });
         activity.drawerPage=new FrameLayout(activity);activity.drawerPage.setClipChildren(true);

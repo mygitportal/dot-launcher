@@ -68,7 +68,7 @@ final class Gestures extends Ui {
         }
         if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null)&&action==MotionEvent.ACTION_UP){
             App app=activity.heldDrawerApp;String entry=activity.heldDockEntry;activity.dockBar.clearHeld();resetGesture();cancelChildTouch(e);
-            if(!activity.settingsOpen){if(entry!=null&&activity.homeDock.folder(entry)!=null)activity.folderSheets.folderMenu(activity.homeDock.folder(entry));else if(app!=null&&activity.find(app.key())!=null)activity.appMenu(app);}return true;
+            if(!activity.settingsOpen){if(entry!=null&&activity.homeDock.folder(entry)!=null)activity.folderSheets.folderMenu(activity.homeDock.folder(entry));else if(app!=null&&activity.find(app.key())!=null)activity.appActions.appMenu(app);}return true;
         }
         if(action==MotionEvent.ACTION_POINTER_DOWN){
             activity.dockBar.clearHeld();boolean swallowed=activity.gestureDragging||activity.consumeGesture;

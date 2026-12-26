@@ -191,7 +191,7 @@ final class HomeScreen extends Ui {
             FrameLayout plus=new FrameLayout(activity);GradientDrawable dash=new GradientDrawable();dash.setShape(GradientDrawable.OVAL);dash.setStroke(dp(1),palette().stroke,dp(4),dp(3));plus.setBackground(dash);
             plus.addView(emptySlotMark(),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));plus.setContentDescription("Tambah aplikasi favorit");press(plus,24,()->activity.drawerScreen.openDrawerFilter(0));
             LinearLayout wrap=vertical();wrap.setGravity(Gravity.CENTER);wrap.addView(plus,lp(48,48));v=wrap;}
-        else {v=activity.appIcons.appTile(a,true);press(v,()->activity.launch(a,v));v.setOnLongClickListener(x->{activity.appMenu(a);return true;});}
+        else {v=activity.appIcons.appTile(a,true);press(v,()->activity.launch(a,v));v.setOnLongClickListener(x->{activity.appActions.appMenu(a);return true;});}
         row.addView(v,new LinearLayout.LayoutParams(0,activity.appIcons.tileHeight(true),1));
     }
 }
