@@ -17,7 +17,8 @@ final class WallpaperPolicy {
     /** Largest power of two that still leaves the cropped region at least as big as the target. */
     static int sampleSize(int srcW,int srcH,int dstW,int dstH){
         int[] crop=cropRect(srcW,srcH,dstW,dstH);int s=1;
-        while(crop[2]/(s*2)>=dstW&&crop[3]/(s*2)>=dstH&&s<64)s*=2;
+        // The whole image is decoded, so very wide sources are also capped at four screens of pixels.
+        while(s<64&&(crop[2]/(s*2)>=dstW&&crop[3]/(s*2)>=dstH||(long)(srcW/s)*(srcH/s)>4L*dstW*dstH))s*=2;
         return s;
     }
 }

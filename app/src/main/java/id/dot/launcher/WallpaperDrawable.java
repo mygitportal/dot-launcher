@@ -7,17 +7,21 @@ import android.graphics.drawable.Drawable;
 final class WallpaperDrawable extends Drawable {
     private final Bitmap bitmap;
     private final Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG),scrim=new Paint();
-    private final Rect source=new Rect();
+    private final Rect source=new Rect(),target=new Rect();
+    private int fullWidth,fullHeight;
     WallpaperDrawable(Bitmap bitmap,int dim){this.bitmap=bitmap;setDim(dim);}
     Bitmap bitmap(){return bitmap;}
     void setDim(int percent){scrim.setColor(Color.argb(WallpaperPolicy.alpha(percent),0,0,0));invalidateSelf();}
     @Override protected void onBoundsChange(Rect bounds){
-        int[] r=WallpaperPolicy.cropRect(bitmap.getWidth(),bitmap.getHeight(),bounds.width(),bounds.height());
+        // Keep the tallest size seen at this width so an open keyboard clips the image instead of re-cropping it.
+        if(bounds.width()!=fullWidth){fullWidth=bounds.width();fullHeight=bounds.height();}else fullHeight=Math.max(fullHeight,bounds.height());
+        target.set(bounds.left,bounds.top,bounds.right,bounds.top+fullHeight);
+        int[] r=WallpaperPolicy.cropRect(bitmap.getWidth(),bitmap.getHeight(),target.width(),target.height());
         source.set(r[0],r[1],r[0]+r[2],r[1]+r[3]);
     }
     @Override public void draw(Canvas canvas){
         Rect bounds=getBounds();if(bounds.isEmpty())return;
-        canvas.drawBitmap(bitmap,source,bounds,paint);canvas.drawRect(bounds,scrim);
+        canvas.save();canvas.clipRect(bounds);canvas.drawBitmap(bitmap,source,target,paint);canvas.restore();canvas.drawRect(bounds,scrim);
     }
     @Override public void setAlpha(int alpha){}
     @Override public void setColorFilter(ColorFilter filter){}

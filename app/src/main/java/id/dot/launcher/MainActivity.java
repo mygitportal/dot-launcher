@@ -109,6 +109,9 @@ public class MainActivity extends Activity {
     private final HashMap<String,App> appByKey=new HashMap<>();
     private final LinkedHashSet<String> favorites=new LinkedHashSet<>();
     private final ExecutorService loader=Executors.newSingleThreadExecutor();
+    // Backup and image files may come from slow providers; they must not hold up app scans.
+    private final ExecutorService documents=Executors.newSingleThreadExecutor();
+    private static WeakReference<MainActivity> latest;
     private final ThreadPoolExecutor iconLoader=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new LinkedBlockingQueue<Runnable>(96));
     private final HashMap<String,Future<?>> pendingLoads=new HashMap<>();
     private static final int MIB=1024*1024;
@@ -157,7 +160,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);
+        super.onCreate(b);latest=new WeakReference<>(this);
         try { initialize();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
     }
     private void initialize(){
@@ -252,7 +255,7 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;resetGesture();dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}if(root!=null&&!startupFailed){if(drawer||settingsOpen)showHomeContent();else renderFavorites();}}
-    @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);loader.shutdownNow();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();stopFrameCapture(false);super.onDestroy();}
+    @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();stopFrameCapture(false);super.onDestroy();}
     @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){backSettings();}else if(drawer)showHome();else if(dockEdit)setDockEdit(false);else if(!isDefault())finish();}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
@@ -357,6 +360,7 @@ public class MainActivity extends Activity {
         void dragWith(View bar){
             final float[] down=new float[1];final VelocityTracker[] tracker=new VelocityTracker[1];
             bar.setOnTouchListener((v,e)->{
+                if(closing)return true;
                 MotionEvent raw=MotionEvent.obtain(e);raw.setLocation(e.getRawX(),e.getRawY());
                 switch(e.getActionMasked()){
                     case MotionEvent.ACTION_DOWN:box.animate().cancel();down[0]=e.getRawY()-box.getTranslationY();tracker[0]=VelocityTracker.obtain();tracker[0].addMovement(raw);break;
@@ -372,7 +376,12 @@ public class MainActivity extends Activity {
         }
     }
     private Dialog activeSheet;
-    private void dismissSheet(){Dialog d=activeSheet;activeSheet=null;if(d!=null&&d.isShowing())d.dismiss();}
+    private void dismissSheet(){
+        Dialog d=activeSheet;activeSheet=null;if(d==null)return;
+        // Dismiss listeners are posted; save pending edits now so a recreated activity reads them.
+        if(d instanceof SheetDialog&&((SheetDialog)d).onClose!=null)((SheetDialog)d).onClose.run();
+        if(d.isShowing())d.dismiss();
+    }
     private Runnable dismissThen(Runnable r){return ()->{dismissSheet();r.run();};}
     /** Bottom sheet anchored above the navigation bar. Tall sheets get a fixed height so lists can scroll. */
     private Dialog sheet(String title,View content,boolean tall){
@@ -770,6 +779,23 @@ public class MainActivity extends Activity {
         for(String key:members){ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(!ProfileKey.additional(key)&&c!=null&&pkg.equals(c.getPackageName()))foldersTouched|=drawerFolders.remove(key);}
         if(foldersTouched)saveFolders();
     }
+    /** Drops folder members uninstalled while Dot was not running. Other profiles may simply not be visible yet. */
+    private void pruneFolderMembers(){
+        ArrayList<String> members=new ArrayList<>();for(DrawerFolders.Folder f:drawerFolders.all())members.addAll(f.apps);for(DockModel.Folder f:homeDock.allFolders())members.addAll(f.apps);
+        boolean drawerTouched=false,dockTouched=false;
+        for(String key:members){
+            if(ProfileKey.additional(key)||appByKey.containsKey(key))continue;
+            ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(c==null)continue;
+            try{getPackageManager().getPackageInfo(c.getPackageName(),0);}
+            catch(PackageManager.NameNotFoundException gone){
+                if(updatingPackages.contains(c.getPackageName()))continue;
+                drawerTouched|=drawerFolders.remove(key);
+                if(homeDock.indexOf(key)<0)dockTouched|=homeDock.remove(key);
+            }catch(RuntimeException ignored){}
+        }
+        if(drawerTouched){saveFolders();drawerDataDirty=true;}
+        if(dockTouched){saveDock();drawerDataDirty=true;}
+    }
     private void openFolder(DockModel.Folder folder){openFolder(folder,null);}
     private ArrayList<App> visibleApps(Collection<String> keys){
         ArrayList<App> list=new ArrayList<>();for(String key:keys){App a=find(key);if(a!=null&&!hidden.contains(key))list.add(a);}return list;
@@ -939,6 +965,7 @@ public class MainActivity extends Activity {
         showDrawerContent(keyboard);if(animate)enterMotion(1);
     }
     private void showDrawerContent(boolean keyboard){
+        if(drawerWallpaperStale){drawerWallpaperStale=false;invalidateDrawer();}
         if(drawerRoot!=null){
             activateScreen(drawerRoot,true);setDrawerSearchVisible(DrawerAccess.searchVisible(drawerSearchEnabled,keyboard));
             if(drawerDataDirty)applyFilter(lastQuery);
@@ -1193,7 +1220,7 @@ public class MainActivity extends Activity {
         Window w=d.getWindow();
         if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setLayout(Math.min(screenWidth-dp(40),dp(420)),WRAP);w.setGravity(Gravity.CENTER);w.setDimAmount(.62f);
             w.setWindowAnimations(motionEnabled()?R.style.DotSheetFade:0);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
-        d.setOnDismissListener(x->{commit.run();releaseTileRequests(box);if(activeSheet==d)activeSheet=null;});
+        d.onClose=commit;d.setOnDismissListener(x->{commit.run();releaseTileRequests(box);if(activeSheet==d)activeSheet=null;});
         activeSheet=d;
         if(motionEnabled())box.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
             @Override public boolean onPreDraw(){
@@ -1381,7 +1408,8 @@ public class MainActivity extends Activity {
             try{
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                 Drawable d=a.profileInfo!=null?a.profileInfo.getBadgedIcon(getResources().getDisplayMetrics().densityDpi):a.info.loadIcon(getPackageManager());if(d==null)d=getPackageManager().getDefaultActivityIcon();
-                if(pack!=null)bitmap=pack.render(a.component.flattenToString(),d,size);
+                if(pack!=null)try{bitmap=pack.render(a.component.flattenToString(),d,size);}
+                catch(OutOfMemoryError|StackOverflowError broken){android.util.Log.w("DotLauncher","Icon pack entry unusable",broken);bitmap=null;}
                 Canvas canvas;
                 if(bitmap!=null)canvas=new Canvas(bitmap);
                 else{
@@ -1525,6 +1553,7 @@ public class MainActivity extends Activity {
                     if(!changed)for(int i=0;i<list.size();i++){App a=apps.get(i),b=list.get(i);if(!a.key().equals(b.key())||!a.label.equals(b.label)||a.category!=b.category){changed=true;break;}}
                     appsLoaded=true;lastAppScan=SystemClock.elapsedRealtime();
                     apps.clear();apps.addAll(list);appByKey.clear();visibleProfileCount=reportedProfiles;profileFailures=reportedFailures;additionalProfileApps=0;for(App app:list){appByKey.put(app.key(),app);if(app.additional)additionalProfileApps++;}
+                    if(!apps.isEmpty())pruneFolderMembers();
                     if(!initialized&&!apps.isEmpty()){initialized=true;seedFavorites();saveFavorites();changed=true;}
                     if(!dockInitialized&&initialized){initializeDockFromFavorites();changed=true;}
                     if(visible)prebuildDrawer();
@@ -1971,9 +2000,12 @@ public class MainActivity extends Activity {
                 SeekBar bar=new SeekBar(this);bar.setMax(WallpaperPolicy.MAX_DIM);bar.setProgress(wallpaperDim);bar.setContentDescription("Kegelapan wallpaper");bar.setMinimumHeight(dp(48));
                 bar.setProgressTintList(ColorStateList.valueOf(accent()));bar.setThumbTintList(ColorStateList.valueOf(accent()));bar.setProgressBackgroundTintList(ColorStateList.valueOf(palette().stroke));
                 bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){level.setText("Kegelapan "+value+"%");shown.setDim(value);if(backdrop!=null)backdrop.setDim(value);}
-                    @Override public void onStartTrackingTouch(SeekBar b){}
-                    @Override public void onStopTrackingTouch(SeekBar b){wallpaperDim=WallpaperPolicy.clampDim(b.getProgress());prefs.edit().putInt("wallpaper_dim",wallpaperDim).apply();}
+                    boolean tracking;
+                    // TalkBack and arrow keys change the value without start/stop tracking callbacks.
+                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){level.setText("Kegelapan "+value+"%");shown.setDim(value);if(backdrop!=null)backdrop.setDim(value);if(fromUser&&!tracking)save(value);}
+                    @Override public void onStartTrackingTouch(SeekBar b){tracking=true;}
+                    @Override public void onStopTrackingTouch(SeekBar b){tracking=false;save(b.getProgress());}
+                    private void save(int value){wallpaperDim=WallpaperPolicy.clampDim(value);prefs.edit().putInt("wallpaper_dim",wallpaperDim).apply();invalidateHome();}
                 });
                 wall.addView(bar,lp(MATCH,WRAP));
                 wall.addView(toggle("Tampilkan di Drawer",wallpaperInDrawer,(b,v)->{wallpaperInDrawer=v;prefs.edit().putBoolean("wallpaper_drawer",v).apply();invalidateDrawer();}),lp(MATCH,WRAP));
@@ -2080,7 +2112,8 @@ public class MainActivity extends Activity {
             for(Map.Entry<String,?> e:prefs.getAll().entrySet())if(BackupRules.type(e.getKey())!=0)values.put(e.getKey(),e.getValue());
             content=new JSONObject().put("format",BackupRules.FORMAT).put("version",BackupRules.VERSION).put("values",values).toString(2);
         }catch(JSONException e){toast("Backup gagal dibuat.");return;}
-        loader.execute(()->{
+        if(content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>BackupRules.MAX_BYTES){toast("Data terlalu besar untuk dibackup.");return;}
+        documents.execute(()->{
             boolean ok=false;
             try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out!=null){out.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));ok=true;}}
             catch(Exception e){android.util.Log.w("DotLauncher","Backup write failed",e);}
@@ -2088,31 +2121,48 @@ public class MainActivity extends Activity {
         });
     }
     private void readBackup(Uri uri){
-        loader.execute(()->{
+        documents.execute(()->{
             JSONObject found=null;
             try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
                 java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[8192];int count;
                 while((count=in.read(buffer))>0){bytes.write(buffer,0,count);if(bytes.size()>BackupRules.MAX_BYTES)throw new java.io.IOException("Backup too large");}
-                JSONObject file=new JSONObject(bytes.toString("UTF-8"));
-                if(BackupRules.FORMAT.equals(file.optString("format"))&&file.optInt("version")==BackupRules.VERSION)found=file.getJSONObject("values");
+                String content=bytes.toString("UTF-8");if(!BackupRules.shallow(content))throw new java.io.IOException("Backup nested too deeply");
+                JSONObject file=new JSONObject(content);
+                if(BackupRules.FORMAT.equals(file.optString("format"))&&file.optInt("version")==BackupRules.VERSION){JSONObject values=file.getJSONObject("values");if(validBackup(values))found=values;}
             }catch(Exception e){android.util.Log.w("DotLauncher","Backup read failed",e);}
             final JSONObject values=found;
             runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
                 if(values==null){toast("Bukan file backup Dot yang valid.");return;}
-                dialog().setTitle("Pulihkan backup?").setMessage("Favorit, Dock, folder dan pengaturan sekarang akan diganti.").setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(values)).show();
+                dialog().setTitle("Pulihkan backup?").setMessage("Pengaturan yang ada di file akan menggantikan yang sekarang. Yang tidak ada di file tetap.").setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(values)).show();
             });
         });
     }
+    /** Every known setting must have the right type and readable content, otherwise nothing is restored. */
+    private static boolean validBackup(JSONObject values){
+        int known=0;Iterator<String> keys=values.keys();
+        while(keys.hasNext()){
+            String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);
+            if(type==0)continue;
+            if(type=='b'?!(value instanceof Boolean):type=='i'?!(value instanceof Integer):!(value instanceof String))return false;
+            char shape=BackupRules.shape(key);
+            if(shape!=0){
+                String json=((String)value).trim();
+                if(!BackupRules.shallow(json)||json.isEmpty()||json.charAt(0)!=shape)return false;
+                try{if(shape=='[')new JSONArray(json);else new JSONObject(json);}catch(JSONException e){return false;}
+            }
+            known++;
+        }
+        return known>0;
+    }
     private void restoreBackup(JSONObject values){
         SharedPreferences.Editor editor=prefs.edit();
-        for(String key:prefs.getAll().keySet())if(BackupRules.type(key)!=0)editor.remove(key);
         Iterator<String> keys=values.keys();
         while(keys.hasNext()){
             String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);
-            if(type=='b'&&value instanceof Boolean)editor.putBoolean(key,(Boolean)value);
-            else if(type=='i'&&value instanceof Integer)editor.putInt(key,(Integer)value);
-            else if(type=='s'&&value instanceof String)editor.putString(key,(String)value);
+            if(type=='b')editor.putBoolean(key,(Boolean)value);
+            else if(type=='i')editor.putInt(key,(Integer)value);
+            else if(type=='s')editor.putString(key,(String)value);
         }
         editor.putLong("reset_epoch",System.currentTimeMillis()).apply();
         toast("Backup dipulihkan");recreate();
@@ -2128,10 +2178,18 @@ public class MainActivity extends Activity {
             screenHost.setBackground(backdrop);
         }else{backdrop=null;screenHost.setBackgroundColor(surface());}
     }
+    /** Rebuilds only what shows the wallpaper, and never under a drag or a search being typed. */
     private void refreshWallpaperUi(){
-        applyBackdrop();invalidateBoth();
-        if(settingsOpen)redisplaySettings();else if(drawer)showDrawerContent(false);else showHomeContent();
+        if(activeDockDrag!=null){mainHandler.postDelayed(this::refreshWallpaperUi,500);return;}
+        applyBackdrop();
+        boolean typing=drawer&&search!=null&&search.hasFocus();
+        if(wallpaperInDrawer&&!typing)invalidateDrawer();else if(wallpaperInDrawer)drawerWallpaperStale=true;
+        invalidateHome();
+        if(settingsOpen){if(settingsPage==3||settingsPage==6)redisplaySettings();}
+        else if(!drawer)showHomeContent();
+        else if(wallpaperInDrawer&&!typing)showDrawerContent(false);
     }
+    private boolean drawerWallpaperStale;
     private void loadWallpaperAsync(){
         final java.io.File file=wallpaperFile();if(!file.exists())return;
         loader.execute(()->{
@@ -2153,7 +2211,7 @@ public class MainActivity extends Activity {
         final android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
         final int shortSide=Math.min(metrics.widthPixels,metrics.heightPixels),longSide=Math.max(metrics.widthPixels,metrics.heightPixels);
         toast("Memproses gambar…");
-        loader.execute(()->{
+        documents.execute(()->{
             Bitmap result=null,soft=null;
             try{
                 android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
@@ -2174,13 +2232,18 @@ public class MainActivity extends Activity {
                 Bitmap cropped=Bitmap.createBitmap(source,crop[0],crop[1],crop[2],crop[3]);
                 if(cropped.getWidth()>shortSide)cropped=Bitmap.createScaledBitmap(cropped,shortSide,longSide,true);
                 java.io.File temp=new java.io.File(getFilesDir(),"wallpaper.tmp");
-                try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){cropped.compress(Bitmap.CompressFormat.JPEG,90,out);}
+                boolean written;try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){written=cropped.compress(Bitmap.CompressFormat.JPEG,90,out);}
+                if(!written){temp.delete();throw new java.io.IOException("Cannot write image");}
                 if(!temp.renameTo(wallpaperFile()))throw new java.io.IOException("Cannot save");
                 result=cropped;soft=blurredCopy(cropped);
             }catch(Exception|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper failed",e);}
             final Bitmap saved=result,blur=soft;
             runOnUiThread(()->{
-                if(isFinishing()||isDestroyed()||startupFailed)return;
+                if(isDestroyed()){
+                    // Rotated while processing: let the current screen pick up the new file.
+                    MainActivity now=latest==null?null:latest.get();if(saved!=null&&now!=null&&now!=this&&!now.isDestroyed()&&!now.startupFailed)now.loadWallpaperAsync();return;
+                }
+                if(isFinishing()||startupFailed)return;
                 if(saved==null){toast("Gambar tidak bisa dipakai. Coba gambar lain.");return;}
                 wallpaperBitmap=saved;wallpaperBlur=blur;refreshWallpaperUi();toast("Wallpaper dipasang");
             });
@@ -2190,9 +2253,10 @@ public class MainActivity extends Activity {
         SeekBar bar=new SeekBar(this);bar.setMax(max);bar.setProgress(value);bar.setContentDescription(description);bar.setMinimumHeight(dp(48));
         bar.setProgressTintList(ColorStateList.valueOf(accent()));bar.setThumbTintList(ColorStateList.valueOf(accent()));bar.setProgressBackgroundTintList(ColorStateList.valueOf(palette().stroke));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            @Override public void onProgressChanged(SeekBar b,int progress,boolean fromUser){onMove.accept(progress);}
-            @Override public void onStartTrackingTouch(SeekBar b){}
-            @Override public void onStopTrackingTouch(SeekBar b){onDone.accept(b.getProgress());}
+            boolean tracking;
+            @Override public void onProgressChanged(SeekBar b,int progress,boolean fromUser){onMove.accept(progress);if(fromUser&&!tracking)onDone.accept(progress);}
+            @Override public void onStartTrackingTouch(SeekBar b){tracking=true;}
+            @Override public void onStopTrackingTouch(SeekBar b){tracking=false;onDone.accept(b.getProgress());}
         });
         return bar;
     }

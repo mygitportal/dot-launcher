@@ -19,6 +19,8 @@ public final class WallpaperPolicyTest {
         int s=WallpaperPolicy.sampleSize(8000,12000,1220,2712),c[]=WallpaperPolicy.cropRect(8000,12000,1220,2712);
         check(c[2]/s>=1220&&c[3]/s>=2712,"sampled crop still covers the target");
         check(BackupRules.type("wallpaper_dim")=='i'&&BackupRules.type("wallpaper_drawer")=='b',"settings are backed up, the image is not");
+        int wide=WallpaperPolicy.sampleSize(16000,3000,1220,2712);
+        check((long)(16000/wide)*(3000/wide)<=4L*1220*2712,"panorama decode is capped");
         System.out.println("WallpaperPolicy: "+n+" checks passed");
     }
 }
