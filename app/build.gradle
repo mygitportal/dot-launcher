@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'id.dot.launcher'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'id.dot.launcher'
+        minSdk 26
+        targetSdk 34
+        versionCode 22
+        versionName '3.8'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}

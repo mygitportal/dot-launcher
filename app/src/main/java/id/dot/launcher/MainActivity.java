@@ -1,0 +1,1615 @@
+package id.dot.launcher;
+
+import android.app.*;
+import android.app.role.RoleManager;
+import android.appwidget.*;
+import android.graphics.Rect;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.Color;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import java.lang.ref.WeakReference;
+import android.graphics.Typeface;
+import android.graphics.drawable.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.text.*;
+import android.view.*;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.*;
+import java.text.Collator;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.*;
+
+public class MainActivity extends Activity {
+    private static final int INK=0xFF10131C, WHITE=0xFFF5F7FF, MUTE=0xFFA6B1C6, GREEN=0xFFB7CCFF;
+    private static final int MATCH=-1, WRAP=-2;
+    private LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
+    private FrameLayout screenHost;
+    private String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
+    private final DockModel homeDock=new DockModel();private boolean dockInitialized,dockLabels=false,dockLeft=false,dockEdit=false,dockSecondary=false,dockVertical;
+    private int requestedDockSlots=DockLayout.DEFAULT,dockIconSize=52;
+    private final HashMap<String,String> dockSwipeActions=new HashMap<>();private App dockSwipeTarget;
+    private final HashSet<String> updatingPackages=new HashSet<>();
+    private static final int DOCK_MOVE_LEFT=R.id.action_dock_move_left,DOCK_MOVE_RIGHT=R.id.action_dock_move_right;
+    private final ArrayList<View> dockSlotViews=new ArrayList<>(DockModel.SIZE);
+    private App heldDrawerApp;private String heldDockEntry;private View heldDrawerSource;private boolean drawerTouchDown,homeDockTouchDown,dragAttempted;
+    private DockDrag activeDockDrag;private int highlightedDockSlot=-1;
+    private static final class DockDrag {final String key;final boolean fromDrawer;boolean dropped;int oldSlot=-1,targetSlot=-1;DockDrag(String key,boolean fromDrawer){this.key=key;this.fromDrawer=fromDrawer;}}
+    private boolean drawerDataDirty=true;
+    private volatile boolean visible=false;
+    private boolean returnHomeOnResume=false, defaultHomeKnown=false, defaultHome=false;
+    private volatile int workEpoch;
+    private boolean extraSaver=false,systemSaver=false;
+    private int abortedScans=0;
+    private long backgroundIconCancelled=0;
+    private final java.util.concurrent.atomic.AtomicLong iconDecodes=new java.util.concurrent.atomic.AtomicLong();
+    private long idleStart=-1,idleCpu,idleDecodes;
+    private int idleScans;
+    private final Runnable retryIconLoads=()->{if(visible&&!this.startupFailed&&!isDestroyed())resumeVisibleIcons(root);};
+    private final Runnable idleEnd=()->finishIdleTest();
+    private long lastScanMillis=0; private int memoryTrims=0,scanFailures=0;
+    private long prefsResetEpoch;
+    private final Runnable delayedScan=()->{if(visible)refreshApps();};
+    private int homeBuilds=0, drawerBuilds=0, appScans=0, lastSurface=-1;
+    private long iconHits=0,iconMisses=0,iconCancelled=0,iconRetained=0;
+    private FrameStats captureStats; private HandlerThread metricThread; private Window.OnFrameMetricsAvailableListener metricListener;
+    private final Handler mainHandler=new Handler(Looper.getMainLooper());
+    private ScrollView homeScroll,settingsScroll;
+    private boolean reduceMotion, gestureCandidate, gestureDragging, consumeGesture, verticalCandidate, tabCandidate, tabDragging;
+    private boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
+    private boolean showClock=true,drawerLabels=true,recordHistory=true;
+    private int drawerIconMode=LauncherOptions.NORMAL;
+    private int drawerAccess=DrawerAccess.BOTH;
+    private int themeMode=LauncherPalette.MIDNIGHT,tabDirection;
+    private final DrawerTabs tabPositions=new DrawerTabs();
+    private static final android.graphics.ColorMatrixColorFilter GRAYSCALE=grayFilter();
+    private int gestureDirection;private VelocityTracker gestureVelocity;
+    private final int[] touchLocation=new int[2];
+    private final android.view.animation.Interpolator motionEase=new android.view.animation.PathInterpolator(.20f,.78f,.20f,1f);
+    private int motionTransitions=0, motionSettles=0, gestureOpens=0,gestureCloses=0,tabSwipes=0;
+    private final LinkedHashSet<String> recent=new LinkedHashSet<>();
+    private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
+    private AppWidgetHost widgetHost; private AppWidgetManager widgetManager;
+    private AppWidgetHostView widgetView; private int widgetId=-1,pendingWidgetId=-1,widgetHeight=140;
+    private static final int REQ_WIDGET_BIND=71,REQ_WIDGET_CONFIG=72,HOST_ID=181;
+    private boolean widgetsReady=false;
+    private int widgetPickerRequest; private Dialog widgetPickerDialog;
+    private final ArrayList<TextView> filterChips=new ArrayList<>();
+    private final ArrayList<Integer> filterIds=new ArrayList<>();
+    private int drawerFilter=0, drawerTabMask=DrawerTabs.DEFAULT_MASK,selectedCategory=AppCategories.ALL,settingsPage=0;
+    private TextView categoryPicker;
+    private final HashMap<String,Integer> categoryOverrides=new HashMap<>();
+    private final LaunchStats launchStats=new LaunchStats();private LauncherApps launcherService;private int visibleProfileCount=1,additionalProfileApps=0,profileFailures=0;
+    private boolean profileCallbackRegistered;
+    private final LauncherApps.Callback profileCallback=new LauncherApps.Callback(){
+        @Override public void onPackageRemoved(String p,UserHandle u){onProfilePackageChange(p,u);}
+        @Override public void onPackageAdded(String p,UserHandle u){onProfilePackageChange(p,u);}
+        @Override public void onPackageChanged(String p,UserHandle u){onProfilePackageChange(p,u);}
+        @Override public void onPackagesAvailable(String[] packages,UserHandle u,boolean replacing){onProfilePackageChange(null,u);}
+        @Override public void onPackagesUnavailable(String[] packages,UserHandle u,boolean replacing){onProfilePackageChange(null,u);}
+    };
+    private void onProfilePackageChange(String pkg,UserHandle user){
+        if(startupFailed||isDestroyed()||user==null||user.equals(android.os.Process.myUserHandle()))return;
+        appsDirty=true;iconGeneration++;drawerDataDirty=true;invalidatePackageIcons(pkg);
+        mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);
+    }
+    private boolean settingsOpen=false, settingsFromDrawer=false;
+    private EditText search;private LinearLayout searchShell;private View searchGap;
+    private GridView grid;private FrameLayout drawerPage;private TextView emptyState,jumpButton;private ScrollRail scrollRail;private boolean drawerScrolling;
+    private TextView resultCount;
+    private AppAdapter adapter;
+    private final ArrayList<App> apps=new ArrayList<>(), filtered=new ArrayList<>();
+    private final HashMap<String,App> appByKey=new HashMap<>();
+    private final LinkedHashSet<String> favorites=new LinkedHashSet<>();
+    private final ExecutorService loader=Executors.newSingleThreadExecutor();
+    private final ThreadPoolExecutor iconLoader=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new LinkedBlockingQueue<Runnable>(96));
+    private final HashMap<String,Future<?>> pendingLoads=new HashMap<>();
+    private static final int MIB=1024*1024;
+    private int cacheLimit=24*MIB;
+    private final android.util.LruCache<String,Bitmap> iconCache=new android.util.LruCache<String,Bitmap>(24*MIB){
+        @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
+    };
+    private final HashMap<String,ArrayList<WeakReference<ImageView>>> pendingIcons=new HashMap<>();
+    private boolean appsDirty=true, loadingApps=false, receiverRegistered=false, appsLoaded=false;
+    private long lastAppScan=0;
+    private int iconGeneration=0;
+    private final BroadcastReceiver packageChanges=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent i){
+            if(startupFailed||isDestroyed())return;
+            appsDirty=true;iconGeneration++;drawerDataDirty=true;
+            String pkg=i.getData()==null?null:i.getData().getSchemeSpecificPart();
+            invalidatePackageIcons(pkg);
+            if(pkg!=null){
+                if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())){
+                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))updatingPackages.add(pkg);else removeUninstalledDockApps(pkg);
+                }else if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())||Intent.ACTION_PACKAGE_REPLACED.equals(i.getAction()))updatingPackages.remove(pkg);
+                lastDockRender="";if(visible&&!drawer&&!settingsOpen)renderFavorites();
+            }
+            // Package replacement sends a burst of broadcasts. Coalesce before scanning.
+            mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);
+        }
+    };
+    private android.content.SharedPreferences prefs;
+    private boolean drawer=false, showLabels=true, initialized=false, defaultAtRender=false, startupFailed=false;
+    private int columns=4, loadGeneration=0;
+    private float downX, downY;
+    private long downTime;
+    private String lastQuery="";
+    private static final class App {
+        final ComponentName component; final String label,key; final SearchIndex searchable; final ResolveInfo info;final LauncherActivityInfo profileInfo;final UserHandle user;final boolean additional;final int category;
+        App(ComponentName c,String l,ResolveInfo ri){component=c;label=l;info=ri;profileInfo=null;user=android.os.Process.myUserHandle();additional=false;key=ProfileKey.key(c.flattenToString(),true,0);searchable=new SearchIndex(l,c.getPackageName());category=AppCategories.androidCategory(ri.activityInfo!=null&&ri.activityInfo.applicationInfo!=null?ri.activityInfo.applicationInfo.category:-1,c.getPackageName());}
+        App(LauncherActivityInfo item,long serial){
+            component=item.getComponentName();user=item.getUser();additional=!user.equals(android.os.Process.myUserHandle());profileInfo=item;info=null;
+            key=ProfileKey.key(component.flattenToString(),!additional,serial);CharSequence rawLabel=item.getLabel();label=(rawLabel==null?component.getPackageName():rawLabel.toString())+(additional?" · P"+serial:"");searchable=new SearchIndex(label,component.getPackageName());
+            ApplicationInfo a=item.getApplicationInfo();category=AppCategories.androidCategory(a==null?-1:a.category,component.getPackageName());
+        }
+        String key(){return key;}
+    }
+
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);
+        try { initialize();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
+    }
+    private void initialize(){
+        prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
+        prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);
+        showClock=prefs.getBoolean("show_clock",true);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
+        ActivityManager am=getSystemService(ActivityManager.class);
+        if(am!=null){cacheLimit=am.isLowRamDevice()?8*MIB:Math.max(8*MIB,Math.min(32*MIB,(int)Math.min(32L*MIB,(long)am.getMemoryClass()*MIB/8)));iconCache.resize(cacheLimit);}
+        iconLoader.allowCoreThreadTimeOut(true);
+        showLabels=prefs.getBoolean("labels",true);themeMode=LauncherPalette.migrate(prefs.getInt("theme_mode",-1),prefs.getBoolean("alternate_theme",false));
+        showShortcuts=prefs.getBoolean("show_shortcuts",true);showRecents=prefs.getBoolean("show_recents",true);monoIcons=prefs.getBoolean("mono_icons",true);reduceMotion=prefs.getBoolean("reduce_motion",false);
+        drawerAccess=DrawerAccess.sanitize(prefs.getInt("drawer_access",DrawerAccess.BOTH));homeSearchEnabled=prefs.getBoolean("home_search",true);drawerSearchEnabled=prefs.getBoolean("drawer_search",true);
+        drawerTabMask=DrawerTabs.sanitize(prefs.getInt("drawer_tabs",DrawerTabs.DEFAULT_MASK));
+        selectedCategory=prefs.getInt("selected_category",AppCategories.ALL);if(selectedCategory<AppCategories.ALL||selectedCategory>=AppCategories.COUNT)selectedCategory=AppCategories.ALL;
+        try{JSONObject saved=new JSONObject(prefs.getString("category_overrides","{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()){String key=keys.next();int c=saved.optInt(key,-1);if(c>=0&&c<AppCategories.COUNT)categoryOverrides.put(key,c);}}catch(JSONException ignored){}
+        columns=prefs.getInt("columns",4)==5?5:4;
+        initialized=prefs.getBoolean("fav_initialized",false);
+        try{JSONArray a=new JSONArray(prefs.getString("favorites","[]"));for(int i=0;i<a.length()&&favorites.size()<8;i++)favorites.add(a.getString(i));}catch(JSONException ignored){}
+        try{JSONArray a=new JSONArray(prefs.getString("recent","[]"));for(int i=0;i<a.length()&&recent.size()<12;i++)recent.add(a.getString(i));}catch(JSONException ignored){}
+        try{JSONArray a=new JSONArray(prefs.getString("hidden","[]"));for(int i=0;i<a.length();i++)hidden.add(a.getString(i));}catch(JSONException ignored){}
+        requestedDockSlots=Math.max(4,Math.min(DockModel.SIZE,prefs.getInt("dock_count",DockLayout.DEFAULT)));dockLabels=prefs.getBoolean("dock_labels",false);dockLeft=prefs.getBoolean("dock_left",false);dockSecondary=prefs.getBoolean("dock_secondary",false);
+        computeDockLayout();
+        try{JSONObject map=new JSONObject(prefs.getString("dock_swipe_actions","{}"));Iterator<String> keys=map.keys();while(keys.hasNext()){String k=keys.next(),v=map.optString(k,"");if(!v.isEmpty())dockSwipeActions.put(k,v);}}catch(JSONException ignored){}
+        dockInitialized=prefs.contains("dock_slots");
+        if(dockInitialized){try{JSONArray values=new JSONArray(prefs.getString("dock_slots","[]"));String[] keys=new String[DockModel.SIZE];for(int i=0;i<keys.length;i++)keys[i]=values.optString(i,"");homeDock.restore(keys);}catch(JSONException ignored){}}
+        else if(initialized){initializeDockFromFavorites();}
+        try{JSONObject data=new JSONObject(prefs.getString("dock_folders","{}"));Iterator<String> ids=data.keys();while(ids.hasNext()){String id=ids.next();JSONObject entry=data.optJSONObject(id);if(entry==null)continue;JSONArray members=entry.optJSONArray("apps");ArrayList<String> keys=new ArrayList<>();if(members!=null)for(int i=0;i<members.length();i++)keys.add(members.optString(i,""));homeDock.restoreFolder(id,entry.optString("name","Folder"),keys);}}catch(JSONException ignored){}
+        homeDock.pruneOrphanFolders();
+        widgetId=prefs.getInt("widget_id",-1);pendingWidgetId=prefs.getInt("pending_widget",-1);widgetHeight=Math.min(260,Math.max(96,prefs.getInt("widget_height",140)));
+        try{widgetManager=AppWidgetManager.getInstance(this);widgetHost=new AppWidgetHost(this,HOST_ID);widgetsReady=widgetManager!=null;}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget service unavailable",e);}
+        // Fully opaque surface: never request wallpaper/translucent backing or a preview snapshot.
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+        getWindow().setBackgroundDrawable(new ColorDrawable(INK));
+        getWindow().setWindowAnimations(0);
+        if(prefs.contains("wallpaper")||prefs.contains("shade"))prefs.edit().remove("wallpaper").remove("shade").apply();
+        screenHost=new FrameLayout(this);screenHost.setBackgroundColor(surface());screenHost.setLayoutTransition(null);screenHost.setOnDragListener(this::handleDockDrag);
+
+        setContentView(screenHost);
+        showHome();
+        IntentFilter changes=new IntentFilter();
+        changes.addAction(Intent.ACTION_PACKAGE_ADDED);changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        changes.addAction(Intent.ACTION_PACKAGE_CHANGED);changes.addAction(Intent.ACTION_PACKAGE_REPLACED);changes.addDataScheme("package");
+        try {
+            if(Build.VERSION.SDK_INT>=33)registerReceiver(packageChanges,changes,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(packageChanges,changes);
+            receiverRegistered=true;
+        }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Package receiver unavailable; resume TTL remains enabled",ex);}
+    }
+    private void showFailure(Throwable ex){
+        startupFailed=true;
+        android.util.Log.e("DotLauncher","Launcher failed",ex);
+        String message=android.util.Log.getStackTraceString(ex);
+        try{getSharedPreferences("dot_home",MODE_PRIVATE).edit().putString("last_error",message).apply();}catch(Exception ignored){}
+        ScrollView sc=new ScrollView(this);LinearLayout body=vertical();body.setPadding(dp(24),dp(32),dp(24),dp(24));body.setBackgroundColor(INK);
+        body.addView(text("Dot Launcher tidak dapat dimuat",24,WHITE,true),lp(MATCH,WRAP));gap(body,12);
+        body.addView(text("Kirim detail ini untuk perbaikan. Pengaturan launcher bawaan tetap dapat dibuka.",15,MUTE,false),lp(MATCH,WRAP));gap(body,12);
+        TextView details=text(message,13,WHITE,false);details.setTextIsSelectable(true);body.addView(details,lp(MATCH,WRAP));gap(body,18);
+        body.addView(pill("Salin detail",INK,GREEN,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot Launcher error",message));toast("Detail disalin");}),lp(MATCH,WRAP));gap(body,12);
+        body.addView(pill("Pilih launcher sistem",WHITE,0xFF24352B,()->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception e){openSettings();}}),lp(MATCH,WRAP));
+        sc.addView(body);setContentView(sc);
+    }
+    @Override protected void onResume(){
+        super.onResume();if(prefs!=null&&prefs.getLong("reset_epoch",0)!=prefsResetEpoch){recreate();return;}if(startupFailed)return;
+        try {
+            visible=true;PowerManager power=getSystemService(PowerManager.class);systemSaver=power!=null&&power.isPowerSaveMode();launchStats.resetGate();mainHandler.removeCallbacks(delayedScan);defaultHomeKnown=false;
+            boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;
+            if(returnHomeOnResume){returnHomeOnResume=false;showHomeContent();}
+            else if(root!=null&&!drawer&&!settingsOpen&&defaultAtRender!=now)showHome();
+            else if(drawer&&drawerDataDirty)applyFilter(lastQuery);
+            else if(!drawer&&!settingsOpen)renderFavorites();
+            resumeVisibleIcons(root);refreshApps();
+        }
+        catch(RuntimeException|LinkageError ex){showFailure(ex);}
+    }
+    @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
+    @Override protected void onPause(){visible=false;workEpoch++;widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);suspendIconWork();clearHeld();highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
+    @Override protected void onStop(){visible=false;mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);if(startupFailed)return;
+        if(request==50){defaultHomeKnown=false;showHome();return;}
+        if(request==REQ_WIDGET_BIND||request==REQ_WIDGET_CONFIG){
+            if(pendingWidgetId<0)return;
+            if(result!=RESULT_OK){cancelPendingWidget();return;}
+            if(request==REQ_WIDGET_BIND)configurePendingWidget();else finishPendingWidget();
+        }
+    }
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;resetGesture();if(dockEdit){dockEdit=false;lastDockRender="";}if(root!=null&&!startupFailed){if(drawer||settingsOpen)showHomeContent();else renderFavorites();}}
+    @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);loader.shutdownNow();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();stopFrameCapture(false);super.onDestroy();}
+    @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){backSettings();}else if(drawer)showHome();else if(dockEdit)setDockEdit(false);else if(!isDefault())finish();}
+    private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h));}
+    private GradientDrawable rounded(int color,float radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
+    private LauncherPalette palette(){return LauncherPalette.get(themeMode);}
+    private int accent(){return palette().accent;}
+    private int surface(){return palette().surface;}
+    private int panel(){return palette().panel;}
+    private int card(){return palette().card;}
+    private int primary(){return palette().primary;}
+    private int secondary(){return palette().secondary;}
+    private static android.graphics.ColorMatrixColorFilter grayFilter(){android.graphics.ColorMatrix m=new android.graphics.ColorMatrix();m.setSaturation(0);return new android.graphics.ColorMatrixColorFilter(m);}
+    private GradientDrawable outline(int color,float radius){GradientDrawable g=rounded(color,radius);g.setStroke(dp(1),palette().stroke);return g;}
+    private void selectTheme(int theme){
+        if(themeMode==theme)return;themeMode=LauncherPalette.sanitize(theme);
+        prefs.edit().putInt("theme_mode",themeMode).apply();invalidateBoth();redisplaySettings();
+    }
+    private TextView sectionTitle(String title){TextView v=text(title,12,MUTE,true);v.setLetterSpacing(.1f);return v;}
+    private void cornerBtn(LinearLayout row,String label,String desc,Runnable r){
+        TextView v=pill(label,WHITE,panel(),r);v.setContentDescription(desc);v.setPadding(0,0,0,0);row.addView(v,lp(48,48));
+    }
+    private TextView text(String s,float size,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color==WHITE?primary():color==MUTE?secondary():color);v.setIncludeFontPadding(false);if(bold)v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));return v;}
+    private void press(View v,Runnable click){v.setClickable(true);v.setFocusable(true);v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,18)));v.setOnClickListener(x->click.run());}
+    private TextView pill(String s,int fg,int bg,Runnable click){
+        TextView v=text(s,14,fg,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(15),dp(12),dp(15),dp(12));v.setBackground(rounded(bg,22));v.setMinHeight(dp(46));press(v,click);return v;
+    }
+    private void gap(LinearLayout l,int height){l.addView(new View(this),lp(MATCH,height));}
+    private void activateScreen(LinearLayout next,boolean isDrawer){
+        if(!isDrawer)clearHeld();resetMotion(screen);resetMotion(drawerPage);
+        drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);
+        // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
+        if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
+            // Do not keep downloading/decoding icons for a detached surface.
+            if(screenHost.getChildCount()>0)releaseTileRequests(screenHost.getChildAt(0));
+            mainHandler.removeCallbacks(retryIconLoads);
+            screenHost.removeAllViews();
+            if(next.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)next.getParent()).removeView(next);
+            screenHost.addView(next,new FrameLayout.LayoutParams(MATCH,MATCH));screenHost.requestLayout();
+        }
+        if(lastSurface!=surface()){lastSurface=surface();screenHost.setBackgroundColor(lastSurface);getWindow().setStatusBarColor(lastSurface);getWindow().setNavigationBarColor(lastSurface);getWindow().setBackgroundDrawable(new ColorDrawable(lastSurface));}
+        next.setAlpha(1f);next.setVisibility(View.VISIBLE);next.requestFocus();if(visible)resumeVisibleIcons(next);
+    }
+    private void setScreen(boolean isDrawer){
+        LinearLayout next=vertical();next.setFocusableInTouchMode(true);next.setLayoutTransition(null);next.setBackgroundColor(surface());
+        LinearLayout layer=vertical();layer.setAlpha(1f);layer.setBackgroundColor(surface());layer.setPadding(dp(18),dp(12),dp(18),dp(10));
+        next.addView(layer,new LinearLayout.LayoutParams(MATCH,MATCH));activateScreen(next,isDrawer);
+    }
+    private void invalidateHome(){releaseTileRequests(pins);releaseTileRequests(dock);releaseTileRequests(recentRow);homeRoot=null;pins=null;dock=null;recentRow=null;homeScroll=null;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();}
+    private void invalidateDrawer(){
+        if(grid!=null&&lastQuery.trim().isEmpty())tabPositions.save(drawerFilter,grid.getFirstVisiblePosition());
+        releaseTileRequests(drawerRoot);resetMotion(drawerPage);drawerRoot=null;drawerDataDirty=true;filterChips.clear();filterIds.clear();categoryPicker=null;scrollRail=null;jumpButton=null;search=null;searchShell=null;searchGap=null;grid=null;drawerPage=null;emptyState=null;adapter=null;resultCount=null;
+    }
+    private void invalidateBoth(){invalidateHome();invalidateDrawer();}
+    private boolean isDefault(){
+        if(!defaultHomeKnown){defaultHome=checkDefault();defaultHomeKnown=true;}return defaultHome;
+    }
+    private boolean checkDefault(){
+        try {
+            if(Build.VERSION.SDK_INT>=29){RoleManager rm=getSystemService(RoleManager.class);if(rm!=null&&rm.isRoleAvailable(RoleManager.ROLE_HOME))return rm.isRoleHeld(RoleManager.ROLE_HOME);}
+            Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo ri=getPackageManager().resolveActivity(i,PackageManager.MATCH_DEFAULT_ONLY);
+            return ri!=null&&ri.activityInfo!=null&&getPackageName().equals(ri.activityInfo.packageName);
+        }catch(RuntimeException|LinkageError ex){android.util.Log.w("DotLauncher","Home role check unavailable",ex);return false;}
+    }
+    private void chooseHome(){
+        try{
+            if(Build.VERSION.SDK_INT>=29){RoleManager rm=getSystemService(RoleManager.class);if(rm!=null&&rm.isRoleAvailable(RoleManager.ROLE_HOME)&&!rm.isRoleHeld(RoleManager.ROLE_HOME)){startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME),50);return;}}
+            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+        }catch(Exception e){openSettings();}
+    }
+    private void openSettings(){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception e){toast("Buka Pengaturan secara manual.");}}
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+    private void hideKeyboard(){View focus=getCurrentFocus();if(focus!=null&&focus.onCheckIsTextEditor()){InputMethodManager imm=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(focus.getWindowToken(),0);}}
+    private boolean motionEnabled(){return BatteryPolicy.animations(reduceMotion,extraSaver,systemSaver,android.animation.ValueAnimator.areAnimatorsEnabled());}
+    private void resetMotion(View layer){if(layer!=null){layer.animate().cancel();if(layer.getTranslationY()!=0)layer.setTranslationY(0);if(layer.getTranslationX()!=0)layer.setTranslationX(0);}}
+    private void settleMotion(){
+        if(screen==null)return;
+        if(!motionEnabled()){resetMotion(screen);return;}
+        if(screen.getTranslationY()!=0){motionSettles++;screen.animate().translationY(0).setDuration(MotionPolicy.SETTLE_MS).setInterpolator(motionEase).start();}
+    }
+    private void enterMotion(int direction){
+        if(!motionEnabled()||screen==null||!visible)return;
+        // Translate only the incoming layer, while a single opaque root stays attached.
+        resetMotion(screen);screen.setTranslationY(direction*dp(34));
+        motionTransitions++;screen.animate().translationY(0).setDuration(direction>0?300:MotionPolicy.ENTER_MS).setInterpolator(direction>0?new android.view.animation.OvershootInterpolator(.45f):motionEase).start();
+    }
+    private void showHome(){
+        boolean animate=drawer&&!settingsOpen&&visible;
+        showHomeContent();if(animate)enterMotion(-1);
+    }
+    private void computeDockLayout(){
+        android.content.res.Configuration c=getResources().getConfiguration();
+        dockVertical=c.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE&&c.smallestScreenWidthDp<600;
+        homeDock.limit(DockLayout.visibleSlots(requestedDockSlots,c.screenWidthDp,c.screenHeightDp,c.smallestScreenWidthDp,dockVertical,dockLabels,DrawerAccess.button(drawerAccess)));
+        int extent=dockVertical?Math.max(192,c.screenHeightDp-32):DockLayout.dockWidth(c.screenWidthDp)-12;
+        dockIconSize=DockLayout.iconSize(extent,DockLayout.occupiedCells(homeDock.limit(),DrawerAccess.button(drawerAccess)));
+    }
+    // Native long click uses Android's hold timeout and cancels on scroll or movement.
+    // Only non-interactive Home backgrounds receive this listener; app/widget actions win.
+    private void bindHomeSettingsLongPress(View background){
+        background.setOnLongClickListener(v->{
+            if(startupFailed||drawer||settingsOpen||!visible||!v.isAttachedToWindow()||activeDockDrag!=null)return false;
+            clearHeld();resetGesture();
+            // Do not let the release/move from this hold activate a Settings row.
+            consumeGesture=true;
+            showOptions();
+            return true;
+        });
+    }
+    private void showHomeContent(){
+        hideKeyboard();computeDockLayout();
+        boolean defaultNow=isDefault();
+        if(homeRoot!=null&&defaultAtRender==defaultNow){activateScreen(homeRoot,false);renderFavorites();return;}
+        invalidateHome();setScreen(false);homeRoot=root;homeBuilds++;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();
+        screen.setPadding(dp(16),dp(10),dp(16),dp(8));
+        LinearLayout homeContent=vertical(),dockColumn=null;
+        bindHomeSettingsLongPress(screen);bindHomeSettingsLongPress(homeContent);
+        if(dockVertical){
+            LinearLayout landscape=horizontal();landscape.setGravity(Gravity.TOP);
+            dockColumn=vertical();dockColumn.setGravity(Gravity.CENTER);LinearLayout.LayoutParams side=lp(96,MATCH);
+            if(dockLeft){side.rightMargin=dp(10);landscape.addView(dockColumn,side);landscape.addView(homeContent,new LinearLayout.LayoutParams(0,MATCH,1));}
+            else{landscape.addView(homeContent,new LinearLayout.LayoutParams(0,MATCH,1));side.leftMargin=dp(10);landscape.addView(dockColumn,side);}
+            screen.addView(landscape,lp(MATCH,MATCH));
+        }else screen.addView(homeContent,lp(MATCH,MATCH));
+        LinearLayout top=horizontal();
+        LinearLayout wordmark=vertical();TextView mark=text("dot.",25,WHITE,true);mark.setLetterSpacing(-.045f);wordmark.addView(mark);
+        TextView sub=text("PERSONAL LAUNCHER",9,MUTE,true);sub.setLetterSpacing(.15f);wordmark.addView(sub);
+        wordmark.setMinimumHeight(dp(48));wordmark.setGravity(Gravity.CENTER_VERTICAL);
+        wordmark.setContentDescription("Dot Launcher. Tahan untuk membuka pengaturan launcher");
+        bindHomeSettingsLongPress(wordmark);bindHomeSettingsLongPress(top);
+        top.addView(wordmark,new LinearLayout.LayoutParams(0,WRAP,1));homeContent.addView(top,lp(MATCH,WRAP));
+        if(showClock){
+        gap(homeContent,20);
+        LinearLayout timeCard=vertical();timeCard.setPadding(dp(18),dp(14),dp(18),dp(15));timeCard.setBackground(outline(card(),26));
+        TextClock date=new TextClock(this);date.setFormat12Hour("EEEE, d MMMM");date.setFormat24Hour("EEEE, d MMMM");date.setTextSize(14);date.setTextColor(secondary());date.setIncludeFontPadding(false);timeCard.addView(date,lp(MATCH,WRAP));
+        gap(timeCard,5);
+        TextClock clock=themeMode==LauncherPalette.MONO?new DotMatrixClock(this):new TextClock(this);clock.setFormat12Hour("h:mm");clock.setFormat24Hour("HH:mm");clock.setTextSize(56);clock.setTextColor(primary());clock.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));clock.setIncludeFontPadding(false);timeCard.addView(clock,lp(MATCH,WRAP));if(themeMode==LauncherPalette.MONO){gap(timeCard,5);View markLine=new View(this);markLine.setBackground(rounded(accent(),2));timeCard.addView(markLine,lp(28,3));}
+        bindHomeSettingsLongPress(timeCard);homeContent.addView(timeCard,lp(MATCH,WRAP));gap(homeContent,12);
+        }else gap(homeContent,12);
+        defaultAtRender=defaultNow;if(!defaultAtRender){TextView choose=pill("Jadikan Dot launcher utama  ›",INK,accent(),this::chooseHome);homeContent.addView(choose,lp(MATCH,46));gap(homeContent,9);}
+        // Weighted central area keeps the dock and search at thumb height, even at large font scales.
+        ScrollView content=new ScrollView(this);homeScroll=content;content.setFillViewport(true);content.setVerticalScrollBarEnabled(false);LinearLayout body=vertical();
+        if(widgetId>=0)renderWidget(body);
+        pins=null;recentRow=null;
+        if(showShortcuts){
+            LinearLayout labelRow=horizontal();labelRow.addView(sectionTitle("PINTASAN"),new LinearLayout.LayoutParams(0,WRAP,1));
+            TextView edit=text("Kelola",13,accent(),true);edit.setGravity(Gravity.CENTER);edit.setPadding(dp(12),0,dp(4),0);press(edit,()->openDrawerFilter(1));labelRow.addView(edit,lp(WRAP,48));body.addView(labelRow);
+            pins=vertical();body.addView(pins,lp(MATCH,WRAP));if(showRecents)gap(body,12);
+        }
+        if(showRecents){
+            LinearLayout recHead=horizontal();recHead.addView(sectionTitle("TERAKHIR DIBUKA"),new LinearLayout.LayoutParams(0,WRAP,1));
+            TextView history=text("Lihat",13,accent(),true);history.setGravity(Gravity.CENTER);history.setPadding(dp(12),0,dp(4),0);press(history,()->openDrawerFilter(2));if(DrawerTabs.enabled(drawerTabMask,DrawerTabs.RECENT))recHead.addView(history,lp(WRAP,48));body.addView(recHead);
+            recentRow=horizontal();body.addView(recentRow,lp(MATCH,WRAP));
+        }
+        // fillViewport makes the body cover the otherwise empty middle of Home.
+        bindHomeSettingsLongPress(body);
+        content.addView(body);homeContent.addView(content,new LinearLayout.LayoutParams(MATCH,0,1));
+        gap(homeContent,8);
+        LinearLayout dockArea=dockVertical?dockColumn:homeContent;
+        dock=dockVertical?vertical():horizontal();dock.setGravity(Gravity.CENTER);dock.setPadding(dp(6),dp(4),dp(6),dp(4));
+        dock.setBackground(outline(DockLayout.opaqueBlend(panel(),surface(),80),28));
+        // Keep Home minimal. A background long press or Settings can enter edit mode.
+        dock.setOnLongClickListener(v->{setDockEdit(!dockEdit);return true;});
+        if(dockVertical){dockArea.addView(dock,new LinearLayout.LayoutParams(MATCH,0,1));}
+        else{
+            LinearLayout.LayoutParams dockParams=lp(DockLayout.dockWidth(getResources().getConfiguration().screenWidthDp),DockLayout.dockHeight(dockLabels));dockParams.gravity=Gravity.CENTER_HORIZONTAL;
+            dockArea.addView(dock,dockParams);
+        }
+        gap(homeContent,8);
+        // Search belongs below the dock. The optional drawer icon is in the dock row itself.
+        if(homeSearchEnabled){
+            LinearLayout finder=horizontal();finder.setGravity(Gravity.CENTER_VERTICAL);finder.setBackground(outline(card(),28));finder.setPadding(dp(16),0,dp(12),0);
+            TextView find=text("⌕   Cari aplikasi",15,MUTE,true);find.setGravity(Gravity.CENTER_VERTICAL);finder.addView(find,new LinearLayout.LayoutParams(0,dp(56),1));
+            finder.setContentDescription("Cari aplikasi");press(finder,()->showDrawer(true));homeContent.addView(finder,lp(MATCH,56));
+        }
+        if(DrawerAccess.swipe(drawerAccess)&&!homeSearchEnabled&&!DrawerAccess.button(drawerAccess)){
+            TextView hint=text("Geser ke atas untuk aplikasi",12,MUTE,false);hint.setGravity(Gravity.CENTER);hint.setContentDescription("Geser ke atas untuk membuka laci aplikasi");hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,"Buka laci aplikasi"));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
+            homeContent.addView(hint,lp(MATCH,36));
+        }
+        renderFavorites();
+    }
+    private void openDrawerFilter(int filter){showDrawer(false);if(search!=null&&!lastQuery.isEmpty())search.setText("");setFilter(filter);}
+    private App find(String key){return appByKey.get(key);}
+    private int categoryOf(App app){Integer override=categoryOverrides.get(app.key());return override==null?app.category:override;}
+    private void saveCategories(){
+        JSONObject data=new JSONObject();try{for(Map.Entry<String,Integer> e:categoryOverrides.entrySet())data.put(e.getKey(),e.getValue());}catch(JSONException ignored){}
+        prefs.edit().putString("category_overrides",data.toString()).apply();
+    }
+    private void changeCategory(App app){
+        String[] labels=new String[AppCategories.COUNT+1];labels[0]="Otomatis ("+AppCategories.label(app.category)+")";
+        for(int i=0;i<AppCategories.COUNT;i++)labels[i+1]=AppCategories.label(i);
+        int selected=categoryOverrides.containsKey(app.key())?categoryOverrides.get(app.key())+1:0;
+        new AlertDialog.Builder(this).setTitle("Kategori "+app.label).setSingleChoiceItems(labels,selected,(d,which)->{
+            if(which==0)categoryOverrides.remove(app.key());else categoryOverrides.put(app.key(),which-1);
+            saveCategories();refreshVisible();d.dismiss();
+        }).setNegativeButton("Batal",null).show();
+    }
+    private void selectCategory(){
+        int[] counts=new int[AppCategories.COUNT];int total=0;
+        for(App a:apps)if(!hidden.contains(a.key())){counts[categoryOf(a)]++;total++;}
+        String[] options=new String[AppCategories.COUNT+1];options[0]="Semua kategori ("+total+")";
+        for(int i=0;i<AppCategories.COUNT;i++)options[i+1]=AppCategories.label(i)+" ("+counts[i]+")";
+        new AlertDialog.Builder(this).setTitle("Pilih kategori").setSingleChoiceItems(options,selectedCategory+1,(d,which)->{
+            selectedCategory=which-1;prefs.edit().putInt("selected_category",selectedCategory).apply();
+            applyFilter(lastQuery);if(grid!=null)grid.setSelection(0);d.dismiss();
+        }).setNegativeButton("Batal",null).show();
+    }
+    private String appSignature(ArrayList<App> items){
+        StringBuilder b=new StringBuilder().append(iconGeneration).append('|').append(showLabels);
+        for(App a:items)b.append('|').append(a.key()).append(':').append(a.label);return b.toString();
+    }
+    private void renderFavorites(){
+        if(drawer||settingsOpen||dock==null)return;
+        ArrayList<App> selected=new ArrayList<>();
+        for(String k:favorites){App a=find(k);if(a!=null&&!hidden.contains(k)&&!homeDock.containsApp(k))selected.add(a);}
+        String favoriteSignature=appSignature(selected);
+        if(!favoriteSignature.equals(lastFavoriteRender)){
+            lastFavoriteRender=favoriteSignature;
+            releaseTileRequests(pins);
+            if(pins!=null){pins.removeAllViews();int rows=selected.size()>4?2:1;
+                for(int row=0;row<rows;row++){LinearLayout favoritesRow=horizontal();for(int col=0;col<4;col++){int i=row*4+col;addHomeSlot(favoritesRow,i<selected.size()?selected.get(i):null);}pins.addView(favoritesRow,lp(MATCH,WRAP));}}
+        }
+        renderDock();
+        if(recentRow==null)return;
+        ArrayList<App> recents=new ArrayList<>();
+        for(String k:recent){App a=find(k);if(a!=null&&!hidden.contains(k)){recents.add(a);if(recents.size()==4)break;}}
+        String recentSignature=appSignature(recents);
+        if(recentSignature.equals(lastRecentRender))return;
+        lastRecentRender=recentSignature;releaseTileRequests(recentRow);recentRow.removeAllViews();
+        int n=0;for(App a:recents){addHomeSlot(recentRow,a);n++;}
+        if(n==0){TextView hint=text(recordHistory?"Aplikasi yang lu buka lewat Dot akan muncul di sini.":"Pencatatan riwayat nonaktif.",13,MUTE,false);hint.setPadding(dp(12),dp(13),dp(12),dp(13));hint.setBackground(rounded(card(),17));recentRow.addView(hint,lp(MATCH,WRAP));}
+        else while(n++<4)recentRow.addView(new View(this),new LinearLayout.LayoutParams(0,tileHeight(true),1));
+    }
+    private void initializeDockFromFavorites(){
+        if(dockInitialized)return;ArrayList<String> eligible=new ArrayList<>();for(String key:favorites)if(!hidden.contains(key))eligible.add(key);
+        int limit=homeDock.limit();homeDock.limit(4);homeDock.seed(eligible);homeDock.limit(limit);dockInitialized=true;saveDock();
+    }
+    private void saveDock(){
+        JSONArray j=new JSONArray();for(String key:homeDock.snapshot())j.put(key);JSONObject folders=new JSONObject(),swipes=new JSONObject();
+        try{for(DockModel.Folder f:homeDock.allFolders()){JSONObject v=new JSONObject();v.put("name",f.name);v.put("apps",new JSONArray(f.apps));folders.put(f.id,v);}for(Map.Entry<String,String> e:dockSwipeActions.entrySet())swipes.put(e.getKey(),e.getValue());}catch(JSONException ignored){}
+        prefs.edit().putString("dock_slots",j.toString()).putString("dock_folders",folders.toString()).putString("dock_swipe_actions",swipes.toString()).apply();lastDockRender="";
+    }
+    private String dockLabel(int slot){
+        String key=homeDock.get(slot);if(key.isEmpty())return "Kosong";DockModel.Folder folder=homeDock.folder(key);if(folder!=null)return folder.name;App app=find(key);return app==null?"Tidak tersedia":app.label;
+    }
+    private void setDockEdit(boolean enabled){
+        dockEdit=enabled;lastDockRender="";renderDock();
+        if(enabled)toast("Mode edit Dock · pilih slot kosong, tekan Back untuk selesai.");
+    }
+    private void openDockEdit(){showHomeContent();setDockEdit(true);}
+    private void renderDock(){
+        if(drawer||settingsOpen||dock==null)return;
+        ArrayList<App> appsInDock=new ArrayList<>();for(String key:homeDock.snapshot()){App a=find(key);if(a!=null&&!hidden.contains(key))appsInDock.add(a);DockModel.Folder f=homeDock.folder(key);if(f!=null)for(String member:f.apps){App m=find(member);if(m!=null)appsInDock.add(m);}}
+        String signature=homeDock.signature()+appSignature(appsInDock)+dockEdit+dockLabels+homeDock.limit()+updatingPackages;
+        if(signature.equals(lastDockRender))return;lastDockRender=signature;
+        releaseTileRequests(dock);dock.removeAllViews();dockSlotViews.clear();highlightedDockSlot=-1;
+        for(int i=0;i<homeDock.limit();i++){
+            if(DrawerAccess.button(drawerAccess)&&i==DockLayout.buttonInsertion(homeDock.limit()))addDrawerSlot();
+            App a=find(homeDock.get(i));if(a!=null&&hidden.contains(a.key()))a=null;addDockSlot(i,a);
+        }
+
+    }
+    private void addDockSlot(int index,App a){
+        String entry=homeDock.get(index);DockModel.Folder folder=homeDock.folder(entry);
+        LinearLayout slot=vertical();slot.setGravity(Gravity.CENTER);slot.setPadding(dp(1),dp(2),dp(1),dp(2));
+        final boolean labels=dockLabels&&!dockVertical;
+        if(entry.isEmpty()){
+            if(dockEdit){TextView plus=text("+",22,MUTE,true);plus.setGravity(Gravity.CENTER);GradientDrawable dash=rounded(card(),16);dash.setStroke(dp(1),secondary(),dp(4),dp(3));plus.setBackground(dash);slot.addView(plus,lp(dockIconSize,dockIconSize));press(slot,()->chooseAppForDockSlot(index));slot.setContentDescription("Slot Dock kosong "+(index+1)+" dari "+homeDock.limit());}
+            else{slot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+        }else{
+            View icon;
+            if(folder!=null){
+                LinearLayout folderIcon=vertical();folderIcon.setGravity(Gravity.CENTER);folderIcon.setBackground(outline(card(),16));
+                for(int row=0;row<2;row++){LinearLayout pair=horizontal();pair.setGravity(Gravity.CENTER);
+                    for(int col=0;col<2;col++){int n=row*2+col;ImageView mini=new ImageView(this);mini.setScaleType(ImageView.ScaleType.FIT_CENTER);mini.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                        int size=Math.max(12,(dockIconSize-10)/2);pair.addView(mini,lp(size,size));if(n<folder.apps.size()){App m=find(folder.apps.get(n));if(m!=null&&!hidden.contains(m.key()))bindIcon(mini,m);}}
+                    folderIcon.addView(pair,lp(WRAP,WRAP));}
+                icon=folderIcon;
+            }else if(a!=null){
+                ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                boolean updating=updatingPackages.contains(a.component.getPackageName());
+                if(updating||themeMode==LauncherPalette.MONO&&monoIcons)image.setColorFilter(GRAYSCALE);
+                if(updating)image.setAlpha(.55f);bindIcon(image,a);
+                if(updating){FrameLayout box=new FrameLayout(this);box.addView(image,new FrameLayout.LayoutParams(MATCH,MATCH));TextView busy=text("…",12,accent(),true);busy.setGravity(Gravity.CENTER);busy.setBackground(rounded(card(),10));FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(18),dp(18),Gravity.BOTTOM|Gravity.RIGHT);box.addView(busy,bp);icon=box;}else icon=image;
+            }else{TextView unavailable=text("?",24,MUTE,true);unavailable.setGravity(Gravity.CENTER);unavailable.setBackground(outline(card(),16));icon=unavailable;}
+            slot.addView(icon,lp(dockIconSize,dockIconSize));String name=dockLabel(index);
+            if(labels){TextView title=text(name,11,WHITE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(0,dp(4),0,0);slot.addView(title,lp(MATCH,WRAP));}
+            slot.setContentDescription(name+", posisi "+(index+1)+" dari "+homeDock.limit()+(a!=null&&updatingPackages.contains(a.component.getPackageName())?", sedang diperbarui":""));
+            press(slot,()->{if(folder!=null)openFolder(folder);else if(a!=null)launch(a,icon);else toast("Aplikasi belum tersedia");});
+            slot.setOnTouchListener((v,e)->{
+                if(motionEnabled()){
+                    int action=e.getActionMasked();float scale=action==MotionEvent.ACTION_DOWN?.92f:action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL?1f:-1;
+                    if(scale>0)v.animate().scaleX(scale).scaleY(scale).setDuration(100).setInterpolator(motionEase).start();
+                }return false;
+            });
+            slot.setOnLongClickListener(v->{if(homeDockTouchDown){heldDockEntry=entry;heldDrawerApp=a;heldDrawerSource=icon;dragAttempted=false;}else if(folder!=null)folderMenu(folder);else if(a!=null)appMenu(a);else manageDock();return true;});
+            slot.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+                @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
+                    super.onInitializeAccessibilityNodeInfo(host,info);if(index>0)info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_LEFT,"Pindah ke posisi "+index));if(index+1<homeDock.limit())info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_RIGHT,"Pindah ke posisi "+(index+2)));
+                }
+                @Override public boolean performAccessibilityAction(View host,int action,Bundle args){
+                    if(action==DOCK_MOVE_LEFT||action==DOCK_MOVE_RIGHT){moveDockEntry(entry,index+(action==DOCK_MOVE_LEFT?-1:1));return true;}return super.performAccessibilityAction(host,action,args);
+                }
+            });
+        }
+        dockSlotViews.add(slot);dock.addView(slot,dockVertical?new LinearLayout.LayoutParams(MATCH,0,1):new LinearLayout.LayoutParams(0,MATCH,1));
+    }
+    private void removeUninstalledDockApps(String pkg){
+        boolean changed=false;ArrayList<String> keys=new ArrayList<>();Collections.addAll(keys,homeDock.snapshot());for(DockModel.Folder f:homeDock.allFolders())keys.addAll(f.apps);
+        for(String key:keys){ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(!ProfileKey.additional(key)&&c!=null&&pkg.equals(c.getPackageName())){changed|=homeDock.remove(key);dockSwipeActions.remove(key);}}
+        if(changed)saveDock();
+    }
+    private void openFolder(DockModel.Folder folder){
+        ArrayList<App> available=new ArrayList<>();for(String key:folder.apps){App a=find(key);if(a!=null&&!hidden.contains(key))available.add(a);}
+        if(available.isEmpty()){toast("Belum ada aplikasi tersedia dalam folder");return;}
+        String[] names=new String[available.size()];for(int i=0;i<names.length;i++)names[i]=available.get(i).label;
+        new AlertDialog.Builder(this).setTitle(folder.name).setItems(names,(d,i)->launch(available.get(i))).setNeutralButton("Kelola",(d,w)->folderMenu(folder)).setNegativeButton("Tutup",null).show();
+    }
+    private void folderMenu(DockModel.Folder folder){
+        new AlertDialog.Builder(this).setTitle(folder.name).setItems(new String[]{"Buka folder","Ubah nama","Hapus anggota","Hapus folder"},(d,which)->{
+            if(which==0)openFolder(folder);
+            else if(which==1){EditText field=new EditText(this);field.setSingleLine(true);field.setText(folder.name);new AlertDialog.Builder(this).setTitle("Nama folder").setView(field).setNegativeButton("Batal",null).setPositiveButton("Simpan",(dialog,w)->{String name=field.getText().toString().trim();if(!name.isEmpty()){folder.name=name.substring(0,Math.min(40,name.length()));dockChanged();}}).show();}
+            else if(which==2){String[] keys=folder.apps.toArray(new String[0]);String[] labels=new String[keys.length];for(int i=0;i<keys.length;i++){App a=find(keys[i]);labels[i]=a==null?keys[i]:a.label;}new AlertDialog.Builder(this).setTitle("Hapus anggota dari folder").setItems(labels,(dialog,i)->{homeDock.remove(keys[i]);dockChanged();}).setNegativeButton("Batal",null).show();}
+            else new AlertDialog.Builder(this).setTitle("Hapus folder "+folder.name+"?").setMessage("Hanya menghapus pintasan Dock, bukan aplikasi atau Favorit.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(dialog,w)->{homeDock.remove(folder.id);dockChanged();}).show();
+        }).setNegativeButton("Tutup",null).show();
+    }
+    private void moveDockEntry(String entry,int target){
+        int old=homeDock.indexOf(entry);if(!homeDock.valid(target)||old<0||old==target)return;
+        if(homeDock.place(entry,target,false)){dockChanged();animateDockMove(old,target);}
+    }
+    private void animateDockMove(int old,int target){
+        if(!motionEnabled()||dock==null||old<0||target<0||old>=dockSlotViews.size()||target>=dockSlotViews.size())return;
+        View from=dockSlotViews.get(old),to=dockSlotViews.get(target);
+        to.post(()->{if(!motionEnabled()||!to.isAttachedToWindow()||!from.isAttachedToWindow())return;
+            float delta=dockVertical?from.getTop()-to.getTop():from.getLeft()-to.getLeft();
+            if(dockVertical){to.setTranslationY(delta);to.animate().translationY(0).setDuration(200).setInterpolator(motionEase).start();}
+            else{to.setTranslationX(delta);to.animate().translationX(0).setDuration(200).setInterpolator(motionEase).start();}
+        });
+    }
+    private void chooseAppForDockSlot(int slot){
+        ArrayList<App> available=new ArrayList<>();for(App a:apps)if(!hidden.contains(a.key()))available.add(a);
+        if(available.isEmpty()){toast("Belum ada aplikasi");return;}
+        String[] names=new String[available.size()];for(int i=0;i<names.length;i++)names[i]=available.get(i).label;
+        new AlertDialog.Builder(this).setTitle("Pilih aplikasi Dock "+(slot+1)).setItems(names,(d,i)->putDockApp(available.get(i),slot)).setNegativeButton("Batal",null).show();
+    }
+    private void manageDock(){
+        String[] slots=new String[homeDock.limit()];for(int i=0;i<slots.length;i++)slots[i]="Slot "+(i+1)+" · "+dockLabel(i);
+        new AlertDialog.Builder(this).setTitle("Kelola Dock").setItems(slots,(d,slot)->{
+            if(homeDock.get(slot).isEmpty()){chooseAppForDockSlot(slot);return;}DockModel.Folder f=homeDock.folder(homeDock.get(slot));if(f!=null){folderMenu(f);return;}
+            new AlertDialog.Builder(this).setTitle(dockLabel(slot)).setItems(new String[]{"Ganti aplikasi","Hapus dari Dock"},(dialog,action)->{
+                if(action==0)chooseAppForDockSlot(slot);else{homeDock.remove(homeDock.get(slot));dockChanged();toast("Dihapus dari Dock");}
+            }).setNegativeButton("Batal",null).show();
+        }).setNegativeButton("Tutup",null).show();
+    }
+    private void addToDock(App app){
+        if(homeDock.containsApp(app.key())){toast("Sudah ada di Dock");return;}
+        int free=homeDock.firstEmpty();if(free>=0){putDockApp(app,free);return;}
+        toast("Dock penuh. Kosongkan slot atau seret ikon ke ikon untuk folder.");
+    }
+    private void putDockApp(App app,int slot){
+        if(app==null||!homeDock.valid(slot)||hidden.contains(app.key())||find(app.key())==null){toast("Aplikasi tidak tersedia");return;}
+        int existing=homeDock.indexOf(app.key());
+        if(existing==slot){toast("Sudah di slot ini");return;}
+        if(existing<0&&!homeDock.get(slot).isEmpty()){
+            String previous=homeDock.get(slot);new AlertDialog.Builder(this).setTitle("Ganti "+dockLabel(slot)+"?")
+                    .setMessage("Tempatkan "+app.label+" di Dock slot "+(slot+1)+". Favorit dan aplikasi lain tidak dihapus.")
+                    .setNegativeButton("Batal",null).setPositiveButton("Ganti",(d,w)->{if(previous.equals(homeDock.get(slot))&&find(app.key())!=null&&!hidden.contains(app.key())){if(homeDock.place(app.key(),slot,true)){dockChanged();toast("Dock diperbarui");}}}).show();
+        }else if(homeDock.place(app.key(),slot,false)){dockChanged();toast("Dock diperbarui");}
+    }
+    private void dockChanged(){dockInitialized=true;saveDock();refreshVisible();}
+    private int dockSlotAt(float x,float y){
+        if(screenHost==null)return -1;int[] host=new int[2];screenHost.getLocationOnScreen(host);return dockSlotAtRaw(x+host[0],y+host[1]);
+    }
+    private int dockSlotAtRaw(float rawX,float rawY){
+        if(dock==null||drawer||settingsOpen||screenHost==null)return -1;
+        int[] slotPos=new int[2];
+        for(int i=0;i<dockSlotViews.size();i++){View slot=dockSlotViews.get(i);if(!slot.isAttachedToWindow())continue;slot.getLocationOnScreen(slotPos);
+            if(rawX>=slotPos[0]&&rawX<slotPos[0]+slot.getWidth()&&rawY>=slotPos[1]&&rawY<slotPos[1]+slot.getHeight())return i;}
+        return -1;
+    }
+    private void highlightDock(int index){
+        if(highlightedDockSlot==index)return;
+        if(highlightedDockSlot>=0&&highlightedDockSlot<dockSlotViews.size())dockSlotViews.get(highlightedDockSlot).setBackground(null);
+        highlightedDockSlot=index;if(index>=0&&index<dockSlotViews.size()){GradientDrawable highlight=rounded(0x337C94B8,17);highlight.setStroke(dp(1),accent());dockSlotViews.get(index).setBackground(highlight);}
+    }
+    private void clearHeld(){heldDrawerApp=null;heldDockEntry=null;heldDrawerSource=null;drawerTouchDown=false;homeDockTouchDown=false;dragAttempted=false;}
+    private boolean startDockDrag(){
+        App app=heldDrawerApp;View source=heldDrawerSource;String entry=heldDockEntry!=null?heldDockEntry:app==null?null:app.key();
+        if(entry==null||source==null||!source.isAttachedToWindow()||settingsOpen||(find(entry)==null&&homeDock.folder(entry)==null))return false;
+        boolean fromDrawer=drawer;DockDrag drag=new DockDrag(entry,fromDrawer);activeDockDrag=drag;dragAttempted=true;
+        View shadow=source.getTag() instanceof Tile?((Tile)source.getTag()).icon:source;
+        try{
+            if(!screenHost.startDragAndDrop(ClipData.newPlainText("Dot Dock",""),new View.DragShadowBuilder(shadow),drag,0)){activeDockDrag=null;return false;}
+        }catch(RuntimeException e){activeDockDrag=null;return false;}
+        clearHeld();resetGesture();if(fromDrawer)showHomeContent();dockEdit=true;lastDockRender="";renderDock();return true;
+    }
+    private boolean handleDockDrag(View view,DragEvent event){
+        Object token=event.getLocalState();
+        // The OS may omit local state on an ENDED event. Clear any accepted local session safely.
+        if(event.getAction()==DragEvent.ACTION_DRAG_ENDED&&token==null&&activeDockDrag!=null)token=activeDockDrag;
+        if(!(token instanceof DockDrag)||token!=activeDockDrag)return false;DockDrag drag=(DockDrag)token;
+        switch(event.getAction()){
+            case DragEvent.ACTION_DRAG_STARTED:return true;
+            case DragEvent.ACTION_DRAG_LOCATION:highlightDock(dockSlotAt(event.getX(),event.getY()));return true;
+            case DragEvent.ACTION_DRAG_EXITED:highlightDock(-1);return true;
+            case DragEvent.ACTION_DROP:
+                int slot=dockSlotAt(event.getX(),event.getY());App app=find(drag.key);highlightDock(-1);
+                if(slot<0||(app==null&&homeDock.folder(drag.key)==null)||hidden.contains(drag.key))return false;
+                String occupant=homeDock.get(slot);int old=homeDock.indexOf(drag.key);
+                if(old==slot){drag.dropped=true;return true;}
+                boolean changed=false;
+                if(occupant.isEmpty())changed=homeDock.place(drag.key,slot,false);
+                else if(app!=null&&isIconDrop(slot,event.getX(),event.getY()))changed=homeDock.folderDrop(drag.key,slot);
+                if(!changed){toast("Slot penuh. Geser ke slot kosong atau tepat ke ikon untuk folder.");return false;}
+                drag.dropped=true;drag.oldSlot=old;drag.targetSlot=slot;dockChanged();return true;
+            case DragEvent.ACTION_DRAG_ENDED:
+                highlightDock(-1);activeDockDrag=null;clearHeld();resetGesture();
+                dockEdit=false;lastDockRender="";if(visible&&!drawer&&!settingsOpen){renderDock();if(drag.dropped&&drag.oldSlot>=0)animateDockMove(drag.oldSlot,drag.targetSlot);}
+                if(!drag.dropped&&drag.fromDrawer&&visible&&!drawer&&!settingsOpen&&!isFinishing())showDrawer(false);
+                return true;
+            default:return true;
+        }
+    }
+    private boolean isIconDrop(int index,float x,float y){
+        if(index<0||index>=dockSlotViews.size())return false;
+        View slot=dockSlotViews.get(index);if(!(slot instanceof LinearLayout)||((LinearLayout)slot).getChildCount()==0)return false;
+        View icon=((LinearLayout)slot).getChildAt(0);int[] host=new int[2],pos=new int[2];screenHost.getLocationOnScreen(host);icon.getLocationOnScreen(pos);
+        float rx=x+host[0],ry=y+host[1];return rx>=pos[0]&&rx<pos[0]+icon.getWidth()&&ry>=pos[1]&&ry<pos[1]+icon.getHeight();
+    }
+    private void addDrawerSlot(){
+        LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(1),dp(2),dp(1),dp(2));
+        DrawerGlyph glyph=new DrawerGlyph(this,accent());glyph.setBackground(outline(card(),18));tile.addView(glyph,lp(dockIconSize,dockIconSize));
+        if(dockLabels&&!dockVertical){TextView label=text("Aplikasi",11,WHITE,false);label.setGravity(Gravity.CENTER);label.setMaxLines(1);label.setEllipsize(TextUtils.TruncateAt.END);label.setPadding(0,dp(4),0,0);tile.addView(label,lp(MATCH,WRAP));}
+        tile.setContentDescription("Buka laci aplikasi");press(tile,()->showDrawer(false));
+        // Dedicated action, deliberately excluded from dockSlotViews and drop targets.
+        dock.addView(tile,dockVertical?new LinearLayout.LayoutParams(MATCH,0,1):new LinearLayout.LayoutParams(0,MATCH,1));
+    }
+    private void addHomeSlot(LinearLayout row,App a){
+        View v;
+        if(a==null){TextView plus=pill("+",MUTE,card(),()->openDrawerFilter(0));plus.setPadding(0,0,0,0);plus.setContentDescription("Tambah aplikasi favorit");LinearLayout wrap=vertical();wrap.setGravity(Gravity.CENTER);wrap.addView(plus,lp(48,48));v=wrap;}
+        else {v=appTile(a,true);press(v,()->launch(a,v));v.setOnLongClickListener(x->{appMenu(a);return true;});}
+        row.addView(v,new LinearLayout.LayoutParams(0,tileHeight(true),1));
+    }
+    private int drawerIconDp(){return LauncherOptions.iconDp(drawerIconMode,columns,getResources().getConfiguration().screenWidthDp);}
+    private int tileHeight(boolean home){
+        float font=getResources().getConfiguration().fontScale;
+        if(home)return dp(!showLabels?63:84+14*Math.max(0f,font-1f));
+        return dp(LauncherOptions.tileDp(drawerIconDp(),drawerLabels,font));
+    }
+    private void showDrawer(boolean keyboard){
+        if(dockEdit&&activeDockDrag==null){dockEdit=false;lastDockRender="";}
+        boolean animate=!drawer&&!settingsOpen&&!keyboard&&visible;
+        showDrawerContent(keyboard);if(animate)enterMotion(1);
+    }
+    private void showDrawerContent(boolean keyboard){
+        if(drawerRoot!=null){
+            activateScreen(drawerRoot,true);setDrawerSearchVisible(DrawerAccess.searchVisible(drawerSearchEnabled,keyboard));
+            if(drawerDataDirty)applyFilter(lastQuery);
+            if(keyboard){if(search!=null&&!lastQuery.isEmpty())search.setText("");if(drawerFilter!=0)setFilter(0);focusDrawerSearch();}
+            return;
+        }
+        int restoreFilter=keyboard?0:DrawerTabs.fallback(drawerTabMask,drawerFilter);String restoreQuery=DrawerAccess.visibleQuery(drawerSearchEnabled,keyboard,lastQuery);
+        setScreen(true);drawerRoot=root;drawerBuilds++;drawerFilter=restoreFilter;drawerDataDirty=true;filterChips.clear();filterIds.clear();
+        LinearLayout top=horizontal();cornerBtn(top,"‹","Kembali ke home",this::showHome);
+        LinearLayout heading=vertical();TextView title=text("Aplikasi",26,WHITE,true);heading.addView(title);resultCount=text("",12,MUTE,false);heading.addView(resultCount);
+        LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(0,WRAP,1);t.leftMargin=dp(13);top.addView(heading,t);
+        jumpButton=pill("A–Z",accent(),panel(),this::showAlphabetJump);jumpButton.setPadding(0,0,0,0);jumpButton.setTextSize(12);jumpButton.setContentDescription("Lompat ke huruf aplikasi");
+        LinearLayout.LayoutParams jumpParams=lp(48,48);jumpParams.rightMargin=dp(5);top.addView(jumpButton,jumpParams);
+        screen.addView(top);
+        gap(screen,16);
+        LinearLayout chips=horizontal();String[] names={"Semua","Favorit","Terakhir","Kategori"};int[] enabledTabs=DrawerTabs.visible(drawerTabMask);
+        if(enabledTabs.length>1){
+            for(int i=0;i<enabledTabs.length;i++){final int f=enabledTabs[i];TextView chip=pill(names[f],MUTE,panel(),()->setFilter(f));chip.setTextSize(enabledTabs.length==4?12:13);chip.setSingleLine(true);chip.setEllipsize(TextUtils.TruncateAt.END);chip.setPadding(dp(3),0,dp(3),0);
+                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(48),1);chip.setContentDescription(names[f]+", tab "+(i+1)+" dari "+enabledTabs.length);if(i!=0)cp.leftMargin=dp(5);chips.addView(chip,cp);filterChips.add(chip);filterIds.add(f);}
+            screen.addView(chips,lp(MATCH,48));gap(screen,8);
+        }
+        categoryPicker=pill("Pilih kategori  ▾",WHITE,panel(),this::selectCategory);categoryPicker.setContentDescription("Pilih kategori aplikasi");screen.addView(categoryPicker,lp(MATCH,48));categoryPicker.setVisibility(View.GONE);gap(screen,4);
+        grid=new GridView(this);grid.setContentDescription("Daftar aplikasi, geser kiri atau kanan untuk pindah tab");grid.setNumColumns(columns);grid.setVerticalSpacing(dp(6));grid.setHorizontalSpacing(dp(4));grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setClipToPadding(false);grid.setPadding(0,dp(4),dp(3),dp(9));grid.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,18)));grid.setDrawSelectorOnTop(true);grid.setFastScrollEnabled(false);grid.setFastScrollAlwaysVisible(false);grid.setVerticalScrollBarEnabled(false);
+        adapter=new AppAdapter();grid.setAdapter(adapter);
+        drawerScrolling=false;
+        grid.setOnScrollListener(new AbsListView.OnScrollListener(){
+            @Override public void onScrollStateChanged(AbsListView view,int state){if(view==grid)drawerScrolling=state!=SCROLL_STATE_IDLE;}
+            @Override public void onScroll(AbsListView view,int first,int visibleCount,int total){if(view==grid&&scrollRail!=null)scrollRail.update(first,visibleCount,total);}
+        });
+        grid.setOnItemClickListener((parent,view,pos,id)->{if(pos<filtered.size())launch(filtered.get(pos),view);});
+        grid.setOnItemLongClickListener((parent,view,pos,id)->{
+            if(pos<0||pos>=filtered.size())return false;
+            App app=filtered.get(pos);
+            if(drawerTouchDown){heldDrawerApp=app;heldDrawerSource=view;dragAttempted=false;}
+            else appMenu(app); // TalkBack/keyboard long-click has no touch release.
+            return true;
+        });
+        drawerPage=new FrameLayout(this);drawerPage.setClipChildren(true);
+        // The rail is genuinely outside the GridView, never an overlay on rightmost app icons.
+        LinearLayout gridRow=horizontal();gridRow.setGravity(Gravity.TOP);
+        gridRow.addView(grid,new LinearLayout.LayoutParams(0,MATCH,1));
+        scrollRail=new ScrollRail(this,secondary());gridRow.addView(scrollRail,lp(5,MATCH));
+        drawerPage.addView(gridRow,new FrameLayout.LayoutParams(MATCH,MATCH));
+        emptyState=text("",15,MUTE,false);emptyState.setGravity(Gravity.CENTER);emptyState.setPadding(dp(24),dp(10),dp(24),dp(10));
+        drawerPage.addView(emptyState,new FrameLayout.LayoutParams(MATCH,MATCH));grid.setEmptyView(emptyState);
+        screen.addView(drawerPage,new LinearLayout.LayoutParams(MATCH,0,1));
+        searchGap=new View(this);screen.addView(searchGap,lp(MATCH,7));
+        searchShell=horizontal();searchShell.setBackground(outline(panel(),24));searchShell.setPadding(dp(14),0,dp(7),0);
+        TextView glass=text("⌕",21,accent(),true);glass.setGravity(Gravity.CENTER);searchShell.addView(glass,lp(28,44));
+        search=new EditText(this);search.setSingleLine(true);search.setTextSize(16);search.setTextColor(primary());search.setHintTextColor(secondary());search.setHint("Cari nama aplikasi");search.setContentDescription("Cari nama aplikasi");search.setPadding(dp(7),0,dp(7),0);search.setBackgroundColor(Color.TRANSPARENT);search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);searchShell.addView(search,new LinearLayout.LayoutParams(0,dp(54),1));
+        TextView clear=pill("×",MUTE,card(),()->{if(search!=null)search.setText("");});clear.setContentDescription("Hapus pencarian");clear.setPadding(0,0,0,0);searchShell.addView(clear,lp(48,48));screen.addView(searchShell,lp(MATCH,54));
+
+        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){tabPositions.clear();applyFilter(s.toString());if(grid!=null)grid.setSelection(0);}public void afterTextChanged(Editable e){}});
+        search.setOnEditorActionListener((v,id,event)->{if(filtered.size()==1)launch(filtered.get(0));else hideKeyboard();return true;});
+        lastQuery=restoreQuery;setFilter(restoreFilter);
+        if(!restoreQuery.isEmpty())search.setText(restoreQuery);
+        else if(grid!=null)grid.setSelection(tabPositions.restore(restoreFilter,filtered.size()));
+        setDrawerSearchVisible(DrawerAccess.searchVisible(drawerSearchEnabled,keyboard));
+        if(keyboard)focusDrawerSearch();
+    }
+    private void setDrawerSearchVisible(boolean show){
+        if(searchShell==null||searchGap==null)return;
+        if(!show&&search!=null){
+            if(search.hasFocus()){hideKeyboard();search.clearFocus();}
+            // A hidden bar must never leave a hidden query filtering the app list.
+            if(search.length()>0)search.setText("");
+            else if(!lastQuery.isEmpty()){tabPositions.clear();applyFilter("");if(grid!=null)grid.setSelection(0);}
+        }
+        int visibility=show?View.VISIBLE:View.GONE;
+        if(searchShell.getVisibility()!=visibility)searchShell.setVisibility(visibility);
+        if(searchGap.getVisibility()!=visibility)searchGap.setVisibility(visibility);
+    }
+    private void focusDrawerSearch(){
+        final EditText field=search;if(field==null||searchShell==null||searchShell.getVisibility()!=View.VISIBLE)return;field.requestFocus();
+        field.postDelayed(()->{if(drawer&&search==field&&field.hasFocus()&&field.isAttachedToWindow()&&searchShell!=null&&searchShell.getVisibility()==View.VISIBLE)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);},80);
+    }
+    private void setFilter(int f){
+        f=DrawerTabs.fallback(drawerTabMask,f);int previous=drawerFilter;boolean changed=previous!=f;
+        if(changed&&grid!=null){if(lastQuery.trim().isEmpty())tabPositions.save(previous,grid.getFirstVisiblePosition());grid.smoothScrollBy(0,0);drawerScrolling=false;}
+        drawerFilter=f;
+        for(int i=0;i<filterChips.size();i++){TextView chip=filterChips.get(i);boolean selected=filterIds.get(i)==f;chip.setBackground(rounded(selected?accent():card(),20));chip.setTextColor(selected?INK:secondary());chip.setSelected(selected);}
+        if(categoryPicker!=null)categoryPicker.setVisibility(f==DrawerTabs.CATEGORIES?View.VISIBLE:View.GONE);
+        applyFilter(lastQuery);
+        if(changed&&grid!=null)grid.setSelection(lastQuery.trim().isEmpty()?tabPositions.restore(f,filtered.size()):0);
+    }
+    private void swipeTab(int fingerDirection){
+        int previous=drawerFilter,next=DrawerTabs.next(previous,fingerDirection,drawerTabMask);
+        if(next==previous){settleTab();return;}
+        tabSwipes++;resetMotion(drawerPage);setFilter(next);
+        if(drawerPage!=null&&motionEnabled()){
+            drawerPage.setTranslationX(-fingerDirection*dp(30));drawerPage.animate().translationX(0).setDuration(MotionPolicy.ENTER_MS).setInterpolator(motionEase).start();
+        }
+    }
+    private void settleTab(){
+        if(drawerPage==null)return;if(!motionEnabled()){resetMotion(drawerPage);return;}
+        if(drawerPage.getTranslationX()!=0)drawerPage.animate().translationX(0).setDuration(MotionPolicy.SETTLE_MS).setInterpolator(motionEase).start();
+    }
+    private void applyFilter(String q){
+        lastQuery=q;ArrayList<App> next=new ArrayList<>();SearchIndex.Query query=new SearchIndex.Query(q);
+        // Stable score buckets preserve catalog / recency ordering within equivalent results.
+        ArrayList<ArrayList<App>> buckets=new ArrayList<>();
+        for(int i=0;i<7;i++)buckets.add(new ArrayList<>());
+        if(drawerFilter==2){for(String key:recent)collectMatch(find(key),query,buckets);}
+        else for(App a:apps)if(drawerFilter==DrawerTabs.ALL
+                ||drawerFilter==DrawerTabs.FAVORITES&&favorites.contains(a.key())
+                ||drawerFilter==DrawerTabs.CATEGORIES&&AppCategories.matches(selectedCategory,categoryOf(a)))collectMatch(a,query,buckets);
+        for(ArrayList<App> group:buckets)next.addAll(group);
+        if(jumpButton!=null){
+            boolean alphabetic=(drawerFilter==DrawerTabs.ALL||drawerFilter==DrawerTabs.CATEGORIES||drawerFilter==DrawerTabs.FAVORITES)&&query.empty();
+            jumpButton.setVisibility(alphabetic?View.VISIBLE:View.GONE);
+        }
+        boolean changed=drawerDataDirty||next.size()!=filtered.size();
+        if(!changed)for(int i=0;i<next.size();i++){App a=filtered.get(i),b=next.get(i);if(!a.key().equals(b.key())||!a.label.equals(b.label)){changed=true;break;}}
+        if(changed){filtered.clear();filtered.addAll(next);if(adapter!=null){adapter.rebuildSections();adapter.notifyDataSetChanged();}if(scrollRail!=null&&filtered.isEmpty())scrollRail.update(0,0,0);}
+        drawerDataDirty=false;
+        if(resultCount!=null){
+            String detail=filtered.isEmpty()?(query.empty()&&!appsLoaded?"Memuat aplikasi…":"0 aplikasi"):filtered.size()+" aplikasi";
+            if(!detail.contentEquals(resultCount.getText()))resultCount.setText(detail);
+        }
+        if(emptyState!=null&&filtered.isEmpty()){
+            String message=!appsLoaded?"Memuat aplikasi…":!query.empty()?"Tidak ada hasil.\nCoba nama atau kata kunci lain."
+                    :drawerFilter==1?"Belum ada favorit.\nTahan ikon di tab Semua, lalu tambah ke favorit."
+                    :drawerFilter==2?"Belum ada riwayat.\nBuka aplikasi melalui Dot untuk melihatnya di sini.":"Tidak ada aplikasi.\nCoba refresh di Pengaturan.";
+            if(drawerFilter==DrawerTabs.CATEGORIES&&query.empty()&&appsLoaded)message="Tidak ada aplikasi di kategori ini.\nPilih kategori lain atau ubah kategori lewat menu ikon.";
+            if(!message.contentEquals(emptyState.getText()))emptyState.setText(message);
+        }
+        if(categoryPicker!=null&&drawerFilter==DrawerTabs.CATEGORIES){String label=AppCategories.label(selectedCategory)+"  ▾";if(!label.contentEquals(categoryPicker.getText()))categoryPicker.setText(label);}
+    }
+    private void collectMatch(App a,SearchIndex.Query q,ArrayList<ArrayList<App>> buckets){
+        if(a==null||hidden.contains(a.key()))return;
+        int score=a.searchable.score(q);if(score>=0)buckets.get(score==25?3:score/10+(score>=30?1:0)).add(a);
+    }
+    private static final class IconState {
+        final String key;final int generation;boolean loaded;
+        IconState(String k,int g){key=k;generation=g;}
+    }
+    private static final class Tile {
+        final LinearLayout view; final ImageView icon; final TextView title;
+        Tile(LinearLayout v,ImageView i,TextView t){view=v;icon=i;title=t;}
+    }
+    private Tile createTile(boolean home){
+        LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER);cell.setPadding(dp(2),dp(4),dp(2),dp(3));
+        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription(null);
+        int size=home?52:drawerIconDp();cell.addView(image,lp(size,size));
+        if(themeMode==LauncherPalette.MONO&&monoIcons)image.setColorFilter(GRAYSCALE);
+        TextView title=text("",columns==5&&!home?11:12,WHITE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(1),dp(7),dp(1),0);cell.addView(title,lp(MATCH,WRAP));
+        if(home?!showLabels:!drawerLabels)title.setVisibility(View.GONE);
+        Tile tile=new Tile(cell,image,title);cell.setTag(tile);return tile;
+    }
+    private void bindTile(Tile t,App a){
+        if(!a.label.contentEquals(t.title.getText()))t.title.setText(a.label);
+        String desc=a.label+(favorites.contains(a.key())?", favorit":"");if(!desc.contentEquals(t.view.getContentDescription()==null?"":t.view.getContentDescription()))t.view.setContentDescription(desc);
+        bindIcon(t.icon,a);
+    }
+    private View appTile(App a,boolean home){
+        Tile t=createTile(home);bindTile(t,a);return t.view;
+    }
+    private void invalidatePackageIcons(String pkg){
+        for(String key:new ArrayList<>(iconCache.snapshot().keySet()))if(pkg==null||key.startsWith(pkg+"/"))iconCache.remove(key);
+        for(String key:new ArrayList<>(pendingIcons.keySet()))if(pkg==null||key.startsWith(pkg+"/")){
+            pendingIcons.remove(key);Future<?> task=pendingLoads.remove(key);if(task!=null&&task.cancel(false))iconCancelled++;
+        }
+        iconLoader.purge();
+    }
+    private void releaseTileRequests(View v){
+        if(v instanceof ImageView)releaseIconRequest((ImageView)v);
+        else if(v instanceof android.view.ViewGroup){android.view.ViewGroup vg=(android.view.ViewGroup)v;for(int i=0;i<vg.getChildCount();i++)releaseTileRequests(vg.getChildAt(i));}
+    }
+    private void releaseIconRequest(ImageView view){
+        Object old=view.getTag();if(!(old instanceof IconState))return;
+        String key=((IconState)old).key;
+        ArrayList<WeakReference<ImageView>> waiting=pendingIcons.get(key);
+        if(waiting==null)return;
+        waiting.removeIf(r->r.get()==null||r.get()==view);
+        if(waiting.isEmpty()){pendingIcons.remove(key);Future<?> task=pendingLoads.remove(key);if(task!=null&&task.cancel(false)){iconCancelled++;iconLoader.purge();}}
+    }
+    private void suspendIconWork(){
+        for(Future<?> task:pendingLoads.values())if(task.cancel(false)){iconCancelled++;backgroundIconCancelled++;}
+        pendingLoads.clear();pendingIcons.clear();iconLoader.purge();
+    }
+    private void resumeVisibleIcons(View view){
+        if(!visible||view==null||!view.isAttachedToWindow())return;
+        if(view instanceof ImageView){
+            Object tag=view.getTag();if(!(tag instanceof IconState))return;
+            IconState state=(IconState)tag;
+            if(!state.loaded||state.generation!=iconGeneration){
+                App app=find(state.key);if(app!=null&&!hidden.contains(state.key))bindIcon((ImageView)view,app);
+            }
+        }else if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)resumeVisibleIcons(group.getChildAt(i));
+        }
+    }
+    private void bindIcon(ImageView view,App a){
+        final String key=a.key();Object previous=view.getTag();
+        IconState old=previous instanceof IconState?(IconState)previous:null;
+        if(old!=null&&(!key.equals(old.key)||old.generation!=iconGeneration))releaseIconRequest(view);
+        // Keep an already-rendered icon after LRU eviction; only recycled / invalidated tiles reload.
+        if(old!=null&&key.equals(old.key)&&old.generation==iconGeneration&&old.loaded&&view.getDrawable()!=null){
+            iconCache.get(key);iconRetained++;return;
+        }
+        IconState state=new IconState(key,iconGeneration);view.setTag(state);
+        Bitmap hit=iconCache.get(key);
+        if(hit!=null){iconHits++;state.loaded=true;Drawable existing=view.getDrawable();if(!(existing instanceof BitmapDrawable)||((BitmapDrawable)existing).getBitmap()!=hit)view.setImageBitmap(hit);return;}
+        if(!visible){view.setImageDrawable(rounded(panel(),13));return;}
+        ArrayList<WeakReference<ImageView>> waiting=pendingIcons.get(key);
+        if(waiting!=null){
+            for(WeakReference<ImageView> ref:waiting)if(ref.get()==view)return;
+            view.setImageDrawable(rounded(panel(),13));waiting.add(new WeakReference<>(view));return;
+        }
+        iconMisses++;view.setImageDrawable(rounded(panel(),13));
+        waiting=new ArrayList<>();waiting.add(new WeakReference<>(view));pendingIcons.put(key,waiting);
+        final ArrayList<WeakReference<ImageView>> requests=waiting;
+        final int size=Math.max(96,Math.min(160,dp(59)));final int epoch=workEpoch;
+        try {Future<?> task=iconLoader.submit(()->{
+            Bitmap bitmap=null;
+            if(!BatteryPolicy.activeEpoch(visible,workEpoch,epoch))return;
+            iconDecodes.incrementAndGet();
+            try{
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                Drawable d=a.profileInfo!=null?a.profileInfo.getBadgedIcon(getResources().getDisplayMetrics().densityDpi):a.info.loadIcon(getPackageManager());if(d==null)d=getPackageManager().getDefaultActivityIcon();
+                bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);
+                int iw=Math.max(1,d.getIntrinsicWidth()),ih=Math.max(1,d.getIntrinsicHeight());float scale=Math.min((float)size/iw,(float)size/ih);
+                int w=Math.round(iw*scale),h=Math.round(ih*scale);d.setBounds((size-w)/2,(size-h)/2,(size+w)/2,(size+h)/2);d.draw(canvas);
+                if(a.additional){android.graphics.Paint badge=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);float radius=size*.14f;badge.setColor(0xFF336CB8);canvas.drawCircle(size-radius,size-radius,radius,badge);badge.setColor(0xFFFFFFFF);badge.setTextAlign(android.graphics.Paint.Align.CENTER);badge.setTextSize(radius*1.2f);badge.setTypeface(Typeface.DEFAULT_BOLD);canvas.drawText("P",size-radius,size-radius-(badge.ascent()+badge.descent())/2,badge);}
+            }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Icon unavailable",ex);bitmap=null;}
+            final Bitmap result=bitmap;
+            runOnUiThread(()->{
+                if(isDestroyed()||startupFailed||pendingIcons.get(key)!=requests)return;
+                pendingIcons.remove(key);pendingLoads.remove(key);
+                if(result!=null)iconCache.put(key,result);
+                for(WeakReference<ImageView> ref:requests){
+                    ImageView target=ref.get();if(target==null||!(target.getTag() instanceof IconState))continue;
+                    IconState current=(IconState)target.getTag();if(!key.equals(current.key))continue;
+                    if(result!=null){current.loaded=true;target.setImageBitmap(result);}
+                    else{current.loaded=true;target.setImageResource(android.R.drawable.sym_def_app_icon);}
+                }
+            });
+        });pendingLoads.put(key,task);}catch(RejectedExecutionException ignored){pendingIcons.remove(key);pendingLoads.remove(key);if(visible){mainHandler.removeCallbacks(retryIconLoads);mainHandler.postDelayed(retryIconLoads,180);}}
+    }
+    private void showAlphabetJump(){
+        if(!drawer||settingsOpen||adapter==null||grid==null)return;
+        final AppAdapter current=adapter;final GridView target=grid;String[] letters=current.sectionSnapshot.clone();
+        if(letters.length==0){toast("Belum ada aplikasi");return;}
+        new AlertDialog.Builder(this).setTitle("Lompat ke huruf").setItems(letters,(dialog,which)->{
+            if(!drawer||settingsOpen||adapter!=current||grid!=target)return;
+            String letter=letters[which];for(int i=0;i<current.sectionSnapshot.length;i++)if(letter.equals(current.sectionSnapshot[i])){
+                int position=current.getPositionForSection(i);if(position<current.getCount())target.setSelection(position);break;
+            }
+        }).setNegativeButton("Batal",null).show();
+    }
+    private final class AppAdapter extends BaseAdapter implements SectionIndexer {
+        private final ArrayList<String> sections=new ArrayList<>();
+        private final ArrayList<Integer> positions=new ArrayList<>();private String[] sectionSnapshot=new String[0];
+        void rebuildSections(){
+            sections.clear();positions.clear();HashSet<String> seen=new HashSet<>();
+            for(int i=0;i<filtered.size();i++){
+                String name=SearchIndex.normalize(filtered.get(i).label).toUpperCase(Locale.ROOT);
+                String letter=name.isEmpty()?"#":new String(Character.toChars(name.codePointAt(0)));
+                if(!Character.isLetter(letter.codePointAt(0)))letter="#";
+                if(seen.add(letter)){sections.add(letter);positions.add(i);}
+            }
+            sectionSnapshot=sections.toArray(new String[0]);
+        }
+        public Object[] getSections(){return sectionSnapshot;}
+        public int getPositionForSection(int section){return positions.isEmpty()?0:positions.get(Math.max(0,Math.min(section,positions.size()-1)));}
+        public int getSectionForPosition(int p){for(int i=positions.size()-1;i>=0;i--)if(positions.get(i)<=p)return i;return 0;}
+        public int getCount(){return filtered.size();}public Object getItem(int i){return filtered.get(i);}public long getItemId(int i){return i;}
+        public View getView(int p,View old,android.view.ViewGroup parent){
+            Tile tile=old!=null&&old.getTag() instanceof Tile?(Tile)old.getTag():createTile(false);
+            if(tile.view.getLayoutParams()==null)tile.view.setLayoutParams(new AbsListView.LayoutParams(MATCH,tileHeight(false)));
+            bindTile(tile,filtered.get(p));return tile.view;
+        }
+    }
+    private void checkScanEpoch(int epoch){
+        if(!BatteryPolicy.activeEpoch(visible,workEpoch,epoch)||Thread.currentThread().isInterrupted())throw new CancellationException();
+    }
+    private void refreshApps(){
+        if(startupFailed)return;
+        long now=SystemClock.elapsedRealtime();
+        // Freshness fallback runs ONLY on resume or foreground events; no periodic wake-up.
+        if(!BatteryPolicy.shouldScan(visible,loadingApps,appsDirty,appsLoaded,now-lastAppScan,extraSaver,systemSaver))return;
+        loadingApps=true;appsDirty=false;appScans++;final int gen=++loadGeneration,epoch=workEpoch;final long started=SystemClock.elapsedRealtime();
+        try {loader.execute(()->{
+            ArrayList<App> list=new ArrayList<>();boolean ok=true,aborted=false;int profiles=1,profileErrors=0;
+            try{
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                checkScanEpoch(epoch);
+                Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> ris=getPackageManager().queryIntentActivities(i,0);
+                if(ris==null)throw new IllegalStateException("Package catalog unavailable");
+                HashSet<String> seen=new HashSet<>();
+                for(ResolveInfo r:ris){
+                    checkScanEpoch(epoch);
+                    if(r.activityInfo==null||getPackageName().equals(r.activityInfo.packageName))continue;
+                    ComponentName c=new ComponentName(r.activityInfo.packageName,r.activityInfo.name);
+                    if(!seen.add(c.flattenToString()))continue;
+                    CharSequence label;try{label=r.loadLabel(getPackageManager());}catch(RuntimeException invalidLabel){label=c.getPackageName();}
+                    list.add(new App(c,label==null?c.getPackageName():label.toString(),r));
+                }
+                // Keep current-profile PM behavior, add only associated profiles exposed by public LauncherApps.
+                try{
+                    LauncherApps svc=getSystemService(LauncherApps.class);UserManager um=getSystemService(UserManager.class);
+                    if(svc!=null&&um!=null){
+                        List<UserHandle> users=svc.getProfiles();if(users!=null){profiles=Math.max(1,users.size());
+                            for(UserHandle user:users){
+                                checkScanEpoch(epoch);
+                                if(user==null||user.equals(android.os.Process.myUserHandle()))continue;
+                                try{long serial=um.getSerialNumberForUser(user);if(serial<0){profileErrors++;continue;}
+                                    List<LauncherActivityInfo> items=svc.getActivityList(null,user);
+                                    if(items!=null)for(LauncherActivityInfo item:items){
+                                        checkScanEpoch(epoch);
+                                        if(item==null||item.getComponentName()==null||getPackageName().equals(item.getComponentName().getPackageName())||!user.equals(item.getUser()))continue;
+                                        App entry=new App(item,serial);if(!entry.key().isEmpty()&&seen.add(entry.key()))list.add(entry);
+                                    }
+                                }catch(CancellationException cancel){throw cancel;}catch(RuntimeException restricted){profileErrors++;}
+                            }
+                        }
+                    }
+                }catch(CancellationException cancel){throw cancel;}catch(RuntimeException unavailable){profileErrors++;}
+                checkScanEpoch(epoch);Collator coll=Collator.getInstance();list.sort((a,b)->{int c=coll.compare(a.label,b.label);return c!=0?c:a.key.compareTo(b.key);});
+            }catch(CancellationException cancel){aborted=true;ok=false;}catch(Exception e){android.util.Log.w("DotLauncher","Cannot load apps",e);ok=false;}
+            final boolean loaded=ok,cancelled=aborted;final int reportedProfiles=profiles,reportedFailures=profileErrors;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed()||startupFailed||gen!=loadGeneration)return;
+                loadingApps=false;lastScanMillis=SystemClock.elapsedRealtime()-started;
+                if(cancelled||!BatteryPolicy.activeEpoch(visible,workEpoch,epoch)){
+                    abortedScans++;appsDirty=true;
+                    if(visible){mainHandler.removeCallbacks(delayedScan);mainHandler.postDelayed(delayedScan,350);}
+                    return;
+                }
+                if(!loaded){
+                    appsDirty=true;scanFailures=Math.min(4,scanFailures+1);
+                    if(!appsLoaded&&scanFailures==1&&visible)toast("Daftar aplikasi gagal dimuat. Mencoba lagi.");
+                    long retry=LauncherOptions.retryDelay(scanFailures);
+                    if(visible&&retry>0){mainHandler.removeCallbacks(delayedScan);mainHandler.postDelayed(delayedScan,retry);}
+                    return;
+                }
+                scanFailures=0;
+                try {
+                    boolean changed=!appsLoaded||apps.size()!=list.size();
+                    if(!changed)for(int i=0;i<list.size();i++){App a=apps.get(i),b=list.get(i);if(!a.key().equals(b.key())||!a.label.equals(b.label)||a.category!=b.category){changed=true;break;}}
+                    appsLoaded=true;lastAppScan=SystemClock.elapsedRealtime();
+                    apps.clear();apps.addAll(list);appByKey.clear();visibleProfileCount=reportedProfiles;profileFailures=reportedFailures;additionalProfileApps=0;for(App app:list){appByKey.put(app.key(),app);if(app.additional)additionalProfileApps++;}
+                    if(!initialized&&!apps.isEmpty()){initialized=true;seedFavorites();saveFavorites();changed=true;}
+                    if(!dockInitialized&&initialized){initializeDockFromFavorites();changed=true;}
+                    // Cache survives the ordinary resume and TTL scan.
+                    if(changed||drawerDataDirty||pendingIcons.isEmpty()&&iconCache.size()==0){
+                        drawerDataDirty=true;
+                        if(visible){if(drawer)applyFilter(lastQuery);else if(!settingsOpen)renderFavorites();}
+                    }
+                    if(appsDirty&&visible){mainHandler.removeCallbacks(delayedScan);mainHandler.postDelayed(delayedScan,350);}
+                }catch(RuntimeException|LinkageError ex){showFailure(ex);}
+            });
+        });}catch(RejectedExecutionException ignored){loadingApps=false;}
+    }
+    private void seedFavorites(){
+        String[][] defaults={{"com.google.android.dialer","com.android.contacts","com.android.dialer"},{"com.google.android.apps.messaging","com.android.mms"},{"com.android.chrome","com.mi.globalbrowser","com.android.browser"},{"com.android.camera","com.google.android.GoogleCamera"},{"com.android.settings"},{"com.google.android.documentsui","com.android.documentsui","com.mi.android.globalFileexplorer"},{"com.android.vending"},{"com.google.android.gm","com.android.email"}};
+        for(String[] choices:defaults){outer:for(String pkg:choices)for(App a:apps)if(!a.additional&&a.component.getPackageName().equals(pkg)&&!hidden.contains(a.key())){favorites.add(a.key());break outer;}}
+    }
+    private void saveFavorites(){JSONArray j=new JSONArray();for(String s:favorites)j.put(s);prefs.edit().putString("favorites",j.toString()).putBoolean("fav_initialized",true).apply();}
+    private void launch(App a){launch(a,null);}
+    private LauncherApps launcherApps(){
+        if(launcherService==null)launcherService=getSystemService(LauncherApps.class);return launcherService;
+    }
+    private void launch(App a,View source){
+        if(!launchStats.allow(a.key(),SystemClock.uptimeMillis()))return;
+        final long started=System.nanoTime();boolean nativePath=false;
+        try{
+            // Retain actual source icon for Android/OEM transition. Avoid extra animations or UI rebuilds.
+            hideKeyboard();
+            View anchor=source;if(source!=null&&source.getTag() instanceof Tile)anchor=((Tile)source.getTag()).icon;
+            Rect bounds=null;if(anchor!=null&&anchor.isAttachedToWindow()){Rect r=new Rect();if(anchor.getGlobalVisibleRect(r)&&!r.isEmpty())bounds=r;}
+            try{
+                LauncherApps service=launcherApps();
+                if(service!=null){service.startMainActivity(a.component,a.user,bounds,null);nativePath=true;}
+            }catch(RuntimeException e){launcherService=null;android.util.Log.w("DotLauncher","Native launch unavailable; fallback to explicit launcher intent");}
+            if(!nativePath){
+                if(a.additional)throw new SecurityException("Profile unavailable; no fallback to original app");
+                Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(a.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                if(bounds!=null)i.setSourceBounds(bounds);startActivity(i);
+            }
+        }catch(RuntimeException e){launchStats.record(System.nanoTime()-started,nativePath,false);toast(a.additional?"Profil aplikasi tidak dapat dibuka oleh sistem.":"Aplikasi tidak dapat dibuka.");appsDirty=true;mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);return;}
+        launchStats.record(System.nanoTime()-started,nativePath,true);
+        // Reopening the same app needs no preference write or home-row invalidation.
+        if(recordHistory&&(recent.isEmpty()||!recent.iterator().next().equals(a.key()))){
+            LinkedHashSet<String> ordered=new LinkedHashSet<>();ordered.add(a.key());ordered.addAll(recent);recent.clear();
+            for(String key:ordered){if(recent.size()>=12)break;recent.add(key);}
+            saveHistory();drawerDataDirty=true;lastRecentRender="";
+        }
+        returnHomeOnResume=drawer;
+    }
+    private void appMenu(App a){
+        boolean pinned=favorites.contains(a.key());ArrayList<String> choices=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
+        choices.add("Buka aplikasi");actions.add(()->launch(a));
+        choices.add(pinned?"Hapus dari favorit":"Tambah ke favorit");actions.add(()->{if(pinned)favorites.remove(a.key());else if(favorites.size()<8){favorites.add(a.key());}else{toast("Maksimum 8 favorit. Hapus salah satu dulu.");return;}saveFavorites();refreshVisible();});
+        if(pinned){choices.add("Geser favorit ke kiri");actions.add(()->moveFavorite(a,-1));choices.add("Geser favorit ke kanan");actions.add(()->moveFavorite(a,1));}
+        int dockIndex=homeDock.indexOf(a.key());
+        if(!homeDock.containsApp(a.key())){choices.add("Tambahkan ke Dock");actions.add(()->addToDock(a));}
+        else {
+            choices.add("Hapus dari Dock");actions.add(()->{homeDock.remove(a.key());dockChanged();toast("Dihapus dari Dock");});
+            if(dockIndex>0){choices.add("Geser Dock ke kiri");actions.add(()->moveDockEntry(a.key(),dockIndex-1));}
+            if(dockIndex>=0&&dockIndex<homeDock.limit()-1){choices.add("Geser Dock ke kanan");actions.add(()->moveDockEntry(a.key(),dockIndex+1));}
+            if(dockIndex>=0){choices.add("Atur aksi swipe up ikon");actions.add(()->configureDockSwipe(a));if(!drawer&&!settingsOpen){choices.add(dockEdit?"Selesai edit Dock":"Edit Dock");actions.add(()->setDockEdit(!dockEdit));}}
+        }
+        choices.add("Ubah kategori");actions.add(()->changeCategory(a));
+        choices.add("Shortcut dari aplikasi");actions.add(()->showAppShortcuts(a));
+        choices.add("Sembunyikan dari Dot");actions.add(()->new AlertDialog.Builder(this).setTitle("Sembunyikan "+a.label+"?").setMessage("Hanya disembunyikan dari tampilan Dot, bukan dihapus dan bukan pengunci aplikasi. Bisa ditampilkan lagi lewat Settings.").setNegativeButton("Batal",null).setPositiveButton("Sembunyikan",(d,w)->{hidden.add(a.key());favorites.remove(a.key());recent.remove(a.key());if(homeDock.remove(a.key()))saveDock();saveFavorites();saveHidden();saveHistory();refreshVisible();}).show());
+        choices.add("Info aplikasi");actions.add(()->{try{if(a.additional){LauncherApps svc=launcherApps();if(svc==null)throw new IllegalStateException();svc.startAppDetailsActivity(a.component,a.user,null,null);}else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+a.component.getPackageName())));}catch(Exception e){toast("Info aplikasi tidak tersedia.");}});
+        new AlertDialog.Builder(this).setTitle(a.label).setItems(choices.toArray(new String[0]),(d,which)->actions.get(which).run()).show();
+    }
+    private void configureDockSwipe(App source){
+        ArrayList<App> options=new ArrayList<>();for(App app:apps)if(!hidden.contains(app.key()))options.add(app);
+        String[] names=new String[options.size()+1];names[0]="Nonaktif";for(int i=0;i<options.size();i++)names[i+1]=options.get(i).label;
+        new AlertDialog.Builder(this).setTitle("Swipe up pada "+source.label).setItems(names,(d,i)->{if(i==0)dockSwipeActions.remove(source.key());else dockSwipeActions.put(source.key(),options.get(i-1).key());saveDock();toast(i==0?"Aksi ikon dinonaktifkan":"Aksi tersimpan; aktifkan Swipe up ikon di Home & Dock.");}).setNegativeButton("Batal",null).show();
+    }
+    private void refreshVisible(){drawerDataDirty=true;if(drawer)applyFilter(lastQuery);else if(!settingsOpen)renderFavorites();}
+    private void saveHidden(){JSONArray j=new JSONArray();for(String key:hidden)j.put(key);prefs.edit().putString("hidden",j.toString()).apply();}
+    private void saveHistory(){JSONArray j=new JSONArray();for(String key:recent)j.put(key);prefs.edit().putString("recent",j.toString()).apply();}
+    private void moveFavorite(App a,int direction){
+        ArrayList<String> keys=new ArrayList<>(favorites);int from=keys.indexOf(a.key()),to=from+direction;if(from<0||to<0||to>=keys.size()){toast("Sudah di posisi paling ujung");return;}
+        Collections.swap(keys,from,to);favorites.clear();favorites.addAll(keys);saveFavorites();refreshVisible();
+    }
+    private void manageHidden(){
+        if(hidden.isEmpty()){toast("Tidak ada aplikasi tersembunyi");return;}
+        ArrayList<String> keys=new ArrayList<>(hidden);String[] labels=new String[keys.size()];boolean[] checked=new boolean[keys.size()];
+        for(int i=0;i<keys.size();i++){App app=find(keys.get(i));labels[i]=app!=null?app.label:keys.get(i);checked[i]=true;}
+        new AlertDialog.Builder(this).setTitle("Aplikasi tersembunyi").setMultiChoiceItems(labels,checked,(d,i,b)->checked[i]=b).setNegativeButton("Batal",null).setPositiveButton("Simpan",(d,w)->{for(int i=0;i<keys.size();i++)if(!checked[i])hidden.remove(keys.get(i));saveHidden();drawerDataDirty=true;toast("Daftar tersembunyi diperbarui");}).show();
+    }
+    private void showAppShortcuts(App a){
+        try{
+            LauncherApps service=getSystemService(LauncherApps.class);
+            if(service==null||!service.hasShortcutHostPermission()){toast("Jadikan Dot sebagai launcher default untuk menggunakan shortcut.");return;}
+            loader.execute(()->{
+                ArrayList<ShortcutInfo> items=new ArrayList<>();
+                try{
+                    LauncherApps.ShortcutQuery q=new LauncherApps.ShortcutQuery().setPackage(a.component.getPackageName()).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC|LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST|LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
+                    List<ShortcutInfo> result=service.getShortcuts(q,a.user);if(result!=null)for(ShortcutInfo item:result)if(item.isEnabled())items.add(item);
+                }catch(RuntimeException ignored){}
+                runOnUiThread(()->{if(isFinishing()||isDestroyed())return;if(items.isEmpty()){toast("Aplikasi tidak menyediakan shortcut yang tersedia.");return;}
+                    String[] names=new String[items.size()];for(int i=0;i<names.length;i++){CharSequence label=items.get(i).getShortLabel();names[i]=label==null?items.get(i).getId():label.toString();}
+                    new AlertDialog.Builder(this).setTitle(a.label+" • Shortcut").setItems(names,(d,n)->{try{service.startShortcut(a.component.getPackageName(),items.get(n).getId(),null,null,a.user);returnHomeOnResume=drawer;}catch(RuntimeException ex){toast("Shortcut tidak bisa dibuka.");}}).show();
+                });
+            });
+        }catch(RuntimeException ex){toast("Shortcut tidak tersedia pada konfigurasi ini.");}
+    }
+    private Bundle widgetOptions(){
+        Bundle opts=new Bundle();int width=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density)-48;
+        opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,Math.max(100,width));opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,Math.max(100,width));
+        opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,widgetHeight);opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,widgetHeight);opts.putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN);return opts;
+    }
+    private void renderWidget(LinearLayout body){
+        LinearLayout header=horizontal();header.addView(sectionTitle("WIDGET"),new LinearLayout.LayoutParams(0,WRAP,1));
+        TextView manage=text("Kelola",13,accent(),true);manage.setPadding(dp(8),dp(9),dp(4),dp(9));press(manage,this::manageWidget);header.addView(manage);body.addView(header);
+        try{
+            if(!widgetsReady)throw new IllegalStateException("Widget service unavailable");
+            AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(widgetId);if(info==null)throw new IllegalStateException("Widget provider unavailable");
+            if(widgetView==null||widgetView.getAppWidgetId()!=widgetId){widgetView=widgetHost.createView(this,widgetId,info);}
+            android.view.ViewParent old=widgetView.getParent();if(old instanceof android.view.ViewGroup)((android.view.ViewGroup)old).removeView(widgetView);
+            widgetView.setBackground(rounded(card(),20));body.addView(widgetView,lp(MATCH,widgetHeight));
+            Bundle desired=widgetOptions(), current=widgetManager.getAppWidgetOptions(widgetId);
+            if(current==null||current.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,-1)!=desired.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)||current.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,-1)!=desired.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT))widgetManager.updateAppWidgetOptions(widgetId,desired);
+        }catch(RuntimeException ex){TextView error=text("Widget tidak tersedia. Kelola untuk menghapus atau ganti.",13,MUTE,false);body.addView(error,lp(MATCH,WRAP));android.util.Log.w("DotLauncher","Widget display unavailable",ex);}
+        gap(body,15);
+    }
+    private void manageWidget(){
+        if(!widgetsReady){toast("Layanan widget tidak tersedia");return;}
+        if(widgetId<0){selectWidget();return;}
+        String[] actions={"Tinggi 120 dp","Tinggi 180 dp","Tinggi 240 dp","Hapus widget"};
+        new AlertDialog.Builder(this).setTitle("Widget home").setItems(actions,(d,n)->{
+            if(n==3){try{widgetHost.deleteAppWidgetId(widgetId);}catch(RuntimeException ignored){}widgetId=-1;widgetView=null;invalidateHome();prefs.edit().remove("widget_id").apply();toast("Widget dihapus");if(!settingsOpen)showHome();}
+            else{widgetHeight=new int[]{120,180,240}[n];prefs.edit().putInt("widget_height",widgetHeight).apply();invalidateHome();if(!settingsOpen)showHome();}
+        }).show();
+    }
+    private static final class WidgetChoice {
+        final AppWidgetProviderInfo provider;
+        final String title,app,pkg;
+        final WidgetSearchIndex index;
+        WidgetChoice(AppWidgetProviderInfo provider,String title,String app,String pkg){
+            this.provider=provider;this.title=title;this.app=app;this.pkg=pkg;
+            index=new WidgetSearchIndex(title,app,pkg);
+        }
+    }
+    private void selectWidget(){
+        if(!visible||!widgetsReady)return;
+        if(pendingWidgetId>=0)cancelPendingWidget();
+        final int request=++widgetPickerRequest,epoch=workEpoch;
+        final View source=root;
+        if(widgetPickerDialog!=null&&widgetPickerDialog.isShowing())widgetPickerDialog.dismiss();
+        try{loader.execute(()->{
+            ArrayList<WidgetChoice> choices=new ArrayList<>();
+            try{
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                checkScanEpoch(epoch);
+                PackageManager pm=getPackageManager();
+                HashMap<String,String> appsByPackage=new HashMap<>();
+                List<AppWidgetProviderInfo> providers=widgetManager.getInstalledProviders();
+                if(providers!=null)for(AppWidgetProviderInfo info:providers){
+                    checkScanEpoch(epoch);
+                    if(info==null||info.provider==null)continue;
+                    String pkg=info.provider.getPackageName(),app=appsByPackage.get(pkg);
+                    if(app==null){
+                        try{CharSequence label=pm.getApplicationLabel(pm.getApplicationInfo(pkg,0));app=label==null?pkg:label.toString();}
+                        catch(PackageManager.NameNotFoundException|RuntimeException unavailable){app=pkg;}
+                        appsByPackage.put(pkg,app);
+                    }
+                    String title;
+                    try{CharSequence label=info.loadLabel(pm);title=label==null?app:label.toString();}
+                    catch(RuntimeException unavailable){title=app;}
+                    choices.add(new WidgetChoice(info,title,app,pkg));
+                }
+                Collator coll=Collator.getInstance();
+                choices.sort((x,y)->{int c=coll.compare(x.app,y.app);if(c==0)c=coll.compare(x.title,y.title);return c!=0?c:x.provider.provider.flattenToString().compareTo(y.provider.provider.flattenToString());});
+            }catch(CancellationException cancel){return;}catch(RuntimeException ex){android.util.Log.w("DotLauncher","Widget catalog unavailable",ex);}
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed()||startupFailed||!BatteryPolicy.activeEpoch(visible,workEpoch,epoch)||request!=widgetPickerRequest||root!=source)return;
+                if(choices.isEmpty()){toast("Tidak ada widget yang dapat dipilih");return;}
+                showWidgetPicker(choices);
+            });
+        });}catch(RejectedExecutionException ignored){toast("Pemilih widget tidak tersedia");}
+    }
+    private void showWidgetPicker(ArrayList<WidgetChoice> choices){
+        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout page=vertical();page.setFocusableInTouchMode(true);page.setBackgroundColor(surface());page.setPadding(dp(18),dp(14),dp(18),dp(10));
+        LinearLayout header=horizontal();header.addView(text("Pilih widget",26,WHITE,true),new LinearLayout.LayoutParams(0,WRAP,1));
+        cornerBtn(header,"×","Tutup pemilih widget",dialog::dismiss);page.addView(header,lp(MATCH,WRAP));gap(page,12);
+        LinearLayout searchBox=horizontal();searchBox.setGravity(Gravity.CENTER_VERTICAL);searchBox.setBackground(outline(panel(),24));searchBox.setPadding(dp(12),0,dp(6),0);
+        TextView glyph=text("⌕",21,accent(),true);glyph.setGravity(Gravity.CENTER);searchBox.addView(glyph,lp(28,48));
+        EditText field=new EditText(this);field.setSingleLine(true);field.setTextSize(16);field.setTextColor(primary());field.setHintTextColor(secondary());field.setHint("Cari aplikasi atau widget");field.setContentDescription("Cari aplikasi atau widget");field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);field.setBackgroundColor(Color.TRANSPARENT);field.setPadding(dp(6),0,dp(6),0);
+        searchBox.addView(field,new LinearLayout.LayoutParams(0,dp(54),1));
+        TextView clear=pill("×",MUTE,card(),()->field.setText(""));clear.setContentDescription("Hapus pencarian widget");clear.setPadding(0,0,0,0);searchBox.addView(clear,lp(48,48));page.addView(searchBox,lp(MATCH,54));gap(page,8);
+        TextView count=text("",13,MUTE,false);count.setPadding(dp(4),dp(5),0,dp(7));page.addView(count,lp(MATCH,WRAP));
+        FrameLayout results=new FrameLayout(this);ListView list=new ListView(this);list.setDivider(new ColorDrawable(LauncherPalette.get(themeMode).stroke));list.setDividerHeight(dp(1));list.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,16)));list.setContentDescription("Daftar widget yang tersedia");
+        results.addView(list,new FrameLayout.LayoutParams(MATCH,MATCH));
+        TextView empty=text("Tidak ada widget yang cocok.\nCoba kata kunci lain.",15,MUTE,false);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(20),dp(12),dp(20),dp(12));results.addView(empty,new FrameLayout.LayoutParams(MATCH,MATCH));list.setEmptyView(empty);
+        page.addView(results,new LinearLayout.LayoutParams(MATCH,0,1));
+        ArrayList<WidgetChoice> matches=new ArrayList<>(choices);
+        BaseAdapter adapter=new BaseAdapter(){
+            public int getCount(){return matches.size();}
+            public Object getItem(int position){return matches.get(position);}
+            public long getItemId(int position){return position;}
+            public View getView(int position,View old,ViewGroup parent){
+                LinearLayout row;
+                if(old instanceof LinearLayout&&old.getTag() instanceof TextView[]){row=(LinearLayout)old;}
+                else{
+                    row=vertical();row.setPadding(dp(10),dp(12),dp(10),dp(12));row.setMinimumHeight(dp(68));
+                    TextView title=text("",16,WHITE,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);row.addView(title,lp(MATCH,WRAP));gap(row,4);
+                    TextView detail=text("",12,MUTE,false);detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);row.addView(detail,lp(MATCH,WRAP));row.setTag(new TextView[]{title,detail});
+                }
+                WidgetChoice choice=matches.get(position);TextView[] labels=(TextView[])row.getTag();
+                labels[0].setText(choice.title);labels[1].setText(choice.app.equals(choice.pkg)?choice.pkg:choice.app+" · "+choice.pkg);
+                row.setContentDescription(choice.title+", "+choice.app);return row;
+            }
+        };
+        list.setAdapter(adapter);count.setText(matches.size()+" widget");
+        field.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int c,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int c){
+                SearchIndex.Query q=new SearchIndex.Query(s.toString());matches.clear();
+                if(q.empty())matches.addAll(choices);
+                else{
+                    TreeMap<Integer,ArrayList<WidgetChoice>> ranked=new TreeMap<>();
+                    for(WidgetChoice choice:choices){int rank=choice.index.score(q);if(rank>=0)ranked.computeIfAbsent(rank,k->new ArrayList<>()).add(choice);}
+                    for(ArrayList<WidgetChoice> bucket:ranked.values())matches.addAll(bucket);
+                }
+                adapter.notifyDataSetChanged();list.setSelection(0);count.setText(matches.size()+" dari "+choices.size()+" widget");
+            }
+            public void afterTextChanged(Editable e){}
+        });
+        field.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){InputMethodManager ime=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(field.getWindowToken(),0);return true;}return false;});
+        list.setOnItemClickListener((parent,view,position,id)->{
+            if(position<0||position>=matches.size()||!visible)return;
+            WidgetChoice chosen=matches.get(position);
+            dialog.dismiss();bindWidget(chosen.provider);
+        });
+        dialog.setContentView(page);dialog.setOnDismissListener(d->{if(widgetPickerDialog==dialog)widgetPickerDialog=null;});
+        widgetPickerDialog=dialog;dialog.show();
+        Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(surface()));window.setLayout(MATCH,MATCH);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+        page.requestFocus();
+    }
+    private void bindWidget(AppWidgetProviderInfo info){
+        try{
+            pendingWidgetId=widgetHost.allocateAppWidgetId();prefs.edit().putInt("pending_widget",pendingWidgetId).apply();
+            if(widgetManager.bindAppWidgetIdIfAllowed(pendingWidgetId,info.getProfile(),info.provider,widgetOptions()))configurePendingWidget();
+            else{
+                Intent request=new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND);
+                request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingWidgetId);request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,info.provider);request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE,info.getProfile());request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS,widgetOptions());
+                startActivityForResult(request,REQ_WIDGET_BIND);
+            }
+        }catch(RuntimeException ex){cancelPendingWidget();toast("HyperOS belum mengizinkan widget ini.");}
+    }
+    private void configurePendingWidget(){
+        try{AppWidgetProviderInfo info=widgetManager.getAppWidgetInfo(pendingWidgetId);if(info==null){cancelPendingWidget();toast("Binding widget gagal");return;}
+            if(info.configure!=null)widgetHost.startAppWidgetConfigureActivityForResult(this,pendingWidgetId,0,REQ_WIDGET_CONFIG,null);
+            else finishPendingWidget();
+        }catch(RuntimeException ex){cancelPendingWidget();toast("Konfigurasi widget tidak tersedia.");}
+    }
+    private void finishPendingWidget(){
+        if(pendingWidgetId<0)return;
+        try{if(widgetManager.getAppWidgetInfo(pendingWidgetId)==null){cancelPendingWidget();toast("Widget tidak terikat.");return;}}catch(RuntimeException ex){cancelPendingWidget();toast("Widget gagal dimuat.");return;}
+        widgetId=pendingWidgetId;pendingWidgetId=-1;widgetView=null;invalidateHome();prefs.edit().putInt("widget_id",widgetId).remove("pending_widget").apply();showHome();
+    }
+    private void cancelPendingWidget(){if(pendingWidgetId>=0){try{if(widgetHost!=null)widgetHost.deleteAppWidgetId(pendingWidgetId);}catch(RuntimeException ignored){}pendingWidgetId=-1;prefs.edit().remove("pending_widget").apply();}}
+    private static final String[] PAGE_TITLES={"Pengaturan","Home & Dock","App Drawer","Tampilan","Aplikasi & data","Sistem & performa"};
+    private static final String[] PAGE_SUBTITLES={"Personalisasi launcher","Pintasan, search, dock dan cara membuka drawer","Tab, kategori, grid dan search","Tema, ikon dan gerakan","Widget, aplikasi tersembunyi, riwayat","Kompatibilitas, pengukuran dan diagnostik"};
+    private void showOptions(){
+        settingsFromDrawer=drawer;if(dockEdit){dockEdit=false;lastDockRender="";}hideKeyboard();renderSettingsPage(0,0);
+    }
+    private void backSettings(){
+        if(settingsPage!=0){renderSettingsPage(0,0);return;}
+        if(settingsFromDrawer)showDrawer(false);else showHome();
+    }
+    private LinearLayout settingsCard(LinearLayout body,String section){
+        if(section!=null&&!section.isEmpty()){body.addView(sectionTitle(section));gap(body,8);}
+        LinearLayout group=vertical();group.setPadding(dp(14),dp(10),dp(14),dp(10));group.setBackground(outline(card(),24));body.addView(group,lp(MATCH,WRAP));gap(body,16);return group;
+    }
+    private void renderSettingsPage(int page,int restoreY){
+        settingsPage=Math.max(0,Math.min(PAGE_TITLES.length-1,page));setScreen(false);settingsOpen=true;
+        LinearLayout top=horizontal();cornerBtn(top,"‹","Kembali",this::backSettings);
+        LinearLayout heading=vertical();heading.addView(text(PAGE_TITLES[settingsPage],24,WHITE,true));gap(heading,3);heading.addView(text(PAGE_SUBTITLES[settingsPage],12,MUTE,false));
+        LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(0,WRAP,1);titleParams.leftMargin=dp(12);top.addView(heading,titleParams);screen.addView(top,lp(MATCH,WRAP));gap(screen,16);
+        ScrollView sc=new ScrollView(this);settingsScroll=sc;sc.setVerticalScrollBarEnabled(false);sc.setFillViewport(true);LinearLayout body=vertical();
+        if(settingsPage==0){
+            LinearLayout banner=settingsCard(body,"DOT LAUNCHER");banner.setBackground(outline(panel(),26));
+            banner.addView(text("dot. / 3.8",28,accent(),true));gap(banner,5);
+            banner.addView(text("Native Android  ·  Offline",14,WHITE,true));gap(banner,7);
+            banner.addView(text((appsLoaded?apps.size()+" aplikasi terdeteksi":"Memuat aplikasi")+" · "+(new String[]{"Midnight","Forest","Dot Mono","AMOLED"}[LauncherPalette.sanitize(themeMode)]),13,MUTE,false));
+            String[] icons={"","⌂","▦","◐","◇","⚙"};
+            for(int i=1;i<PAGE_TITLES.length;i++){
+                final int next=i;LinearLayout item=horizontal();item.setPadding(dp(14),dp(15),dp(14),dp(15));item.setBackground(outline(card(),22));
+                TextView badge=text(icons[i],23,accent(),true);badge.setGravity(Gravity.CENTER);badge.setBackground(rounded(panel(),15));item.addView(badge,lp(48,48));
+                LinearLayout words=vertical();words.addView(text(PAGE_TITLES[i],16,WHITE,true));gap(words,4);words.addView(text(PAGE_SUBTITLES[i],12,MUTE,false));LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.leftMargin=dp(12);item.addView(words,wp);
+                TextView arrow=text("›",23,accent(),true);arrow.setGravity(Gravity.CENTER);item.addView(arrow,lp(25,WRAP));press(item,()->renderSettingsPage(next,0));body.addView(item,lp(MATCH,WRAP));gap(body,9);
+            }
+        }else if(settingsPage==1){
+            LinearLayout home=settingsCard(body,"AREA HOME");
+            home.addView(toggle("Tampilkan jam dan tanggal",showClock,(b,v)->{showClock=v;prefs.edit().putBoolean("show_clock",v).apply();invalidateHome();}),lp(MATCH,WRAP));
+            home.addView(toggle("Tampilkan Pintasan",showShortcuts,(b,v)->{showShortcuts=v;prefs.edit().putBoolean("show_shortcuts",v).apply();invalidateHome();}),lp(MATCH,WRAP));
+            home.addView(toggle("Tampilkan Terakhir Dibuka",showRecents,(b,v)->{showRecents=v;prefs.edit().putBoolean("show_recents",v).apply();invalidateHome();}),lp(MATCH,WRAP));
+            home.addView(toggle("Search bar Home",homeSearchEnabled,(b,v)->{homeSearchEnabled=v;prefs.edit().putBoolean("home_search",v).apply();invalidateHome();}),lp(MATCH,WRAP));
+            home.addView(toggle("Nama ikon pintasan Home",showLabels,(b,v)->{showLabels=v;prefs.edit().putBoolean("labels",v).apply();invalidateBoth();}),lp(MATCH,WRAP));
+            home.addView(text("Favorit, riwayat dan Dock terpisah. Menyembunyikan bagian Home tidak menghapus datanya.",12,MUTE,false));
+            LinearLayout dockSettings=settingsCard(body,"DOCK");
+            int max=DockLayout.maxSlots(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().smallestScreenWidthDp,dockVertical);
+            settingRow(dockSettings,"Jumlah slot",""+requestedDockSlots+" slot · "+homeDock.limit()+" terlihat",()->{String[] values=new String[max-3];for(int j=0;j<values.length;j++)values[j]=(j+4)+" slot";new AlertDialog.Builder(this).setTitle("Jumlah slot Dock").setSingleChoiceItems(values,Math.max(0,Math.min(values.length-1,requestedDockSlots-4)),(d,idx)->{requestedDockSlots=idx+4;prefs.edit().putInt("dock_count",requestedDockSlots).apply();computeDockLayout();invalidateHome();d.dismiss();redisplaySettings();}).setNegativeButton("Batal",null).show();});
+            dockSettings.addView(toggle("Label ikon Dock",dockLabels,(b,v)->{dockLabels=v;prefs.edit().putBoolean("dock_labels",v).apply();invalidateHome();}),lp(MATCH,WRAP));
+            dockSettings.addView(toggle("Dock landscape di kiri",dockLeft,(b,v)->{dockLeft=v;prefs.edit().putBoolean("dock_left",v).apply();invalidateHome();}),lp(MATCH,WRAP));
+            dockSettings.addView(toggle("Aksi kedua swipe up ikon",dockSecondary,(b,v)->{dockSecondary=v;prefs.edit().putBoolean("dock_secondary",v).apply();}),lp(MATCH,WRAP));
+            settingRow(dockSettings,"Kelola aplikasi Dock","Slot independen, tambah / ganti / hapus",this::manageDock);
+            settingRow(dockSettings,"Edit Dock di Home","Tampilkan slot kosong; tekan Back untuk selesai",this::openDockEdit);
+            dockSettings.addView(text("Di Drawer: tahan ikon lalu lepas untuk menu Tambahkan ke Dock, atau tahan dan geser ke slot Dock.",12,MUTE,false));
+            LinearLayout accessCard=settingsCard(body,"BUKA DRAWER");
+            RadioGroup access=new RadioGroup(this);access.setOrientation(LinearLayout.VERTICAL);
+            String[] names={"Swipe up","Tombol drawer di dock","Swipe up + tombol drawer"};
+            for(int i=0;i<names.length;i++){
+                RadioButton option=new RadioButton(this);option.setId(View.generateViewId());option.setText(names[i]);option.setTextColor(primary());option.setTextSize(15);option.setMinHeight(dp(48));option.setTag(i);
+                option.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent(),secondary()}));access.addView(option,new RadioGroup.LayoutParams(MATCH,WRAP));if(i==drawerAccess)access.check(option.getId());
+            }
+            access.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice==null||!(choice.getTag() instanceof Integer))return;drawerAccess=DrawerAccess.sanitize((Integer)choice.getTag());prefs.edit().putInt("drawer_access",drawerAccess).apply();invalidateHome();});
+            accessCard.addView(access,lp(MATCH,WRAP));settingRow(accessCard,"Buka laci sekarang","Akses cadangan dari pengaturan",()->openDrawerFilter(0));
+        }else if(settingsPage==2){
+            LinearLayout tabs=settingsCard(body,"TAB DRAWER");
+            TextView always=text("Semua  ·  selalu aktif",15,MUTE,true);always.setMinHeight(dp(48));always.setGravity(Gravity.CENTER_VERTICAL);tabs.addView(always,lp(MATCH,WRAP));
+            String[] labels={"","Favorit","Terakhir","Kategori"};
+            for(int i=1;i<DrawerTabs.COUNT;i++){final int tab=i;tabs.addView(toggle("Tampilkan "+labels[tab],DrawerTabs.enabled(drawerTabMask,tab),(b,v)->{drawerTabMask=DrawerTabs.toggle(drawerTabMask,tab,v);prefs.edit().putInt("drawer_tabs",drawerTabMask).apply();invalidateDrawer();invalidateHome();}),lp(MATCH,WRAP));}
+            tabs.addView(text("Geser horizontal hanya melalui tab yang aktif. Data tetap tersimpan meskipun tab disembunyikan.",12,MUTE,false));
+            LinearLayout layout=settingsCard(body,"LAYOUT DRAWER");
+            layout.addView(text("Kolom grid",16,WHITE,true));gap(layout,8);LinearLayout col=horizontal();
+            for(int n:new int[]{4,5}){TextView choice=pill(n+" kolom",columns==n?INK:MUTE,columns==n?accent():panel(),()->{if(columns!=n){columns=n;prefs.edit().putInt("columns",n).apply();invalidateDrawer();redisplaySettings();}});choice.setSelected(columns==n);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(48),1);if(n==5)cp.leftMargin=dp(7);col.addView(choice,cp);}layout.addView(col);gap(layout,8);
+            settingRow(layout,"Ukuran ikon Drawer",new String[]{"Kecil","Normal","Besar"}[drawerIconMode],()->new AlertDialog.Builder(this).setTitle("Ukuran ikon Drawer").setSingleChoiceItems(new String[]{"Kecil","Normal","Besar"},drawerIconMode,(d,n)->{drawerIconMode=n;prefs.edit().putInt("drawer_icon_mode",n).apply();invalidateDrawer();d.dismiss();redisplaySettings();}).setNegativeButton("Batal",null).show());
+            layout.addView(toggle("Nama ikon Drawer",drawerLabels,(b,v)->{drawerLabels=v;prefs.edit().putBoolean("drawer_labels",v).apply();invalidateDrawer();}),lp(MATCH,WRAP));
+            layout.addView(toggle("Search bar Drawer",drawerSearchEnabled,(b,v)->{drawerSearchEnabled=v;prefs.edit().putBoolean("drawer_search",v).apply();if(!v){lastQuery="";tabPositions.clear();}invalidateDrawer();}),lp(MATCH,WRAP));
+            layout.addView(text("Dock tetap di Home. Indikator scroll tipis tidak interaktif; tombol A–Z membawa ke huruf aplikasi.",12,MUTE,false));
+            LinearLayout cats=settingsCard(body,"KATEGORI APLIKASI");
+            cats.addView(text("Kategori otomatis menggunakan metadata Android. Untuk menyesuaikan, tahan ikon aplikasi lalu pilih Ubah kategori. Aplikasi tanpa kategori masuk Lainnya.",13,MUTE,false));gap(cats,8);
+            settingRow(cats,"Reset kategori manual","Kembali ke kategori otomatis",()->new AlertDialog.Builder(this).setTitle("Reset kategori manual?").setMessage("Aplikasi dan favorit tetap ada.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{categoryOverrides.clear();saveCategories();drawerDataDirty=true;toast("Kategori direset");}).show());
+        }else if(settingsPage==3){
+            LinearLayout themes=settingsCard(body,"TEMA");
+            String[] names={"Midnight","Forest","Dot Mono · Nothing-inspired","AMOLED · Pure Black"};
+            for(int i=0;i<names.length;i++){
+                final int value=i;LauncherPalette preview=LauncherPalette.get(i);LinearLayout row=horizontal();row.setPadding(dp(6),dp(8),dp(6),dp(8));
+                View swatch=new View(this);swatch.setBackground(rounded(preview.accent,12));row.addView(swatch,lp(40,40));
+                TextView name=text(names[i],15,WHITE,true);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(12);row.addView(name,np);TextView selected=text(themeMode==i?"●":"○",18,accent(),true);row.addView(selected,lp(28,WRAP));row.setSelected(themeMode==i);row.setContentDescription(names[i]+(themeMode==i?", dipilih":""));press(row,()->selectTheme(value));themes.addView(row,lp(MATCH,WRAP));
+            }
+            if(themeMode==LauncherPalette.MONO)themes.addView(toggle("Ikon monokrom",monoIcons,(b,v)->{monoIcons=v;prefs.edit().putBoolean("mono_icons",v).apply();invalidateBoth();}),lp(MATCH,WRAP));
+            LinearLayout motions=settingsCard(body,"GERAKAN");
+            motions.addView(toggle("Kurangi animasi launcher",reduceMotion,(b,v)->{reduceMotion=v;prefs.edit().putBoolean("reduce_motion",v).apply();if(v)resetMotion(screen);}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak memaksa refresh rate maupun animasi sistem HyperOS.",12,MUTE,false));
+        }else if(settingsPage==4){
+            LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
+            settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",this::manageWidget);
+            settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",this::manageHidden);
+            settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{scanFailures=0;appsDirty=true;refreshApps();toast("Memperbarui aplikasi");});
+            LinearLayout data=settingsCard(body,"DATA LOKAL");
+            data.addView(toggle("Catat aplikasi yang dibuka",recordHistory,(b,v)->{recordHistory=v;prefs.edit().putBoolean("record_history",v).apply();lastRecentRender="";invalidateHome();}),lp(MATCH,WRAP));
+            data.addView(text("Nonaktifkan untuk berhenti mencatat pembukaan berikutnya. Riwayat lama bisa dihapus terpisah.",12,MUTE,false));
+            settingRow(data,"Bersihkan cache ikon","Bangun ulang ikon; Dock dan pengaturan tetap tersimpan",()->{iconGeneration++;invalidatePackageIcons(null);invalidateBoth();drawerDataDirty=true;toast("Cache ikon dibersihkan");});
+            settingRow(data,"Reset favorit","Kembalikan daftar favorit awal",()->new AlertDialog.Builder(this).setTitle("Reset favorit Dot?").setMessage("Data aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{favorites.clear();seedFavorites();saveFavorites();drawerDataDirty=true;toast("Favorit direset");}).show());
+            settingRow(data,"Hapus riwayat","Hanya riwayat yang dicatat Dot",()->new AlertDialog.Builder(this).setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{recent.clear();prefs.edit().remove("recent").apply();drawerDataDirty=true;toast("Riwayat Dot dihapus");}).show());
+            data.addView(text("Semua data pengaturan, favorit dan riwayat disimpan lokal. Dot tidak memiliki akses Internet.",12,MUTE,false));
+        }else{
+            LinearLayout compat=settingsCard(body,"KOMPATIBILITAS");
+            settingRow(compat,"Launcher default","Pilih Dot atau POCO Launcher",this::chooseHome);
+            settingRow(compat,"Pengaturan Android","Pengaturan perangkat",this::openSettings);
+            compat.addView(text("Android native · API "+Build.VERSION.SDK_INT+" · "+Build.MODEL,13,MUTE,false));
+            settingRow(compat,"Diagnostik Dual Apps / profil","Profil terlihat: "+visibleProfileCount+" · aplikasi tambahan: "+additionalProfileApps,()->new AlertDialog.Builder(this).setTitle("Profil Android yang dapat diakses").setMessage("Profil terlihat: "+visibleProfileCount+"\nAplikasi profil tambahan: "+additionalProfileApps+"\nProfil tidak dapat dibaca: "+profileFailures+"\nIkon P menandai profil tambahan yang diizinkan Android. Jika Dual Apps tidak muncul, HyperOS mungkin tidak mengekspos profil tersebut ke launcher pihak ketiga. Jadikan Dot default dan refresh aplikasi.").setPositiveButton("OK",null).show());
+            LinearLayout battery=settingsCard(body,"BATERAI");
+            battery.addView(toggle("Hemat ekstra",extraSaver,(b,v)->{extraSaver=v;prefs.edit().putBoolean("extra_saver",v).apply();if(v){resetMotion(screen);resetMotion(drawerPage);}redisplaySettings();}),lp(MATCH,WRAP));
+            battery.addView(text("Normal: scan fallback 10 menit saat kembali ke launcher. Hemat ekstra atau Battery Saver Android: 30 menit, animasi launcher nonaktif. Perubahan aplikasi tetap memicu refresh saat aktif.",12,MUTE,false));
+            settingRow(battery,"Uji idle 60 detik","Ukur CPU proses Dot tanpa animasi atau interaksi",this::startIdleTest);
+            settingRow(battery,"Hasil uji idle","CPU proses, scan, decode ikon; bukan persentase baterai",this::showIdleReport);
+            settingRow(battery,"Diagnostik kerja launcher","Scan dibatalkan: "+abortedScans+" · decode ikon: "+iconDecodes.get(),()->new AlertDialog.Builder(this).setTitle("Aktivitas launcher").setMessage("Scan dibatalkan saat tidak aktif: "+abortedScans+"\nPermintaan ikon dibatalkan saat pause: "+backgroundIconCancelled+"\nDecode ikon dimulai: "+iconDecodes.get()+"\nAntrean ikon: "+iconLoader.getQueue().size()+"\nCPU proses sejak mulai: "+android.os.Process.getElapsedCpuTime()+" ms\nTidak mengukur mAh atau konsumsi daya perangkat.").setPositiveButton("Tutup",null).show());
+            LinearLayout perf=settingsCard(body,"PERFORMA");
+            settingRow(perf,"Ukur kelancaran 20 detik","Frame time dan deadline Android",this::startFrameCapture);
+            settingRow(perf,"Hasil pengukuran","Laporan frame time, scan dan cache",this::showPerformanceReport);
+            settingRow(perf,"Diagnostik katalog","Scan terakhir: "+lastScanMillis+" ms · gagal beruntun: "+scanFailures,()->new AlertDialog.Builder(this).setTitle("Katalog aplikasi").setMessage("Aplikasi: "+apps.size()+"\nScan aktif: "+loadingApps+"\nGagal beruntun: "+scanFailures+"\nCache ikon: "+(iconCache.size()/1024)+" KiB\nKatalog sebelumnya dipertahankan jika scan gagal.").setPositiveButton("Tutup",null).show());
+            settingRow(perf,"Statistik buka aplikasi","Waktu dispatch ke Android, bukan cold-start aplikasi",()->new AlertDialog.Builder(this).setTitle("Dispatch launcher").setMessage(launchStats.summary()).setPositiveButton("Tutup",null).show());
+            LinearLayout about=settingsCard(body,"TENTANG DOT");about.addView(text("Dot Launcher 3.8 · Native offline",15,WHITE,true));gap(about,8);
+            about.addView(text("Tanpa root, Accessibility service, iklan, usage access atau Internet. Panel Recents dan animasi sistem tetap dikontrol POCO / Android. Widget memerlukan persetujuan sistem.",13,MUTE,false));
+        }
+        gap(body,8);sc.addView(body);screen.addView(sc,new LinearLayout.LayoutParams(MATCH,0,1));
+        if(restoreY>0)sc.post(()->{if(settingsOpen&&settingsScroll==sc)sc.scrollTo(0,restoreY);});
+    }
+    private Switch toggle(String label,boolean checked,android.widget.CompoundButton.OnCheckedChangeListener listener){
+        Switch sw=new Switch(this);sw.setText(label);sw.setTextColor(primary());sw.setTextSize(15);sw.setMinHeight(dp(48));sw.setChecked(checked);
+        sw.setThumbTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent(),secondary()}));sw.setOnCheckedChangeListener(listener);return sw;
+    }
+    private void redisplaySettings(){
+        int y=settingsScroll==null?0:settingsScroll.getScrollY();renderSettingsPage(settingsPage,y);
+    }
+    private void settingRow(LinearLayout container,String title,String subtitle,Runnable action){
+        LinearLayout row=horizontal();row.setPadding(0,dp(13),0,dp(13));LinearLayout words=vertical();words.addView(text(title,16,WHITE,true));gap(words,4);TextView small=text(subtitle,12,MUTE,false);small.setMaxLines(2);words.addView(small);row.addView(words,new LinearLayout.LayoutParams(0,WRAP,1));TextView arrow=text("›",23,accent(),true);arrow.setGravity(Gravity.CENTER);row.addView(arrow,lp(30,WRAP));press(row,action);container.addView(row,lp(MATCH,WRAP));
+    }
+    @Override public void onTrimMemory(int level){
+        super.onTrimMemory(level);
+        // UI_HIDDEN alone is not pressure: preserve cached icons across normal app launches.
+        int target=BatteryPolicy.cacheTarget(level,cacheLimit);
+        if(target<cacheLimit){memoryTrims++;iconCache.trimToSize(target);}
+    }
+    private void startIdleTest(){
+        if(idleStart>=0||metricListener!=null){toast("Pengukuran sedang berjalan");return;}
+        showHome();idleCpu=android.os.Process.getElapsedCpuTime();idleStart=SystemClock.elapsedRealtime();
+        idleScans=appScans;idleDecodes=iconDecodes.get();
+        toast("Diam di Home selama 60 detik. Sentuhan atau keluar Home membatalkan.");
+        mainHandler.postDelayed(idleEnd,60000);
+    }
+    private void stopIdleTest(boolean notify){
+        if(idleStart<0)return;
+        idleStart=-1;mainHandler.removeCallbacks(idleEnd);
+        if(notify)toast("Uji idle dibatalkan");
+    }
+    private void finishIdleTest(){
+        if(idleStart<0||!visible||drawer||settingsOpen){stopIdleTest(false);return;}
+        long wall=SystemClock.elapsedRealtime()-idleStart,cpu=Math.max(0,android.os.Process.getElapsedCpuTime()-idleCpu);
+        String report=String.format(Locale.US,"Durasi: %.1f detik%nCPU proses Dot: %d ms (%.2f%% satu core rata-rata)%nScan aplikasi: %d%nDecode ikon: %d%nMode: %s%nIni aktivitas CPU, bukan pengukuran energi atau baterai. Layar dan proses aplikasi lain tidak dihitung.",wall/1000.0,cpu,BatteryPolicy.cpuPercent(cpu,wall),appScans-idleScans,iconDecodes.get()-idleDecodes,extraSaver||systemSaver?"Hemat":"Normal");
+        stopIdleTest(false);prefs.edit().putString("idle_report",report).apply();toast("Uji idle selesai. Buka Hasil uji idle.");
+    }
+    private void showIdleReport(){
+        String report=prefs.getString("idle_report","Belum ada hasil. Jalankan uji idle 60 detik.");
+        new AlertDialog.Builder(this).setTitle("Uji idle Dot").setMessage(report).setPositiveButton("Salin",(d,w)->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot idle",report));toast("Hasil disalin");}).setNegativeButton("Tutup",null).show();
+    }
+    private int measuredHomeBuilds,measuredDrawerBuilds,measuredScans,measuredMotion,measuredSettles,measuredOpens,measuredCloses,measuredTabs;private long measuredHits,measuredMisses,measuredCancelled,measuredRetained;
+    private void startFrameCapture(){
+        if(metricListener!=null||idleStart>=0){toast("Pengukuran sedang berjalan");return;}
+        try{
+            captureStats=new FrameStats();
+            measuredHomeBuilds=homeBuilds;measuredDrawerBuilds=drawerBuilds;measuredScans=appScans;measuredHits=iconHits;measuredMisses=iconMisses;measuredCancelled=iconCancelled;measuredRetained=iconRetained;measuredMotion=motionTransitions;measuredSettles=motionSettles;measuredOpens=gestureOpens;measuredCloses=gestureCloses;measuredTabs=tabSwipes;
+            metricThread=new HandlerThread("Dot-frame-metrics",android.os.Process.THREAD_PRIORITY_BACKGROUND);metricThread.start();
+            final FrameStats current=captureStats;
+            final long endAt=SystemClock.elapsedRealtime()+20000;
+            metricListener=(window,metrics,dropped)->{
+                if(SystemClock.elapsedRealtime()>endAt)return;
+                long deadline=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.DEADLINE):-1;
+                long gpu=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.GPU_DURATION):-1;
+                current.addDetailed(metrics.getMetric(FrameMetrics.TOTAL_DURATION),dropped,deadline,metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME)==1,
+                        metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),metrics.getMetric(FrameMetrics.DRAW_DURATION),gpu);
+            };
+            getWindow().addOnFrameMetricsAvailableListener(metricListener,new Handler(metricThread.getLooper()));
+            showHome();toast("Ukur 20 detik: pindah Home/Drawer dan scroll.");
+            mainHandler.postDelayed(captureEnd,20000);
+        }catch(RuntimeException ex){stopFrameCapture(false);toast("Pengukuran frame tidak tersedia di perangkat.");}
+    }
+    private final Runnable captureEnd=()->stopFrameCapture(true);
+    private void stopFrameCapture(boolean save){
+        mainHandler.removeCallbacks(captureEnd);
+        if(metricListener!=null){try{getWindow().removeOnFrameMetricsAvailableListener(metricListener);}catch(RuntimeException ignored){}metricListener=null;}
+        if(metricThread!=null){metricThread.quitSafely();metricThread=null;}
+        if(save&&captureStats!=null){
+            String report=String.format(Locale.US,"%s%nHome dibangun: %d%nDrawer dibangun: %d%nScan aplikasi: %d%nCache hit: %d · miss: %d · dibatalkan: %d%nIkon tetap dipakai: %d%nCache: %.1f MiB / %d MiB%nAplikasi terdeteksi: %d%nScan terakhir: %d ms%nMemory trim: %d%nTransisi: %d · settle: %d%nSwipe buka: %d · tutup: %d%nSwipe tab: %d%nHanya frame milik jendela Dot; bukan FPS sistem atau aplikasi lain.",captureStats.summary(),homeBuilds-measuredHomeBuilds,drawerBuilds-measuredDrawerBuilds,appScans-measuredScans,iconHits-measuredHits,iconMisses-measuredMisses,iconCancelled-measuredCancelled,iconRetained-measuredRetained,iconCache.size()/(double)MIB,cacheLimit/MIB,apps.size(),lastScanMillis,memoryTrims,motionTransitions-measuredMotion,motionSettles-measuredSettles,gestureOpens-measuredOpens,gestureCloses-measuredCloses,tabSwipes-measuredTabs);
+            prefs.edit().putString("frame_report",report).apply();toast("Pengukuran selesai. Buka Hasil pengukuran.");
+        }
+        captureStats=null;
+    }
+    private void showPerformanceReport(){
+        String report=prefs.getString("frame_report","Belum ada hasil. Jalankan ukur kelancaran 20 detik, kemudian scroll dan pindah layar.");
+        new AlertDialog.Builder(this).setTitle("Performance report").setMessage(report).setPositiveButton("Salin",(d,w)->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot performance",report));toast("Hasil disalin");}).setNegativeButton("Tutup",null).show();
+    }
+    private boolean eligibleGesture(MotionEvent e){
+        if(startupFailed||settingsOpen||!visible||screen==null)return false;
+        if(drawer){
+            // Header always accepts a downward swipe. Grid accepts it only at rest at its top;
+            // preserve native fling and scrolling.
+            if(grid==null||drawerPage==null||!drawerPage.isAttachedToWindow())return false;
+            drawerPage.getLocationOnScreen(touchLocation);
+            if(e.getRawY()<touchLocation[1])return true;
+            return !drawerScrolling&&!grid.canScrollVertically(-1)
+                    &&e.getRawY()<touchLocation[1]+drawerPage.getHeight()
+                    &&e.getRawX()<touchLocation[0]+drawerPage.getWidth()-dp(5);
+        }
+        if(!DrawerAccess.swipe(drawerAccess))return false;
+        if(homeScroll!=null&&(homeScroll.canScrollVertically(1)||homeScroll.canScrollVertically(-1)||widgetId>=0)){
+            homeScroll.getLocationOnScreen(touchLocation);
+            if(e.getRawY()>=touchLocation[1]&&e.getRawY()<touchLocation[1]+homeScroll.getHeight())return false;
+        }
+        return true;
+    }
+    private boolean eligibleTabGesture(MotionEvent e){
+        if(startupFailed||settingsOpen||!visible||!drawer||DrawerTabs.visible(drawerTabMask).length<=1||drawerPage==null||!drawerPage.isAttachedToWindow())return false;
+        drawerPage.getLocationOnScreen(touchLocation);
+        // Header + grid only; never take over the search field or the passive rail.
+        return e.getRawY()<touchLocation[1] || (e.getRawY()<touchLocation[1]+drawerPage.getHeight()
+                &&e.getRawX()<touchLocation[0]+drawerPage.getWidth()-dp(5));
+    }
+    private void resetGesture(){
+        gestureCandidate=false;gestureDragging=false;consumeGesture=false;verticalCandidate=false;tabCandidate=false;tabDragging=false;
+        if(gestureVelocity!=null){gestureVelocity.recycle();gestureVelocity=null;}
+    }
+    private void cancelChildTouch(MotionEvent e){
+        MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
+        super.dispatchTouchEvent(cancel);cancel.recycle();
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){
+        final int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            stopIdleTest(true);
+            if(activeDockDrag!=null){highlightDock(-1);activeDockDrag=null;}
+            clearHeld();drawerTouchDown=drawer&&!settingsOpen&&grid!=null;int dockAt=dockSlotAtRaw(e.getRawX(),e.getRawY());homeDockTouchDown=dockAt>=0;
+            dockSwipeTarget=null;if(homeDockTouchDown&&dockSecondary){String target=dockSwipeActions.get(homeDock.get(dockAt));if(target!=null&&!hidden.contains(target))dockSwipeTarget=find(target);}
+            resetGesture();resetMotion(screen);resetMotion(drawerPage);
+            gestureDirection=drawer?1:-1;
+            verticalCandidate=eligibleGesture(e)||dockSwipeTarget!=null;tabCandidate=eligibleTabGesture(e);gestureCandidate=verticalCandidate||tabCandidate;
+            downX=e.getX();downY=e.getY();downTime=e.getEventTime();
+            if(gestureCandidate){gestureVelocity=VelocityTracker.obtain();gestureVelocity.addMovement(e);}
+            return super.dispatchTouchEvent(e);
+        }
+        if(activeDockDrag!=null)return true;
+        if((heldDrawerApp!=null||heldDockEntry!=null)&&action==MotionEvent.ACTION_MOVE){
+            float dx=e.getX()-downX,dy=e.getY()-downY,slop=dp(14);
+            if(!dragAttempted&&dx*dx+dy*dy>slop*slop&&startDockDrag())return true;
+            return super.dispatchTouchEvent(e);
+        }
+        if((heldDrawerApp!=null||heldDockEntry!=null)&&action==MotionEvent.ACTION_UP){
+            App app=heldDrawerApp;String entry=heldDockEntry;clearHeld();resetGesture();cancelChildTouch(e);
+            if(!settingsOpen){if(entry!=null&&homeDock.folder(entry)!=null)folderMenu(homeDock.folder(entry));else if(app!=null&&find(app.key())!=null)appMenu(app);}return true;
+        }
+        if(action==MotionEvent.ACTION_POINTER_DOWN){
+            clearHeld();boolean swallowed=gestureDragging||consumeGesture;
+            if(gestureDragging){if(tabDragging)settleTab();else settleMotion();}
+            resetGesture();consumeGesture=swallowed;
+            return swallowed||super.dispatchTouchEvent(e);
+        }
+        if(consumeGesture){
+            if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){clearHeld();resetGesture();}
+            return true;
+        }
+        if(action==MotionEvent.ACTION_CANCEL){
+            clearHeld();boolean swallowed=gestureDragging;if(swallowed){if(tabDragging)settleTab();else settleMotion();}
+            resetGesture();return swallowed||super.dispatchTouchEvent(e);
+        }
+        if(gestureCandidate&&(action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP)){
+            if(gestureVelocity!=null)gestureVelocity.addMovement(e);
+            float density=getResources().getDisplayMetrics().density;
+            float dx=(e.getX()-downX)/density,dy=(e.getY()-downY)/density;
+            float slop=Math.max(10f,ViewConfiguration.get(this).getScaledTouchSlop()/density);
+            if(!gestureDragging){
+                if(e.getEventTime()-downTime>ViewConfiguration.getLongPressTimeout()){
+                    resetGesture();return super.dispatchTouchEvent(e);
+                }
+                if(tabCandidate&&MotionPolicy.vertical(dy,Math.abs(dx),1,slop)){
+                    tabDragging=true;tabDirection=dx<0?-1:1;gestureDragging=true;cancelChildTouch(e);
+                }else if(verticalCandidate&&MotionPolicy.vertical(dx,dy,gestureDirection,slop)){
+                    gestureDragging=true;cancelChildTouch(e);
+                }else if((Math.abs(dy)>slop&&Math.abs(dy)>=Math.abs(dx))
+                        ||(!tabCandidate&&MotionPolicy.reject(dx,dy,gestureDirection,slop))){
+                    // Lock to native vertical scrolling when the gesture is not a valid screen swipe.
+                    resetGesture();return super.dispatchTouchEvent(e);
+                }
+            }
+            if(gestureDragging){
+                if(action==MotionEvent.ACTION_MOVE){
+                    if(motionEnabled()){
+                        if(tabDragging&&drawerPage!=null){
+                            float offset=MotionPolicy.dragOffset(dx,tabDirection)*density;
+                            if(DrawerTabs.next(drawerFilter,tabDirection,drawerTabMask)==drawerFilter)offset*=.45f;
+                            drawerPage.setTranslationX(offset);
+                        }else if(screen!=null)screen.setTranslationY(MotionPolicy.dragOffset(dy,gestureDirection)*density);
+                    }
+                }else{
+                    float speed=0;
+                    if(gestureVelocity!=null){gestureVelocity.computeCurrentVelocity(1000);speed=(tabDragging?gestureVelocity.getXVelocity():gestureVelocity.getYVelocity())/density;}
+                    boolean tab=tabDragging;int direction=tab?tabDirection:gestureDirection;
+                    boolean commit=tab?MotionPolicy.commit(dy,dx,direction,speed):MotionPolicy.commit(dx,dy,direction,speed);
+                    clearHeld();resetGesture();
+                    if(tab){if(commit)swipeTab(direction);else settleTab();}
+                    else if(commit){
+                        if(direction<0){if(dockSwipeTarget!=null){App target=dockSwipeTarget;dockSwipeTarget=null;resetMotion(screen);launch(target);}else{gestureOpens++;showDrawer(false);}}
+                        else{gestureCloses++;showHome();}
+                    }else settleMotion();
+                }
+                return true;
+            }
+        }
+        if(action==MotionEvent.ACTION_UP){clearHeld();resetGesture();}
+        return super.dispatchTouchEvent(e);
+    }
+}

@@ -1,0 +1,22 @@
+# Build outputs / local SDK settings
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+*.apk
+*.aab
+*.idsig
+# Signing material and credentials must never enter version control
+**/private-signing/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+password.txt
+keystore.properties
+signing.properties
+.env
+.env.*

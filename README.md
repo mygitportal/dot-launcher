@@ -1,2 +1,166 @@
-# dot-launcher
-Native Android launcher for POCO F7 / HyperOS 3 — Dot Launcher
+# Dot Launcher 3.8 Beta — POCO F7 / HyperOS 3
+
+Aplikasi home screen Android native independen. Tidak menggantikan atau memodifikasi launcher sistem. Tidak membutuhkan root, ADB, Accessibility Service, QUERY_ALL_PACKAGES, izin jaringan, izin penyimpanan, akun, atau layanan eksternal.
+
+## Fitur
+- Home dengan jam dan tanggal sistem, warna solid opaque agar home dan drawer tidak bertumpuk, dan dock 4 ikon.
+- Hingga 8 favorit: tahan ikon di drawer atau home untuk tambah/hapus/pindah ke awal dock.
+- Swipe ke atas atau tombol Semua aplikasi; drawer 4/5 kolom dan pencarian nama/package aplikasi.
+- Ikon aplikasi asli dari package manager, info aplikasi Android, pengaturan tema solid serta pilihan launcher default.
+- Pengaturan grid, label home, tema solid, dan reset favorit tersimpan lokal.
+- Tidak ada iklan / telemetry. Aplikasi yang ditampilkan adalah aplikasi launchable di profil Android saat ini.
+
+## Instalasi aman pada POCO F7
+1. Download DotLauncher-v3.8-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
+2. Buka Dot Launcher dari launcher lama, lalu pilih Buka preview launcher. Coba drawer, search, launch app, long press pin, dan widget jika diperlukan.
+3. Jika sudah nyaman, tap Jadikan Dot launcher utama; atau gunakan Settings > Apps > Default apps > Launcher / Home app. Nama menu bisa berbeda antara versi HyperOS. Coba mode navigasi 3 tombol bila gesture bawaan tidak berfungsi.
+4. Untuk kembali: buka Settings > Apps > Default apps > Launcher / Home app, pilih POCO Launcher (atau System Launcher). Setelah itu uninstall Dot Launcher seperti aplikasi biasa. Tidak perlu hapus data launcher bawaan.
+5. Jika launcher gagal terbuka, buka Settings lewat quick settings/notification shade, lalu pilih launcher bawaan. 
+
+## Kompatibilitas
+Compile API 35 (Android 15), target API 34 (Android 14), minimum API 26 (Android 8). APK universal Java/Dex tanpa native library. Home role dan visibility aplikasi menggunakan API Android publik. Ditujukan untuk HyperOS 3 POCO F7, tetapi belum diuji pada perangkat fisik HyperOS. Widget Android standar dan sembunyikan aplikasi di Dot didukung. Tidak mengimplementasikan widget eksklusif POCO, icon pack proprietary, tema MIUI/HyperOS, gesture Recents/Quickstep, atau work profile; gesture navigasi sistem dapat dibatasi OEM. Jangan menganggap dukungan 120 Hz atau animasi gesture sistem tersertifikasi.
+
+## Build dari sumber
+Android Studio: buka direktori ini, install Android SDK 35, JDK 17 atau yang kompatibel dengan AGP 8.7.3, Sync Gradle; Build > Build APK(s). Tidak ada dependensi runtime pihak ketiga.
+Alternatif Linux: Android SDK build-tools 35.0.0, platform android-35, JDK, zip. Jalankan build-apk.sh dengan ANDROID_HOME, DOT_KEYSTORE dan DOT_KEY_ALIAS. Script meminta password keystore saat signing. APK beta unduhan menggunakan kunci pengujian lokal; build yang lu sign sendiri mungkin perlu uninstall beta dahulu karena signature berbeda. Jangan gunakan kunci pengujian untuk distribusi publik.
+
+## Perubahan 1.1
+Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars normal untuk startup. Wallpaper tidak aktif secara default; dapat diaktifkan melalui pengaturan Dot. Jika home gagal dimuat, detail exception ditampilkan dan dapat disalin. APK menggunakan sertifikat yang sama dengan v1.0 sehingga dapat di-update. Penyebab crash HyperOS v1.0 belum diketahui tanpa log perangkat.
+
+## Perubahan 1.2
+- Screenshot POCO F7 v1.1 menunjukkan home dan app drawer saling bertumpuk. Mode wallpaper sistem/transparan dinonaktifkan; root diganti secara atomik dan setiap screen memakai background opak, tanpa animasi window.
+- 293 aplikasi pada perangkat pengguna: cache bitmap ikon maksimal 24 MiB; decode/rasterisasi 2 worker di luar UI, placeholder sementara, GridView mendaur ulang view, dan daftar aplikasi di-refresh saat perubahan paket atau interval 3 menit.
+- Android API 35 compile / target 34; belum ada benchmark FPS atau pengujian runtime v1.2 pada HyperOS.
+- Beta v1.2 menggunakan sertifikat baru karena sertifikat penandatangan v1.1 tidak tersedia. Pilih POCO Launcher dulu, uninstall Dot 1.1 (hanya data/preferensi Dot), lalu install 1.2. Backup private signing disimpan terpisah untuk pembaruan berikutnya. Jangan share kunci beta.
+
+## Redesign 2.0
+- Tema Midnight dan Forest, jam/tanggal dalam card, area pintasan, riwayat lokal dan dock.
+- Drawer dengan filter Semua/Favorit/Terakhir, pencarian di bawah untuk penggunaan satu tangan, clear search, fast-scroll alphabet native.
+- Pengaturan launcher terpisah dengan pilihan tema, grid, label, reset favorit, hapus riwayat, dan navigasi kembali.
+- Mode opak dan cache ikon async 24 MiB dipertahankan. Tidak menggunakan usage access; riwayat hanya aplikasi yang diluncurkan melalui Dot.
+- APK 2.0 memakai sertifikat yang sama seperti 1.2, dapat di-update langsung dari 1.2. Dari versi 1.1 masih perlu uninstall sekali setelah beralih ke POCO Launcher.
+- Build, signature, package, dan pemeriksaan statis lulus; belum diuji secara fisik pada F7.
+
+## Native integrations 2.1
+- Peluncuran app melalui LauncherApps.startMainActivity dengan batas sumber ikon dan fallback Intent MAIN. Home/Setup milik Dot dikecualikan dari Recents. Ini tidak mengganti Quickstep milik HyperOS atau mengubah thumbnail aplikasi lain.
+- Widget Android satu slot: Settings > Aplikasi > Widget home, pilih provider, setujui dialog sistem bila diminta, jalankan konfigurasi jika diperlukan. Tinggi 120/180/240 dp; hapus widget hanya menghapus binding instance Dot. Deklarasi BIND_APPWIDGET tidak memberikan privilege sistem; Android mengontrol binding. Beberapa provider OEM bisa menolak.
+- Shortcut publik dari aplikasi bila Dot memegang role Home; menu long-press aplikasi, sembunyikan dari Dot (bukan penguncian Android), pulihkan via Settings, pindah favorit ke kiri/kanan.
+- Source original menggunakan pola API publik, bukan copy Quickstep, bukan fork Lawnchair. Referensi: AOSP Launcher3 ActivityContext https://android.googlesource.com/platform/packages/apps/Launcher3/+/refs/heads/main/src/com/android/launcher3/views/ActivityContext.java ; Android widget host https://developer.android.com/develop/ui/views/appwidgets/host ; Android LauncherApps https://developer.android.com/reference/android/content/pm/LauncherApps .
+- APK signature sama dengan v1.2/v2.0. Belum diuji di HyperOS fisik.
+
+## Performance pass 2.2
+- Single opaque frame host; Home and Drawer views stay cached and only one child is attached. Disable crossfade/translucency. Theme/grid/widget changes invalidate the appropriate view.
+- Rebuild pinned/recent rows only when content identity changes. Reuse adapter item views and avoid redundant text/bitmap/layout updates.
+- Bounded worker queue, cancel queued icon jobs for recycled views, invalidate cache per changed app package, preserve 24 MiB bitmap cache.
+- Native FrameMetrics capture: Settings > Ukur kelancaran 20 detik. During the capture, open Home/Drawer repeatedly and scroll; Settings > Hasil pengukuran > Salin. Reports frame-duration P50/P95, thresholds 8.33/16.67/33.33 ms, dropped callbacks, view builds, app scans and cache counters. This measures only the Dot window, not overall FPS, system Recents or apps outside Dot. No telemetry.
+- Six standalone FrameStats JVM checks passed, plus native build/signature, source and artifact static checks. Runtime/UI benchmark on F7 remains unverified. No HyperGesture integration, Accessibility, root, ADB or new permissions.
+- Update directly from 2.1/2.0/1.2: same beta signing certificate.
+
+## Refined performance 2.3
+- Search: Unicode normalization, accent-insensitive, multiple tokens in any order, initials (e.g. GD for Google Drive), exact-name and prefix ranking before package matches. Filter state and hidden apps respected. No auto-launch when multiple results match.
+- App model key and search index precomputed during background scan; constant-time key lookup, deterministic order for matching app labels. Package change broadcasts coalesced for 350 ms; background scans deferred until visible. Home role checks cached within a foreground session.
+- Adaptive bitmap LRU limit 8–24 MiB based on Android memory class/low-RAM flag; existing rendered tiles keep bitmap after eviction until recycled or invalidated. Bounded workers time out when idle, memory trim callback shrinks cache. No claim of total process RAM cap.
+- Native app launch source remains attached during transition; home shown on returning to Dot. Native touch ripple and multi-touch guard. Scroll gestures over widget/scrollable home content are not treated as drawer swipes.
+- FrameMetrics report includes scan time, cache reuse and trim counts.
+- 16 SearchIndex tests + 6 FrameStats tests passed on JVM. Build, manifest, alignment and signature matched v2.2. Device UI, animation, widget providers and real frame performance still require POCO F7 testing.
+- References: Android memory https://developer.android.com/topic/performance/memory/manage-app-memory ; ComponentCallbacks2 https://developer.android.com/reference/android/content/ComponentCallbacks2 .
+- Update directly over v1.2–v2.2; no new permissions or HyperGesture.
+
+## Smoke test on physical F7
+1. Install over v2.2; verify Home opens and favorites/hidden/theme/widget preserved.
+2. Open drawer, scroll top to bottom and back; search exact label, package, two-word partials. Tap app then Home; verify source/icon and recents.
+3. Switch Home/Drawer repeatedly, long-press favorites, test Widget scroll and quick swipe outside scroll area. Test settings back.
+4. Run Settings > Ukur kelancaran 20 detik; repeat same scroll/toggle sequence used on v2.2. Copy report via Hasil pengukuran. Compare P50/P95, rebuild counts, cache misses, not FPS claims.
+5. If app fails, switch to stock POCO launcher from Android settings. Use setup app's error details when available.
+
+## Fluid motion 2.4
+- Home upward and drawer downward gestures track finger with a bounded continuous resistance curve. Drawer close gestures work in the header or at the top of the idle list (except fast-scroll edge). Scroll and widget regions keep their normal interactions. Native fling is retained; wrong-direction, horizontal, tiny, multitouch and long-press gestures are rejected.
+- A short directional flick or longer swipe commits. Partial swipes settle back over 165 ms. Incoming Home/Drawer content translates over 185 ms using easing. Only one opaque screen is attached; no crossfade, blur, screenshot or extra full-screen layer. System Home return and keyboard search use immediate layout switching to avoid competing animations. No forced 120 Hz display mode.
+- Settings > Tampilan > Kurangi animasi launcher disables custom transitions and finger-tracking motion; honors Android animator-disabled setting too. Touch actions stay available. Layout callbacks, gesture tracking and animations reset on pause/new intent.
+- Profiler adds transitions, settles, accepted swipes. 22 MotionPolicy, 16 SearchIndex, 6 FrameStats JVM tests pass (44 total). Match signing cert and no new permissions. No physical POCO F7 runtime test or claim of actual 120 Hz.
+- Smoke: repeatedly open drawer by swipe, cancel partial swipe, fling up, swipe down from top of list, scroll list while not at top, drag fast-scroll edge, open/return from app, test keyboard, long press and multitouch. Compare both motion modes. Report p50/p95 frame times from Settings > Ukur kelancaran 20 detik. System gesture navigation and Recents remain OEM-controlled.
+
+## Personalize 2.5 — UI/UX audit
+- Drawer: swipe left to Semua → Favorit → Terakhir; swipe right reverses. No wrap at edges; partial swipes settle; tap tabs still works. Horizontal motion locks separately from vertical fling/screen gesture, search text and fast-scroll edge are excluded. Only the drawer page translates (including empty state). Per-tab scroll position is saved while query is empty, restored with valid bounds. Search remains consistent across tabs and theme/column changes.
+- Settings > Home: independently hide Pintasan and Terakhir Dibuka. Dock, favorite data, and drawer history remain; hidden rows are not inflated. Hapus riwayat has a confirmation, and only clears Dot's local history.
+- Settings > Tampilan > Dot Mono · Nothing-inspired: original black/gray/white palette, red accent, original 5×7 dot clock (uses Android TextClock time and accessibility), optional grayscale icons using a color filter, no Nothing OS assets or proprietary icon packs. Original Midnight and Forest remain, previous preference migrated.
+- UI audit fixes: tab buttons and search-clear have 48 dp touch areas, clearer home links, expanded font-aware tile heights, selected tabs have accessible names, informative empty states for search/favorites/recents, retained settings scroll on theme or grid changes. Color contrast checked at 4.5:1 for normal text in each palette. Main screens remain opaque.
+- Validation: 41 model/contrast/gesture checks, 22 vertical motion, 16 search, 6 frame stats = 85 JVM checks. APK compile, manifest, alignment, cert match. Not a physical device UI or performance test.
+- Manual smoke on F7: upgrade without clearing data; swipe left/right from drawer grid and header, at edges and with filters/search/empty lists; vertical scroll while mid-list; fling and fast scroll; long press; test both home toggles independently and together; dock stays accessible; enable Dot Mono and switch grayscale; rotate device / large font settings (portrait launcher); back from Settings retains tab. Compare FrameMetrics in same usage pattern.
+
+## Drawer control 2.6
+- Settings > Laci aplikasi > Cara membuka drawer: Swipe up (nonclickable swipe hint only), Tombol drawer di dock (center 3×3 glyph, swipe-up disabled), or both. Default both for existing installations; all four favorite dock slots retained. Drawer-down and horizontal tab gestures remain available. Accessibility action and Settings > Buka laci sekarang provide fallback; explicit search/shortcuts still open their corresponding view.
+- Settings > Pencarian: Home and Drawer search bars independently toggleable. A disabled Home bar is not inflated. Disabled Drawer bar and its spacer are GONE, leaving more grid height. Home search still works in a temporary session if the regular Drawer search bar is hidden; normal drawer re-entry clears the hidden query and dismisses keyboard. Both off means no normal search bar.
+- Original implementation inspired by Lawnchair's separate dock and drawer search settings, documented at https://github.com/LawnchairLauncher/docs/blob/main/help/core-features/search.md . No code was copied and no OEM privileges added.
+- Test matrix: all 3 access modes × Home search on/off × Drawer search on/off; app dock favorites preserved, open drawer via chosen entry, swipe down/left/right, search temporary session and return, both search bars off and recovery through Settings. Actual UI/runtime tests require device.
+- 21 DrawerAccess + 85 prior JVM tests = 106 checks; build and signature match 2.5. No new permission.
+
+## Native-only rollback 2.8
+- The user reported that Play Protect blocked v2.7. This release withdraws 2.7 completely and restores the known v2.6 source with a newer version number. The panel gesture service, its manifest entry, settings, resources, code and tests are absent. No Accessibility service, notification listener, overlay, Internet permission, root, ADB, hidden API calls or system security changes. App identity, target SDK, signing certificate and data keys remain unchanged.
+- All 2.6 options remain: tabs/swipe, configurable drawer button and search bars, home modules, themes and profiler. System notifications and Control Center must be opened using the device's standard status-bar gesture; the Home swipe-down feature is withdrawn rather than bypassing system security.
+- 106 prior JVM checks, compile, DEX and signature checked. No claim of Google Play Protect approval. If Play Protect blocks this package too, leave protection on, stop installation and share the exact warning so the developer can evaluate the proper review/appeal route.
+- Google's Enhanced Fraud Protection in Indonesia can block sideloaded applications requesting sensitive permissions: https://blog.google/intl/id-id/products/platforms/bersinergi-untuk-membangun-ketahanan-siber-secara-komprehensif-dan-ruang-digital-indonesia-yang-lebih-aman/ . Exact classification of the user's v2.7 block remains unknown.
+
+## Native Studio 2.9
+- App launch: cached public LauncherApps service; actual clicked icon bounds for the OS transition; explicit MAIN fallback on OEM rejection; avoid needless keyboard IPC when no text editor focused; duplicate same-app taps within 350 ms suppressed; no recent-history write/rebuild if app already most recent. No forced animation, refresh rate, Quickstep or privileges. Dispatch latency and native/fallback/fail counts are measurable in Settings > Sistem & performa > Statistik buka aplikasi; they are not target-app cold-start times.
+- Icon cache: on normal-memory devices with a sufficient Android heap class, cap grows from 24 to 32 MiB; low-memory devices remain limited. On UI hide keep 3/4 cache; background pressure trims more. The actual effect must be measured on the F7, not assumed.
+- Settings hub: Home & Dock, App Drawer, Tampilan, Aplikasi & data, Sistem & performa. Consistent section cards, direct controls, theme swatches, drill-down back navigation and preserved scroll on visual changes.
+- Drawer: All always present; independent Favorite, Recent and Category toggles. Swipe skips hidden tabs and clamps at edges. Category picker shows counts using Android ApplicationInfo metadata (undefined goes to Other); long press app > Ubah kategori allows local manual classification, with reset. No app data read and no permission added. Category selection persists and respects search and hidden apps.
+- Home and Drawer docks share first four favorites. Drawer dock is optional (default ON), long press available, hides while IME visible on Android 11+ to preserve grid height. Home dock retains configurable drawer entry.
+- Frame profiler: actual per-frame deadline comparison on API 31+, first draw excluded from deadline count, P95 layout/draw/GPU where available. Fixed 20 second callback acceptance window. Not actual screen FPS; phases overlap.
+- HyperOS: keep one opaque home surface, public Android APIs, target 34 / compile 35 unchanged, system Recents and status bar remain OEM-controlled. No Accessibility service, network, overlay, hidden API or root. No guarantee of Play Protect installation, specific Xiaomi animations, refresh rate or device runtime compatibility.
+- Validation: 30 new model/metrics tests +106 prior JVM checks =136. Built and checked manifest, DEX, alignment, same signature. Manual smoke: F7 install with Play Protect active, open multiple apps from Home/Drawer/Dock, native fallback, drawer categories and overrides, turn each tab off/on (All remains), test swipe skipping, home/drawer dock sync, search/IME, settings back and theme switching, hidden apps and widgets, report profiler.
+- Android references: https://developer.android.com/reference/android/content/pm/LauncherApps ; https://developer.android.com/reference/android/content/pm/ApplicationInfo ; https://developer.android.com/reference/android/view/FrameMetrics .
+
+## Clean drawer 3.0
+- Corrected the dock scope: dock is only on Home, including its configurable center drawer button. The drawer dock and its setting are removed; favorites and other preferences unchanged.
+- Removed native interactive fast-scroll overlay (which can take touches near the rightmost app column). GridView has both native fast scrolling and native vertical scrollbar disabled. In its place a passive 2 dp painted indicator occupies a separate 5 dp strip outside the grid, no touch handling, no overlay on app icons. Scroll progress is approximate from visible rows/items; native GridView scroll/fling retained.
+- A–Z in Drawer header opens a letter selector using normalized alphabetic sections for All, Favorites and Categories with empty query. Recent is ordered by recency, so A–Z is hidden there and during active search. No large edge hit area; swipe tab edge exclusion reduced to actual rail width.
+- 13 ScrollProgress +136 previous JVM checks =149. Static APK check confirms fast scrolling false, no accessibility service/new permission; physical verification required for rightmost icon taps/long press, scrolling/fling, A–Z, theme and 4/5 column layouts. No Play Protect bypass.
+
+## Independent Dock 3.1
+- Home Dock has four persistent slots independent of Favorites. On first upgrade seed from the prior first four favorites (without deleting any favorite). Empty slots remain empty; dock order, adding/removing and reset favorites are independent. Home shortcuts avoid duplicating current dock apps, while the Favorites tab still contains every favorite. Additions/removals never uninstall apps.
+- Explicit DOCK label above the bottom bar with Kelola. Empty slot opens app picker. Settings > Home & Dock > Kelola aplikasi Dock. Long-press any drawer/home app to add to Dock, or remove/move existing Dock item; a full dock prompts to select/confirm replacement. Dragging an already docked app swaps occupied target or moves to empty.
+- Drawer drag: hold app until long-press, then move finger (do not release). Starts Android View.startDragAndDrop with no global flags and empty clip payload; local state contains only the selected component key. The persistent screen host is the source and drop target. Home is displayed, native icon drag shadow follows touch, eligible slots highlight. Release on one of four slots. Occupied slot for a new app prompts replacement; center drawer button is not a slot. Drop outside cancels and returns to Drawer. Long-press then release without moving opens menu. Multi-touch and lifecycle changes clear held state. No service, permissions, overlay window, or root.
+- 25 new DockModel checks +149 prior JVM checks =174. Verified compile, manifest, DEX, alignment and same signature. Drag/drop motion, hover, cancel and exact Home target behavior require physical F7 runtime smoke test; no claim that JVM checks validate Android touch delivery.
+- Smoke: upgrade, confirm old first four dock apps and favorites remain; add an app via long press menu, fill all four, replace with confirmation, swap via drag from drawer, drag to blank slot, drag outside dock, remove from dock without removing favorite, long-press without movement, check settings, drawer scroll/gesture. Keep Play Protect enabled.
+
+## Dock UX 3.2 and profile-aware apps
+- Based on the user's dock design UX: default 5 independently persisted slots, configurable 4–6 on phones, 7/9 on sufficiently wide screens. Preserve hidden slots when width/count decreases; never auto-reorder. Existing four slots migrate intact. Portrait dock bottom, 16dp horizontal margins, 28dp corner radius, 80dp without labels (default), 96dp with labels; 52dp icons when space permits, shrink to preserve touch cells. Use an opaque 80% blend of theme panel and background to avoid ghost/translucency. Optional search below dock (56dp), optional drawer button outside slots. Tablet centered with width caps; phone landscape vertical dock right/left setting. Activity can recreate on rotation and restore slots.
+- Tap opens, press scale 0.92 / 100ms ripple; hold then move for native local drag, release for menu. Drop app on icon creates/adds folder (max 16), drop outside occupied icon rejects rather than silently replacing. Explicit management can replace with confirmation. Folder open/rename/remove members/delete shortcut. Empty slots dashed only in edit mode. Custom accessibility actions move slots without drag; labels ellipsize and position spoken. Reorder uses 200ms easing; drawer incoming settles over 300ms with small overshoot; Android disabled animations respected. Individual secondary swipe-up action opt-in and configured per icon, separate from drawer swipe.
+- Uninstall broadcasts clear only affected primary-profile shortcuts/folder members without shifting others. Replacement state grays icon and adds indeterminate indicator, not a fabricated install percentage. No notification badge: real notification status would require sensitive Notification access, deliberately excluded after Play Protect blocked v2.7. No wallpaper access; dark opaque theme surface uses existing palette.
+- Dual Apps / profiles: use public LauncherApps.getProfiles and getActivityList for profiles explicitly exposed to launcher; primary component keys unchanged, additional keys use component + stable user serial. Badged app icons and P mark/label for additional profile; launch and shortcut/details route to that user, never fallback to primary for profile entries. Profile package changes invalidate scan. No root, hidden-profile permission, Accessibility, cross-user privilege or hidden APIs. Android/HyperOS may not expose Xiaomi Dual Apps; System & performance > Diagnostics reports visible profiles, profile apps and failures. Xiaomi describes Dual apps as managed-profile based: https://www.mi.com/global/support/article/KA-12531/ ; Android docs https://developer.android.com/reference/android/content/pm/LauncherApps .
+- 26 new DockUx32 checks +174 prior checks =200 JVM checks. Build/manifest/DEX/signature checked. Exact UI/gestures, tablet/landscape/RTL/font-scale behavior, Dual Apps visibility and Play Protect require physical testing. Tests do not certify notification badges, target app startup time, or 120 FPS.
+
+## Integrated drawer button 3.3
+- Screenshot feedback: drawer button mistakenly stood alone below the Dock, consuming a full 56dp row even with search disabled. Integrate the nine-dot button into the Dock alongside app/folder cells whenever Button or Both mode is selected. Swipe-only hides it. Button is an extra action cell, not a stored app slot, and cannot receive app/folder drops.
+- Maintain stable app slots, including visually empty cells outside edit mode; do not auto-reorder. On narrow/landscape layouts reserve space for the drawer button and adapt visible slot count (stored hidden positions retained) and icon size. Search below Dock remains a separate optional row; no empty button row when search is off.
+- 13 new DockButton checks +200 previous JVM checks =213. Build, manifest, DEX, certificate match; physical check on F7 for button position, accessibility and touch targets, drag/drop around dedicated button, 4/5/6 slots, landscape and search state.
+
+## Minimal dock 3.4
+- Remove Home dock header entirely, including DOCK / Kelola / Selesai and landscape Edit label; no replacement text occupies layout.
+- Edit remains available through Settings > Home & Dock > Edit Dock di Home, long press dock background, or long press dock app > Edit Dock. Press Back or leave Home to exit edit. Explicit Kelola aplikasi Dock is still available in Settings. Drag/drop and empty slot behavior retained.
+- Existing dock slots, icons, drawer button, Home search and preferences unchanged. 213 previous JVM checks plus static assertions that header view is absent and edit route exists. Physical layout test on F7 pending, no new permissions or service.
+
+## Home minimal 3.5
+- Tahan area kosong Home, jam, atau tulisan dot. untuk langsung membuka Pengaturan launcher. Tombol roda gigi di Home dan Drawer dihapus.
+- Long press ikon aplikasi tetap membuka menu ikon; tahan area Dock untuk edit Dock. Swipe tetap mengikuti pengaturan lama; pelepasan jari setelah membuka pengaturan tidak menekan kontrol di halaman baru.
+- Akses pengaturan melalui TalkBack: fokus pada tulisan dot. lalu gunakan aksi tekan lama.
+- Tidak ada ADB, Shizuku, Accessibility Service atau izin baru.
+
+## Customization & stability 3.6
+- Home & Dock: opsi sembunyikan jam dan tanggal. App Drawer: ukuran ikon kecil/normal/besar dan label independen. Tampilan: AMOLED Pure Black.
+- Aplikasi & data: berhenti merekam riwayat pembukaan aplikasi, hapus riwayat terpisah, bersihkan cache ikon tanpa reset layout.
+- Katalog aplikasi mempertahankan daftar terakhir saat scan gagal, retry terbatas dengan jeda, fallback label paket bila label aplikasi gagal. Pekerjaan refresh terjadwal dihentikan saat Activity pause. Reset dari Setup memuat ulang state launcher saat kembali.
+- Tidak ada izin baru. Uji fisik pada HyperOS belum dilakukan.
+
+## Battery optimization 3.7
+- Scan fallback hanya saat resume/event, 10 menit (normal) atau 30 menit (Hemat ekstra/Battery Saver Android). Event paket tetap menandai katalog kotor. Scan berhenti secara kooperatif saat Activity pause, tanpa membuang katalog sebelumnya.
+- Antrean decode ikon dibatalkan saat pause, permintaan surface lama dilepas, ikon siap tetap di-cache; hanya ikon belum siap pada surface aktif dimuat kembali. Tidak memangkas cache karena UI_HIDDEN biasa, hanya saat tekanan memori nyata.
+- Settings → Sistem & performa → Baterai: Hemat ekstra mematikan animasi Dot tanpa memaksa refresh rate atau mengubah pengaturan sistem. Battery Saver sistem dibaca saat resume.
+- Uji idle 60 detik adalah pengukuran CPU proses, scan, decode; sentuhan atau pause membatalkan. Tidak mengukur energi/mAh. Profiler frame berhenti ketika pause.
+- Tidak ada foreground service, wakelock, alarm/background job, jaringan, ataupun izin baru. Uji baterai fisik diperlukan; tidak mengklaim penghematan persentase.
+
+## Widget search 3.8
+- Settings → Aplikasi & data → Widget Home: pilihan widget dalam daftar native dengan pencarian nama widget, nama aplikasi dan package. Hasil terfilter langsung, jumlah hasil, kosong, dan tombol hapus pencarian.
+- Pilihan widget disimpan bersama identitas provider agar klik tetap benar setelah filter. Binding dan konfigurasi menggunakan persetujuan Android seperti sebelumnya. Tidak ada izin baru atau preview yang berat.
