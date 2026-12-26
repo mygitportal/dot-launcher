@@ -183,3 +183,4 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Belum diukur di perangkat; tidak ada klaim penghematan baterai.
 - Model jam: halaman Pengaturan > Jam dengan 7 model (Klasik, Tebal, Bertumpuk, Tengah tipis, Dot matrix, Analog, Ringkas) dan pratinjau. Tanpa timer tambahan; jam diperbarui per menit.
 - Backup/restore pengaturan lewat pemilih file Android (tanpa izin penyimpanan), maksimal 4 shortcut aplikasi langsung di panel tahan ikon, dan kalkulator offline di pencarian drawer.
+- Folder di drawer: tampil di tab Semua; isinya disembunyikan dari daftar tetapi tetap bisa dicari. Buat lewat tahan ikon > Masukkan ke folder. Ikut dalam backup.
