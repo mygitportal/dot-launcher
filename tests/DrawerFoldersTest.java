@@ -17,6 +17,14 @@ public final class DrawerFoldersTest {
         f.rename("4","");check(f.get("4").name.equals("Folder"),"blank name");
         f.delete("4");check(f.of("x")==null,"delete");
         check(!f.add("","n","a")&&!f.add("5","n",""),"invalid ignored");
+        DrawerFolders g=new DrawerFolders();g.add("1","A","x");g.add("2","B","y");
+        g.set("1","New",java.util.Arrays.asList("y","z"));
+        check(g.get("1").name.equals("New")&&g.get("1").apps.size()==2&&!g.get("1").apps.contains("x")&&g.get("2")==null,"set replaces and moves");
+        g.set("1","New",java.util.Collections.emptyList());check(g.get("1")==null,"empty selection deletes");
+        DockModel dock=new DockModel();dock.place("a",0,false);dock.folderDrop("b",0);dock.place("c",1,false);String id=dock.get(0);
+        dock.setFolderApps(id,java.util.Arrays.asList("b","c"));
+        check(dock.folder(id).apps.size()==2&&!dock.folder(id).apps.contains("a")&&dock.get(1).isEmpty(),"dock set moves from slot");
+        dock.setFolderApps(id,java.util.Collections.emptyList());check(dock.folder(id)==null&&dock.get(0).isEmpty(),"empty dock folder removed");
         System.out.println("DrawerFolders: "+n+" checks passed");
     }
 }

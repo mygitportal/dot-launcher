@@ -27,6 +27,17 @@ final class DockModel {
         for(Folder f:new ArrayList<>(folders.values()))if(f.apps.remove(key)){if(f.apps.isEmpty())remove(f.id);return true;}
         return false;
     }
+    /** Replaces a dock folder's members; apps move here from any other slot. */
+    boolean setFolderApps(String id,Collection<String> keys){
+        Folder f=folders.get(id);if(f==null||keys==null)return false;
+        f.apps.retainAll(keys);
+        for(String key:keys){
+            if(key==null||key.isEmpty()||key.startsWith(PREFIX)||f.apps.contains(key)||f.apps.size()>=MAX_FOLDER)continue;
+            remove(key);f.apps.add(key);
+        }
+        if(f.apps.isEmpty())remove(id);
+        return true;
+    }
     void restore(String[] data){Arrays.fill(slots,"");folders.clear();if(data==null)return;for(int i=0;i<Math.min(data.length,SIZE);i++){String k=data[i];if(k!=null&&!k.isEmpty()&&indexOf(k)<0)slots[i]=k;}}
     void restoreFolder(String id,String name,Collection<String> members){
         if(id==null||!id.startsWith(PREFIX)||indexOf(id)<0)return;

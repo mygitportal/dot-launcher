@@ -32,6 +32,18 @@ final class DrawerFolders {
         if(target==null){target=new Folder(id,clean(name));folders.put(id,target);}
         target.apps.add(app);return true;
     }
+    /** Replaces the membership in one step; an empty selection deletes the folder. */
+    void set(String id,String name,Collection<String> keys){
+        if(id==null||id.isEmpty()||keys==null)return;
+        Folder target=folders.get(id);
+        if(target==null){target=new Folder(id,clean(name));folders.put(id,target);}
+        target.name=clean(name);target.apps.retainAll(keys);
+        for(String key:keys){
+            if(key==null||key.isEmpty()||target.apps.contains(key)||target.apps.size()>=MAX_APPS)continue;
+            remove(key);target.apps.add(key);
+        }
+        if(target.apps.isEmpty())folders.remove(id);
+    }
     boolean remove(String app){
         boolean changed=false;
         for(Iterator<Folder> it=folders.values().iterator();it.hasNext();){Folder f=it.next();if(f.apps.remove(app)){changed=true;if(f.apps.isEmpty())it.remove();}}
