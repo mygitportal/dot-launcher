@@ -37,6 +37,7 @@ import static id.dot.launcher.Ui.R_PILL;
 import static id.dot.launcher.Ui.R_SM;
 import static id.dot.launcher.Ui.WHITE;
 import static id.dot.launcher.Ui.WRAP;
+import id.dot.launcher.AppIcons.Tile;
 
 public class MainActivity extends Activity {
     // Launcher parts. Shared state stays in this activity; each part reads it through its activity field.
@@ -44,6 +45,7 @@ public class MainActivity extends Activity {
     final BackupFiles backupFiles=new BackupFiles(this);
     final Wallpapers wallpapers=new Wallpapers(this);
     final Widgets widgets=new Widgets(this);
+    final AppIcons appIcons=new AppIcons(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     private String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -62,24 +64,24 @@ public class MainActivity extends Activity {
     volatile int workEpoch;
     private boolean extraSaver=false,systemSaver=false;
     private int abortedScans=0;
-    private long backgroundIconCancelled=0;
-    private final java.util.concurrent.atomic.AtomicLong iconDecodes=new java.util.concurrent.atomic.AtomicLong();
+    long backgroundIconCancelled=0;
+    final java.util.concurrent.atomic.AtomicLong iconDecodes=new java.util.concurrent.atomic.AtomicLong();
     private long idleStart=-1,idleCpu,idleDecodes;
     private int idleScans;
-    private final Runnable retryIconLoads=()->{if(visible&&!this.startupFailed&&!isDestroyed()){resumeVisibleIcons(root);resumeSheetIcons();}};
+    final Runnable retryIconLoads=()->{if(visible&&!this.startupFailed&&!isDestroyed()){appIcons.resumeVisibleIcons(root);appIcons.resumeSheetIcons();}};
     private final Runnable idleEnd=()->finishIdleTest();
     private long lastScanMillis=0; private int memoryTrims=0,scanFailures=0;
     private long prefsResetEpoch;
     private final Runnable delayedScan=()->{if(visible)refreshApps();};
     private int homeBuilds=0, drawerBuilds=0, appScans=0, lastSurface=-1;
-    private long iconHits=0,iconMisses=0,iconCancelled=0,iconRetained=0;
+    long iconHits=0,iconMisses=0,iconCancelled=0,iconRetained=0;
     private FrameStats captureStats; private HandlerThread metricThread; private Window.OnFrameMetricsAvailableListener metricListener;
     final Handler mainHandler=new Handler(Looper.getMainLooper());
     private ScrollView homeScroll,settingsScroll;
     private boolean reduceMotion, gestureCandidate, gestureDragging, consumeGesture, verticalCandidate, tabCandidate, tabDragging;
-    private boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
-    private boolean showClock=true,drawerLabels=true,recordHistory=true;private int savedClockStyle=-1;
-    private int drawerIconMode=LauncherOptions.NORMAL;
+    boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
+    boolean showClock=true,drawerLabels=true,recordHistory=true;private int savedClockStyle=-1;
+    int drawerIconMode=LauncherOptions.NORMAL;
     private int drawerAccess=DrawerAccess.BOTH;
     int themeMode=LauncherPalette.MIDNIGHT,tabDirection;
     private final DrawerTabs tabPositions=new DrawerTabs();
@@ -88,7 +90,7 @@ public class MainActivity extends Activity {
     final android.view.animation.Interpolator motionEase=new android.view.animation.PathInterpolator(.20f,.78f,.20f,1f);
     private int motionTransitions=0, motionSettles=0, gestureOpens=0,gestureCloses=0,tabSwipes=0;
     private final LinkedHashSet<String> recent=new LinkedHashSet<>();
-    private final LinkedHashSet<String> hidden=new LinkedHashSet<>();
+    final LinkedHashSet<String> hidden=new LinkedHashSet<>();
     AppWidgetHost widgetHost; AppWidgetManager widgetManager;
     int widgetId=-1,pendingWidgetId=-1,widgetHeight=140;
     static final int REQ_WIDGET_BIND=71,REQ_WIDGET_CONFIG=72,HOST_ID=181;
@@ -110,7 +112,7 @@ public class MainActivity extends Activity {
     };
     private void onProfilePackageChange(String pkg,UserHandle user){
         if(startupFailed||isDestroyed()||user==null||user.equals(android.os.Process.myUserHandle()))return;
-        appsDirty=true;iconGeneration++;drawerDataDirty=true;invalidatePackageIcons(pkg);
+        appsDirty=true;iconGeneration++;drawerDataDirty=true;appIcons.invalidatePackageIcons(pkg);
         mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);
     }
     boolean settingsOpen=false, settingsFromDrawer=false;
@@ -122,31 +124,31 @@ public class MainActivity extends Activity {
     private final ArrayList<DrawerFolders.Folder> folderTiles=new ArrayList<>();private String folderSignature="";
     private final ArrayList<App> apps=new ArrayList<>(), filtered=new ArrayList<>();
     private final HashMap<String,App> appByKey=new HashMap<>();
-    private final LinkedHashSet<String> favorites=new LinkedHashSet<>();
+    final LinkedHashSet<String> favorites=new LinkedHashSet<>();
     final ExecutorService loader=Executors.newSingleThreadExecutor();
     // Backup and image files may come from slow providers; they must not hold up app scans.
     final ExecutorService documents=Executors.newSingleThreadExecutor();
     static WeakReference<MainActivity> latest;
-    private final ThreadPoolExecutor iconLoader=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new LinkedBlockingQueue<Runnable>(96));
-    private final HashMap<String,Future<?>> pendingLoads=new HashMap<>();
+    final ThreadPoolExecutor iconLoader=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new LinkedBlockingQueue<Runnable>(96));
+    final HashMap<String,Future<?>> pendingLoads=new HashMap<>();
     private static final int MIB=1024*1024;
-    private volatile IconPack iconPack;
+    volatile IconPack iconPack;
     private int cacheLimit=24*MIB;
-    private final android.util.LruCache<String,Bitmap> iconCache=new android.util.LruCache<String,Bitmap>(24*MIB){
+    final android.util.LruCache<String,Bitmap> iconCache=new android.util.LruCache<String,Bitmap>(24*MIB){
         @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
     };
-    private final HashMap<String,ArrayList<WeakReference<ImageView>>> pendingIcons=new HashMap<>();
+    final HashMap<String,ArrayList<WeakReference<ImageView>>> pendingIcons=new HashMap<>();
     private boolean appsDirty=true, loadingApps=false, receiverRegistered=false, appsLoaded=false;
     private long lastAppScan=0;
-    private int iconGeneration=0;
+    int iconGeneration=0;
     private final BroadcastReceiver packageChanges=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
             if(startupFailed||isDestroyed())return;
             appsDirty=true;iconGeneration++;drawerDataDirty=true;
             String pkg=i.getData()==null?null:i.getData().getSchemeSpecificPart();
             // A changed icon pack affects every icon; a new instance drops its cached mapping.
-            IconPack pack=iconPack;if(pack!=null&&pack.pkg.equals(pkg)){iconPack=new IconPack(MainActivity.this,pkg);invalidatePackageIcons(null);}
-            else invalidatePackageIcons(pkg);
+            IconPack pack=iconPack;if(pack!=null&&pack.pkg.equals(pkg)){iconPack=new IconPack(MainActivity.this,pkg);appIcons.invalidatePackageIcons(null);}
+            else appIcons.invalidatePackageIcons(pkg);
             if(pkg!=null){
                 if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())){
                     if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))updatingPackages.add(pkg);else removeUninstalledDockApps(pkg);
@@ -159,7 +161,7 @@ public class MainActivity extends Activity {
     };
     android.content.SharedPreferences prefs;
     boolean drawer=false, showLabels=true, initialized=false, defaultAtRender=false, startupFailed=false;
-    private int columns=4, loadGeneration=0;
+    int columns=4, loadGeneration=0;
     private float downX, downY;
     private long downTime;
     private String lastQuery="";
@@ -239,12 +241,12 @@ public class MainActivity extends Activity {
             else if(root!=null&&!drawer&&!settingsOpen&&(defaultAtRender!=now||zoomChanged))showHome();
             else if(drawer&&drawerDataDirty)applyFilter(lastQuery);
             else if(!drawer&&!settingsOpen)renderFavorites();
-            resumeVisibleIcons(root);refreshApps();prebuildDrawer();
+            appIcons.resumeVisibleIcons(root);refreshApps();prebuildDrawer();
         }
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
-    @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);suspendIconWork();clearHeld();highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
+    @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);appIcons.suspendIconWork();clearHeld();highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
     @Override protected void onStop(){visible=false;if(!startupFailed)resetDrawerSearch();mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
@@ -279,7 +281,7 @@ public class MainActivity extends Activity {
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
         if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
             // Do not keep downloading/decoding icons for a detached surface.
-            if(screenHost.getChildCount()>0)releaseTileRequests(screenHost.getChildAt(0));
+            if(screenHost.getChildCount()>0)appIcons.releaseTileRequests(screenHost.getChildAt(0));
             mainHandler.removeCallbacks(retryIconLoads);
             screenHost.removeAllViews();
             if(next.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)next.getParent()).removeView(next);
@@ -287,7 +289,7 @@ public class MainActivity extends Activity {
         }
         wallpapers.applyBackdrop(next);
         if(lastSurface!=ui.surface()){lastSurface=ui.surface();getWindow().setBackgroundDrawable(new ColorDrawable(lastSurface));}
-        next.setAlpha(1f);next.setVisibility(View.VISIBLE);next.requestFocus();if(visible)resumeVisibleIcons(next);
+        next.setAlpha(1f);next.setVisibility(View.VISIBLE);next.requestFocus();if(visible)appIcons.resumeVisibleIcons(next);
     }
     private void setScreen(boolean isDrawer){
         // With a wallpaper, Home (and optionally the Drawer) is transparent over the host's backdrop. Still one attached screen.
@@ -299,10 +301,10 @@ public class MainActivity extends Activity {
         if(prebuilding){drawer=isDrawer;root=next;screen=layer;return;}
         activateScreen(next,isDrawer);
     }
-    void invalidateHome(){releaseTileRequests(pins);releaseTileRequests(dock);releaseTileRequests(recentRow);homeRoot=null;pins=null;dock=null;recentRow=null;homeScroll=null;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();}
+    void invalidateHome(){appIcons.releaseTileRequests(pins);appIcons.releaseTileRequests(dock);appIcons.releaseTileRequests(recentRow);homeRoot=null;pins=null;dock=null;recentRow=null;homeScroll=null;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();}
     void invalidateDrawer(){
         if(grid!=null&&lastQuery.trim().isEmpty())tabPositions.save(drawerFilter,grid.getFirstVisiblePosition());
-        releaseTileRequests(drawerRoot);resetMotion(drawerPage);drawerRoot=null;drawerDataDirty=true;filterChips.clear();filterIds.clear();categoryPicker=null;scrollRail=null;jumpButton=null;search=null;searchShell=null;searchGap=null;grid=null;drawerPage=null;emptyState=null;calcRow=null;adapter=null;resultCount=null;
+        appIcons.releaseTileRequests(drawerRoot);resetMotion(drawerPage);drawerRoot=null;drawerDataDirty=true;filterChips.clear();filterIds.clear();categoryPicker=null;scrollRail=null;jumpButton=null;search=null;searchShell=null;searchGap=null;grid=null;drawerPage=null;emptyState=null;calcRow=null;adapter=null;resultCount=null;
     }
     private void invalidateBoth(){invalidateHome();invalidateDrawer();}
     private boolean isDefault(){
@@ -498,7 +500,7 @@ public class MainActivity extends Activity {
         renderFavorites();
     }
     private void openDrawerFilter(int filter){showDrawer(false);if(search!=null&&!lastQuery.isEmpty())search.setText("");setFilter(filter);}
-    private App find(String key){return appByKey.get(key);}
+    App find(String key){return appByKey.get(key);}
     private int categoryOf(App app){Integer override=categoryOverrides.get(app.key());return override==null?app.category:override;}
     private void saveCategories(){
         JSONObject data=new JSONObject();try{for(Map.Entry<String,Integer> e:categoryOverrides.entrySet())data.put(e.getKey(),e.getValue());}catch(JSONException ignored){}
@@ -534,7 +536,7 @@ public class MainActivity extends Activity {
         String favoriteSignature=appSignature(selected);
         if(!favoriteSignature.equals(lastFavoriteRender)){
             lastFavoriteRender=favoriteSignature;
-            releaseTileRequests(pins);
+            appIcons.releaseTileRequests(pins);
             if(pins!=null){pins.removeAllViews();int rows=selected.size()>4?2:1;
                 for(int row=0;row<rows;row++){LinearLayout favoritesRow=ui.horizontal();for(int col=0;col<4;col++){int i=row*4+col;addHomeSlot(favoritesRow,i<selected.size()?selected.get(i):null);}pins.addView(favoritesRow,ui.lp(MATCH,WRAP));}}
         }
@@ -544,10 +546,10 @@ public class MainActivity extends Activity {
         for(String k:recent){App a=find(k);if(a!=null&&!hidden.contains(k)){recents.add(a);if(recents.size()==4)break;}}
         String recentSignature=appSignature(recents);
         if(recentSignature.equals(lastRecentRender))return;
-        lastRecentRender=recentSignature;releaseTileRequests(recentRow);recentRow.removeAllViews();
+        lastRecentRender=recentSignature;appIcons.releaseTileRequests(recentRow);recentRow.removeAllViews();
         int n=0;for(App a:recents){addHomeSlot(recentRow,a);n++;}
         if(n==0){TextView hint=ui.text(recordHistory?"Aplikasi yang dibuka lewat Dot muncul di sini.":"Pencatatan riwayat nonaktif. Aktifkan di Aplikasi & data.",13,MUTE,false);hint.setPadding(ui.dp(16),ui.dp(14),ui.dp(16),ui.dp(14));hint.setBackground(ui.rounded(ui.card(),R_MD));recentRow.addView(hint,ui.lp(MATCH,WRAP));}
-        else while(n++<4)recentRow.addView(new View(this),new LinearLayout.LayoutParams(0,tileHeight(true),1));
+        else while(n++<4)recentRow.addView(new View(this),new LinearLayout.LayoutParams(0,appIcons.tileHeight(true),1));
     }
     private void initializeDockFromFavorites(){
         if(dockInitialized)return;ArrayList<String> eligible=new ArrayList<>();for(String key:favorites)if(!hidden.contains(key))eligible.add(key);
@@ -571,7 +573,7 @@ public class MainActivity extends Activity {
         ArrayList<App> appsInDock=new ArrayList<>();for(String key:homeDock.snapshot()){App a=find(key);if(a!=null&&!hidden.contains(key))appsInDock.add(a);DockModel.Folder f=homeDock.folder(key);if(f!=null)for(String member:f.apps){App m=find(member);if(m!=null)appsInDock.add(m);}}
         String signature=homeDock.signature()+appSignature(appsInDock)+dockEdit+dockLabels+homeDock.limit()+updatingPackages;
         if(signature.equals(lastDockRender))return;lastDockRender=signature;
-        releaseTileRequests(dock);dock.removeAllViews();dockSlotViews.clear();highlightedDockSlot=-1;
+        appIcons.releaseTileRequests(dock);dock.removeAllViews();dockSlotViews.clear();highlightedDockSlot=-1;
         for(int i=0;i<homeDock.limit();i++){
             if(DrawerAccess.button(drawerAccess)&&i==DockLayout.buttonInsertion(homeDock.limit()))addDrawerSlot();
             App a=find(homeDock.get(i));if(a!=null&&hidden.contains(a.key()))a=null;addDockSlot(i,a);
@@ -591,14 +593,14 @@ public class MainActivity extends Activity {
                 LinearLayout folderIcon=ui.vertical();folderIcon.setGravity(Gravity.CENTER);folderIcon.setBackground(ui.kosmos()?ui.planet(false,false):ui.rounded(ui.folderPlate(),18));
                 for(int row=0;row<2;row++){LinearLayout pair=ui.horizontal();pair.setGravity(Gravity.CENTER);
                     for(int col=0;col<2;col++){int n=row*2+col;ImageView mini=new ImageView(this);mini.setScaleType(ImageView.ScaleType.FIT_CENTER);mini.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                        int size=ui.kosmos()?KosmosShapes.miniIcon(dockIconSize):Math.max(12,(dockIconSize-10)/2);pair.addView(mini,ui.lp(size,size));if(n<folder.apps.size()){App m=find(folder.apps.get(n));if(m!=null&&!hidden.contains(m.key()))bindIcon(mini,m);}}
+                        int size=ui.kosmos()?KosmosShapes.miniIcon(dockIconSize):Math.max(12,(dockIconSize-10)/2);pair.addView(mini,ui.lp(size,size));if(n<folder.apps.size()){App m=find(folder.apps.get(n));if(m!=null&&!hidden.contains(m.key()))appIcons.bindIcon(mini,m);}}
                     folderIcon.addView(pair,ui.lp(WRAP,WRAP));}
                 icon=folderIcon;
             }else if(a!=null){
                 ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 boolean updating=updatingPackages.contains(a.component.getPackageName());
                 if(updating||themeMode==LauncherPalette.MONO&&monoIcons)image.setColorFilter(GRAYSCALE);
-                if(updating)image.setAlpha(.55f);bindIcon(image,a);
+                if(updating)image.setAlpha(.55f);appIcons.bindIcon(image,a);
                 if(updating){FrameLayout box=new FrameLayout(this);box.addView(image,new FrameLayout.LayoutParams(MATCH,MATCH));ProgressBar busy=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);busy.setIndeterminate(true);busy.setIndeterminateTintList(ColorStateList.valueOf(ui.accent()));busy.setBackground(ui.rounded(ui.card(),9));busy.setPadding(ui.dp(2),ui.dp(2),ui.dp(2),ui.dp(2));FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(ui.dp(18),ui.dp(18),Gravity.BOTTOM|Gravity.RIGHT);box.addView(busy,bp);icon=box;}else icon=image;
             }else{TextView unavailable=ui.text("?",22,MUTE,true);unavailable.setGravity(Gravity.CENTER);unavailable.setBackground(ui.rounded(ui.card(),R_MD));icon=unavailable;}
             slot.addView(icon,ui.lp(dockIconSize,dockIconSize));String name=dockLabel(index);
@@ -802,14 +804,8 @@ public class MainActivity extends Activity {
             FrameLayout plus=new FrameLayout(this);GradientDrawable dash=new GradientDrawable();dash.setShape(GradientDrawable.OVAL);dash.setStroke(ui.dp(1),ui.palette().stroke,ui.dp(4),ui.dp(3));plus.setBackground(dash);
             plus.addView(ui.emptySlotMark(),new FrameLayout.LayoutParams(ui.dp(20),ui.dp(20),Gravity.CENTER));plus.setContentDescription("Tambah aplikasi favorit");ui.press(plus,24,()->openDrawerFilter(0));
             LinearLayout wrap=ui.vertical();wrap.setGravity(Gravity.CENTER);wrap.addView(plus,ui.lp(48,48));v=wrap;}
-        else {v=appTile(a,true);ui.press(v,()->launch(a,v));v.setOnLongClickListener(x->{appMenu(a);return true;});}
-        row.addView(v,new LinearLayout.LayoutParams(0,tileHeight(true),1));
-    }
-    private int drawerIconDp(){return LauncherOptions.iconDp(drawerIconMode,columns,getResources().getConfiguration().screenWidthDp);}
-    private int tileHeight(boolean home){
-        float font=getResources().getConfiguration().fontScale;
-        if(home)return ui.dp(!showLabels?63:84+14*Math.max(0f,font-1f));
-        return ui.dp(LauncherOptions.tileDp(drawerIconDp(),drawerLabels,font));
+        else {v=appIcons.appTile(a,true);ui.press(v,()->launch(a,v));v.setOnLongClickListener(x->{appMenu(a);return true;});}
+        row.addView(v,new LinearLayout.LayoutParams(0,appIcons.tileHeight(true),1));
     }
     private void showDrawer(boolean keyboard){
         if(dockEdit&&activeDockDrag==null){dockEdit=false;lastDockRender="";}
@@ -986,7 +982,7 @@ public class MainActivity extends Activity {
         if(old!=null&&old.getTag() instanceof FolderTile){cell=(LinearLayout)old;tile=(FolderTile)old.getTag();}
         else{
             tile=new FolderTile();cell=ui.vertical();cell.setGravity(Gravity.CENTER);cell.setPadding(ui.dp(2),ui.dp(4),ui.dp(2),ui.dp(3));
-            int size=drawerIconDp(),mini=ui.kosmos()?KosmosShapes.miniIcon(size):Math.max(10,(size-12)/2);
+            int size=appIcons.drawerIconDp(),mini=ui.kosmos()?KosmosShapes.miniIcon(size):Math.max(10,(size-12)/2);
             LinearLayout plate=ui.vertical();plate.setGravity(Gravity.CENTER);
             if(ui.kosmos()){plate.setBackground(ui.planet(false,true));plate.setForeground(ui.planet(true,true));}else plate.setBackground(ui.rounded(ui.folderPlate(),18));
             for(int row=0;row<2;row++){LinearLayout pair=ui.horizontal();pair.setGravity(Gravity.CENTER);
@@ -997,12 +993,12 @@ public class MainActivity extends Activity {
             cell.addView(plate,ui.lp(ui.kosmos()?KosmosShapes.planetWidth(size,LauncherOptions.columnContentDp(columns,getResources().getConfiguration().screenWidthDp)):size,size));
             tile.title=ui.text("",columns==5?11:12,WHITE,false);tile.title.setGravity(Gravity.CENTER);tile.title.setMaxLines(1);tile.title.setEllipsize(TextUtils.TruncateAt.END);tile.title.setPadding(ui.dp(1),ui.dp(7),ui.dp(1),0);cell.addView(tile.title,ui.lp(MATCH,WRAP));
             if(!drawerLabels)tile.title.setVisibility(View.GONE);
-            cell.setTag(tile);ui.pressScale(cell);cell.setLayoutParams(new AbsListView.LayoutParams(MATCH,tileHeight(false)));
+            cell.setTag(tile);ui.pressScale(cell);cell.setLayoutParams(new AbsListView.LayoutParams(MATCH,appIcons.tileHeight(false)));
         }
         ArrayList<App> members=folderApps(folder);
         for(int i=0;i<4;i++){
-            if(i<members.size()&&!(i==3&&members.size()>4))bindIcon(tile.icons[i],members.get(i));
-            else{releaseIconRequest(tile.icons[i]);tile.icons[i].setTag(null);tile.icons[i].setImageDrawable(null);}
+            if(i<members.size()&&!(i==3&&members.size()>4))appIcons.bindIcon(tile.icons[i],members.get(i));
+            else{appIcons.releaseIconRequest(tile.icons[i]);tile.icons[i].setTag(null);tile.icons[i].setImageDrawable(null);}
         }
         tile.more.setText(members.size()>4?"+"+(members.size()-3):"");tile.title.setText(folder.name);cell.setContentDescription("Folder "+folder.name+", "+members.size()+" aplikasi");return cell;
     }
@@ -1052,7 +1048,7 @@ public class MainActivity extends Activity {
             for(int c=0;c<columns;c++){
                 int i=r*columns+c;View cell;
                 if(i<members.size()){
-                    App a=members.get(i);Tile t=createTile(true);t.title.setVisibility(View.VISIBLE);bindTile(t,a);cell=t.view;
+                    App a=members.get(i);Tile t=appIcons.createTile(true);t.title.setVisibility(View.VISIBLE);appIcons.bindTile(t,a);cell=t.view;
                     ui.press(cell,()->{commit.run();ui.dismissSheet();launch(a);});cell.setOnLongClickListener(x->{commit.run();ui.dismissSheet();appMenu(a);return true;});
                 }else if(i==members.size()){
                     LinearLayout add=ui.vertical();add.setGravity(Gravity.CENTER);
@@ -1072,7 +1068,7 @@ public class MainActivity extends Activity {
         Window w=d.getWindow();
         if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setLayout(Math.min(screenWidth-ui.dp(40),ui.dp(420)),WRAP);w.setGravity(Gravity.CENTER);w.setDimAmount(.62f);
             w.setWindowAnimations(motionEnabled()?R.style.DotSheetFade:0);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
-        d.onClose=commit;d.setOnDismissListener(x->{commit.run();releaseTileRequests(box);if(activeSheet==d)activeSheet=null;});
+        d.onClose=commit;d.setOnDismissListener(x->{commit.run();appIcons.releaseTileRequests(box);if(activeSheet==d)activeSheet=null;});
         activeSheet=d;
         if(motionEnabled())box.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
             @Override public boolean onPreDraw(){
@@ -1116,7 +1112,7 @@ public class MainActivity extends Activity {
                     row.addView(ui.icon(R.drawable.ic_check,INK),ui.lp(24,24));
                 }
                 App app=matches.get(i);boolean on=selected.contains(app.key());
-                bindIcon((ImageView)row.getChildAt(0),app);((TextView)row.getChildAt(1)).setText(app.label);
+                appIcons.bindIcon((ImageView)row.getChildAt(0),app);((TextView)row.getChildAt(1)).setText(app.label);
                 ImageView check=(ImageView)row.getChildAt(2);GradientDrawable ring=new GradientDrawable();ring.setShape(GradientDrawable.OVAL);
                 if(on)ring.setColor(ui.accent());else ring.setStroke(ui.dp(2),ui.palette().stroke);check.setBackground(ring);check.setPadding(ui.dp(4),ui.dp(4),ui.dp(4),ui.dp(4));check.setImageAlpha(on?255:0);
                 row.setContentDescription(app.label+(on?", dipilih":""));return row;
@@ -1168,123 +1164,6 @@ public class MainActivity extends Activity {
         if(a==null||hidden.contains(a.key()))return;
         int score=a.searchable.score(q);if(score>=0)buckets.computeIfAbsent(score,k->new ArrayList<>()).add(a);
     }
-    private static final class IconState {
-        final String key;final int generation;boolean loaded;
-        IconState(String k,int g){key=k;generation=g;}
-    }
-    private static final class Tile {
-        final LinearLayout view; final ImageView icon; final TextView title;
-        Tile(LinearLayout v,ImageView i,TextView t){view=v;icon=i;title=t;}
-    }
-    private Tile createTile(boolean home){
-        LinearLayout cell=ui.vertical();cell.setGravity(Gravity.CENTER);cell.setPadding(ui.dp(2),ui.dp(4),ui.dp(2),ui.dp(3));
-        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription(null);
-        int size=home?52:drawerIconDp();cell.addView(image,ui.lp(size,size));
-        if(themeMode==LauncherPalette.MONO&&monoIcons)image.setColorFilter(GRAYSCALE);
-        TextView title=ui.text("",columns==5&&!home?11:12,WHITE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(ui.dp(1),ui.dp(7),ui.dp(1),0);cell.addView(title,ui.lp(MATCH,WRAP));
-        if(home?!showLabels:!drawerLabels)title.setVisibility(View.GONE);
-        ui.pressScale(cell);Tile tile=new Tile(cell,image,title);cell.setTag(tile);return tile;
-    }
-    private void bindTile(Tile t,App a){
-        if(!a.label.contentEquals(t.title.getText()))t.title.setText(a.label);
-        String desc=a.label+(favorites.contains(a.key())?", favorit":"");if(!desc.contentEquals(t.view.getContentDescription()==null?"":t.view.getContentDescription()))t.view.setContentDescription(desc);
-        bindIcon(t.icon,a);
-    }
-    private View appTile(App a,boolean home){
-        Tile t=createTile(home);bindTile(t,a);return t.view;
-    }
-    private void invalidatePackageIcons(String pkg){
-        for(String key:new ArrayList<>(iconCache.snapshot().keySet()))if(pkg==null||key.startsWith(pkg+"/"))iconCache.remove(key);
-        for(String key:new ArrayList<>(pendingIcons.keySet()))if(pkg==null||key.startsWith(pkg+"/")){
-            pendingIcons.remove(key);Future<?> task=pendingLoads.remove(key);if(task!=null&&task.cancel(false))iconCancelled++;
-        }
-        iconLoader.purge();
-        if(activeSheet!=null&&visible){mainHandler.removeCallbacks(retryIconLoads);mainHandler.postDelayed(retryIconLoads,180);}
-    }
-    private void resumeSheetIcons(){
-        Dialog d=activeSheet;if(d!=null&&d.isShowing()&&d.getWindow()!=null)resumeVisibleIcons(d.getWindow().getDecorView());
-    }
-    void releaseTileRequests(View v){
-        if(v instanceof ImageView)releaseIconRequest((ImageView)v);
-        else if(v instanceof android.view.ViewGroup){android.view.ViewGroup vg=(android.view.ViewGroup)v;for(int i=0;i<vg.getChildCount();i++)releaseTileRequests(vg.getChildAt(i));}
-    }
-    private void releaseIconRequest(ImageView view){
-        Object old=view.getTag();if(!(old instanceof IconState))return;
-        String key=((IconState)old).key;
-        ArrayList<WeakReference<ImageView>> waiting=pendingIcons.get(key);
-        if(waiting==null)return;
-        waiting.removeIf(r->r.get()==null||r.get()==view);
-        if(waiting.isEmpty()){pendingIcons.remove(key);Future<?> task=pendingLoads.remove(key);if(task!=null&&task.cancel(false)){iconCancelled++;iconLoader.purge();}}
-    }
-    private void suspendIconWork(){
-        for(Future<?> task:pendingLoads.values())if(task.cancel(false)){iconCancelled++;backgroundIconCancelled++;}
-        pendingLoads.clear();pendingIcons.clear();iconLoader.purge();
-    }
-    private void resumeVisibleIcons(View view){
-        if(!visible||view==null||!view.isAttachedToWindow())return;
-        if(view instanceof ImageView){
-            Object tag=view.getTag();if(!(tag instanceof IconState))return;
-            IconState state=(IconState)tag;
-            if(!state.loaded||state.generation!=iconGeneration){
-                App app=find(state.key);if(app!=null&&!hidden.contains(state.key))bindIcon((ImageView)view,app);
-            }
-        }else if(view instanceof ViewGroup){
-            ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)resumeVisibleIcons(group.getChildAt(i));
-        }
-    }
-    private void bindIcon(ImageView view,App a){
-        final String key=a.key();Object previous=view.getTag();
-        IconState old=previous instanceof IconState?(IconState)previous:null;
-        if(old!=null&&(!key.equals(old.key)||old.generation!=iconGeneration))releaseIconRequest(view);
-        // Keep an already-rendered icon after LRU eviction; only recycled / invalidated tiles reload.
-        if(old!=null&&key.equals(old.key)&&old.generation==iconGeneration&&old.loaded&&view.getDrawable()!=null){
-            iconCache.get(key);iconRetained++;return;
-        }
-        IconState state=new IconState(key,iconGeneration);view.setTag(state);
-        Bitmap hit=iconCache.get(key);
-        if(hit!=null){iconHits++;state.loaded=true;Drawable existing=view.getDrawable();if(!(existing instanceof BitmapDrawable)||((BitmapDrawable)existing).getBitmap()!=hit)view.setImageBitmap(hit);return;}
-        if(!visible){view.setImageDrawable(ui.rounded(ui.panel(),13));return;}
-        ArrayList<WeakReference<ImageView>> waiting=pendingIcons.get(key);
-        if(waiting!=null){
-            for(WeakReference<ImageView> ref:waiting)if(ref.get()==view)return;
-            view.setImageDrawable(ui.rounded(ui.panel(),13));waiting.add(new WeakReference<>(view));return;
-        }
-        iconMisses++;view.setImageDrawable(ui.rounded(ui.panel(),13));
-        waiting=new ArrayList<>();waiting.add(new WeakReference<>(view));pendingIcons.put(key,waiting);
-        final ArrayList<WeakReference<ImageView>> requests=waiting;
-        final int size=Math.max(96,Math.min(160,ui.dp(59)));final int epoch=workEpoch;final IconPack pack=iconPack;
-        try {Future<?> task=iconLoader.submit(()->{
-            Bitmap bitmap=null;
-            if(!BatteryPolicy.activeEpoch(visible,workEpoch,epoch))return;
-            iconDecodes.incrementAndGet();
-            try{
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                Drawable d=a.profileInfo!=null?a.profileInfo.getBadgedIcon(getResources().getDisplayMetrics().densityDpi):a.info.loadIcon(getPackageManager());if(d==null)d=getPackageManager().getDefaultActivityIcon();
-                if(pack!=null)try{bitmap=pack.render(a.component.flattenToString(),d,size);}
-                catch(OutOfMemoryError|StackOverflowError broken){android.util.Log.w("DotLauncher","Icon pack entry unusable",broken);bitmap=null;}
-                Canvas canvas;
-                if(bitmap!=null)canvas=new Canvas(bitmap);
-                else{
-                    bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);canvas=new Canvas(bitmap);
-                    int iw=Math.max(1,d.getIntrinsicWidth()),ih=Math.max(1,d.getIntrinsicHeight());float scale=Math.min((float)size/iw,(float)size/ih);
-                    int w=Math.round(iw*scale),h=Math.round(ih*scale);d.setBounds((size-w)/2,(size-h)/2,(size+w)/2,(size+h)/2);d.draw(canvas);
-                }
-                if(a.additional){android.graphics.Paint badge=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);float radius=size*.14f;badge.setColor(0xFF336CB8);canvas.drawCircle(size-radius,size-radius,radius,badge);badge.setColor(0xFFFFFFFF);badge.setTextAlign(android.graphics.Paint.Align.CENTER);badge.setTextSize(radius*1.2f);badge.setTypeface(Typeface.DEFAULT_BOLD);canvas.drawText("P",size-radius,size-radius-(badge.ascent()+badge.descent())/2,badge);}
-            }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Icon unavailable",ex);bitmap=null;}
-            final Bitmap result=bitmap;
-            runOnUiThread(()->{
-                if(isDestroyed()||startupFailed||pendingIcons.get(key)!=requests)return;
-                pendingIcons.remove(key);pendingLoads.remove(key);
-                if(result!=null)iconCache.put(key,result);
-                for(WeakReference<ImageView> ref:requests){
-                    ImageView target=ref.get();if(target==null||!(target.getTag() instanceof IconState))continue;
-                    IconState current=(IconState)target.getTag();if(!key.equals(current.key))continue;
-                    if(result!=null){current.loaded=true;target.setImageBitmap(result);}
-                    else{current.loaded=true;target.setImageResource(android.R.drawable.sym_def_app_icon);}
-                }
-            });
-        });pendingLoads.put(key,task);}catch(RejectedExecutionException ignored){pendingIcons.remove(key);pendingLoads.remove(key);if(visible){mainHandler.removeCallbacks(retryIconLoads);mainHandler.postDelayed(retryIconLoads,180);}}
-    }
     /** Letter grid instead of a long dialog list: every available letter is one tap away. */
     private void showAlphabetJump(){
         if(!drawer||settingsOpen||adapter==null||grid==null)return;
@@ -1334,9 +1213,9 @@ public class MainActivity extends Activity {
         @Override public int getItemViewType(int i){return i<folderTiles.size()?1:0;}
         public View getView(int p,View old,android.view.ViewGroup parent){
             if(p<folderTiles.size())return folderView(folderTiles.get(p),old);
-            Tile tile=old!=null&&old.getTag() instanceof Tile?(Tile)old.getTag():createTile(false);
-            if(tile.view.getLayoutParams()==null)tile.view.setLayoutParams(new AbsListView.LayoutParams(MATCH,tileHeight(false)));
-            bindTile(tile,filtered.get(p-folderTiles.size()));return tile.view;
+            Tile tile=old!=null&&old.getTag() instanceof Tile?(Tile)old.getTag():appIcons.createTile(false);
+            if(tile.view.getLayoutParams()==null)tile.view.setLayoutParams(new AbsListView.LayoutParams(MATCH,appIcons.tileHeight(false)));
+            appIcons.bindTile(tile,filtered.get(p-folderTiles.size()));return tile.view;
         }
     }
     void checkScanEpoch(int epoch){
@@ -1464,7 +1343,7 @@ public class MainActivity extends Activity {
         boolean pinned=favorites.contains(a.key()),docked=homeDock.containsApp(a.key());int dockIndex=homeDock.indexOf(a.key());
         LinearLayout body=ui.vertical();
         LinearLayout head=ui.horizontal();
-        ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);if(themeMode==LauncherPalette.MONO&&monoIcons)img.setColorFilter(GRAYSCALE);bindIcon(img,a);head.addView(img,ui.lp(48,48));
+        ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);if(themeMode==LauncherPalette.MONO&&monoIcons)img.setColorFilter(GRAYSCALE);appIcons.bindIcon(img,a);head.addView(img,ui.lp(48,48));
         LinearLayout words=ui.vertical();TextView name=ui.text(a.label,18,WHITE,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);ui.gap(words,4);
         words.addView(ui.text(AppCategories.label(categoryOf(a))+(a.additional?" · profil tambahan":"")+(pinned?" · favorit":""),13,MUTE,false));
         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.leftMargin=ui.dp(14);wp.rightMargin=ui.dp(8);head.addView(words,wp);
@@ -1550,7 +1429,7 @@ public class MainActivity extends Activity {
                 if(old instanceof LinearLayout&&old.getTag()instanceof TextView){row=(LinearLayout)old;img=(ImageView)row.getChildAt(0);label=(TextView)old.getTag();}
                 else{row=ui.horizontal();row.setPadding(ui.dp(4),0,ui.dp(4),0);row.setMinimumHeight(ui.dp(56));img=new ImageView(MainActivity.this);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);if(themeMode==LauncherPalette.MONO&&monoIcons)img.setColorFilter(GRAYSCALE);row.addView(img,ui.lp(36,36));
                     label=ui.text("",16,WHITE,false);label.setSingleLine(true);label.setEllipsize(TextUtils.TruncateAt.END);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,WRAP,1);p.leftMargin=ui.dp(14);row.addView(label,p);row.setTag(label);}
-                App app=matches.get(i);label.setText(app.label);row.setContentDescription(app.label);bindIcon(img,app);return row;
+                App app=matches.get(i);label.setText(app.label);row.setContentDescription(app.label);appIcons.bindIcon(img,app);return row;
             }
         };
         list.setAdapter(adapter);
@@ -1740,7 +1619,7 @@ public class MainActivity extends Activity {
             LinearLayout data=settingsCard(body,"DATA LOKAL");
             data.addView(ui.toggle("Catat aplikasi yang dibuka",recordHistory,(b,v)->{recordHistory=v;prefs.edit().putBoolean("record_history",v).apply();lastRecentRender="";invalidateHome();}),ui.lp(MATCH,WRAP));
             data.addView(ui.text("Nonaktifkan untuk berhenti mencatat pembukaan berikutnya. Riwayat lama bisa dihapus terpisah.",12,MUTE,false));
-            ui.settingRow(data,"Bersihkan cache ikon","Bangun ulang ikon; Dock dan pengaturan tetap tersimpan",()->{iconGeneration++;invalidatePackageIcons(null);invalidateBoth();drawerDataDirty=true;ui.toast("Cache ikon dibersihkan");});
+            ui.settingRow(data,"Bersihkan cache ikon","Bangun ulang ikon; Dock dan pengaturan tetap tersimpan",()->{iconGeneration++;appIcons.invalidatePackageIcons(null);invalidateBoth();drawerDataDirty=true;ui.toast("Cache ikon dibersihkan");});
             ui.settingRow(data,"Reset favorit","Kembalikan daftar favorit awal",()->ui.dialog().setTitle("Reset favorit Dot?").setMessage("Data aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{favorites.clear();seedFavorites();saveFavorites();drawerDataDirty=true;ui.toast("Favorit direset");}).show());
             ui.settingRow(data,"Hapus riwayat","Hanya riwayat yang dicatat Dot",()->ui.dialog().setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{recent.clear();prefs.edit().remove("recent").apply();drawerDataDirty=true;ui.toast("Riwayat Dot dihapus");}).show());
             data.addView(ui.text("Semua data pengaturan, favorit dan riwayat disimpan lokal. Dot tidak memiliki akses Internet.",12,MUTE,false));
@@ -1821,7 +1700,7 @@ public class MainActivity extends Activity {
         AlertDialog.Builder builder=ui.dialog().setTitle("Icon pack").setSingleChoiceItems(names,selected,(d,which)->{
             String pkg=which==0?"":keys.get(which-1);prefs.edit().putString("icon_pack",pkg).apply();
             iconPack=pkg.isEmpty()?null:new IconPack(this,pkg);
-            iconGeneration++;invalidatePackageIcons(null);invalidateBoth();d.dismiss();redisplaySettings();
+            iconGeneration++;appIcons.invalidatePackageIcons(null);invalidateBoth();d.dismiss();redisplaySettings();
         }).setNegativeButton("Batal",null);
         if(keys.isEmpty())ui.toast("Belum ada icon pack terpasang. Pasang icon pack format Nova/ADW.");
         builder.show();
