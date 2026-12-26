@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
         selectedCategory=prefs.getInt("selected_category",AppCategories.ALL);if(selectedCategory<AppCategories.ALL||selectedCategory>=AppCategories.COUNT)selectedCategory=AppCategories.ALL;
         try{JSONObject saved=new JSONObject(prefs.getString("category_overrides","{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()){String key=keys.next();int c=saved.optInt(key,-1);if(c>=0&&c<AppCategories.COUNT)categoryOverrides.put(key,c);}}catch(JSONException ignored){}
         columns=prefs.getInt("columns",4)==5?5:4;
-        smoothMotion=prefs.getBoolean("smooth_motion",true);wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
+        smoothMotion=prefs.getBoolean("smooth_motion",true);dockGlass=prefs.getBoolean("dock_glass",false);clockGlass=prefs.getBoolean("clock_glass",false);dockTransparency=Math.max(0,Math.min(100,prefs.getInt("dock_transparency",0)));wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
         initialized=prefs.getBoolean("fav_initialized",false);
         try{JSONArray a=new JSONArray(prefs.getString("favorites","[]"));for(int i=0;i<a.length()&&favorites.size()<8;i++)favorites.add(a.getString(i));}catch(JSONException ignored){}
         try{JSONArray a=new JSONArray(prefs.getString("recent","[]"));for(int i=0;i<a.length()&&recent.size()<12;i++)recent.add(a.getString(i));}catch(JSONException ignored){}
@@ -236,7 +236,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
     @Override protected void onPause(){visible=false;workEpoch++;dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);suspendIconWork();clearHeld();highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
-    @Override protected void onStop(){visible=false;mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
+    @Override protected void onStop(){visible=false;if(!startupFailed)resetDrawerSearch();mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
         if(request==50){defaultHomeKnown=false;showHome();return;}
@@ -422,8 +422,13 @@ public class MainActivity extends Activity {
         TextView v=text(s,14,fg,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(18),dp(12),dp(18),dp(12));v.setBackground(rounded(bg,R_PILL));v.setMinHeight(dp(48));press(v,R_PILL,click);return v;
     }
     private void gap(LinearLayout l,int height){l.addView(new View(this),lp(MATCH,height));}
+    /** A search is a one-off: the next visit to the drawer starts from the full list. */
+    private void resetDrawerSearch(){
+        if(search!=null&&search.length()>0){search.setText("");search.clearFocus();}
+        else if(!lastQuery.isEmpty()){lastQuery="";drawerDataDirty=true;}
+    }
     private void activateScreen(LinearLayout next,boolean isDrawer){
-        if(!isDrawer)clearHeld();resetMotion(screen);resetMotion(drawerPage);
+        if(!isDrawer){clearHeld();resetDrawerSearch();}resetMotion(screen);resetMotion(drawerPage);
         drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
         if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
@@ -545,6 +550,12 @@ public class MainActivity extends Activity {
         if(style==ClockStyle.DOTS){gap(block,8);View markLine=new View(this);markLine.setBackground(rounded(accent(),2));block.addView(markLine,lp(28,3));}
         return block;
     }
+    private Drawable glassOrFill(View owner,int color,int transparency,boolean glass,int corner){
+        int fill=(color&0xFFFFFF)|((100-transparency)*255/100<<24);
+        if(!glass)return rounded(fill,corner);
+        owner.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->v.invalidate());
+        return new GlassDrawable(owner,screenHost,wallpaperBlur,fill,wallpaperDim,dp(corner),Math.max(1,dp(1)));
+    }
     private void showHomeContent(){
         hideKeyboard();computeDockLayout();
         boolean defaultNow=isDefault();
@@ -569,7 +580,9 @@ public class MainActivity extends Activity {
         top.addView(wordmark,new LinearLayout.LayoutParams(0,WRAP,1));homeContent.addView(top,lp(MATCH,WRAP));
         if(showClock){
             gap(homeContent,16);
-            View timeBlock=clockBlock(clockStyle(),false);bindHomeSettingsLongPress(timeBlock);homeContent.addView(timeBlock,lp(MATCH,WRAP));gap(homeContent,20);
+            LinearLayout timeBlock=clockBlock(clockStyle(),false);
+            if(clockGlass){timeBlock.setPadding(dp(18),dp(16),dp(18),dp(16));timeBlock.setBackground(glassOrFill(timeBlock,card(),65,true,R_LG+4));}
+            bindHomeSettingsLongPress(timeBlock);homeContent.addView(timeBlock,lp(MATCH,WRAP));gap(homeContent,20);
         }else gap(homeContent,12);
         defaultAtRender=defaultNow;
         if(!defaultAtRender){
@@ -600,7 +613,7 @@ public class MainActivity extends Activity {
         gap(homeContent,8);
         LinearLayout dockArea=dockVertical?dockColumn:homeContent;
         dock=dockVertical?vertical():horizontal();dock.setGravity(Gravity.CENTER);dock.setPadding(dp(6),dp(4),dp(6),dp(4));
-        dock.setBackground(rounded(DockLayout.opaqueBlend(panel(),surface(),80),28));
+        dock.setBackground(glassOrFill(dock,DockLayout.opaqueBlend(panel(),surface(),80),dockTransparency,dockGlass,28));
         // Keep Home minimal. A background long press or Settings can enter edit mode.
         dock.setOnLongClickListener(v->{setDockEdit(!dockEdit);return true;});
         if(dockVertical){dockArea.addView(dock,new LinearLayout.LayoutParams(MATCH,0,1));}
@@ -619,7 +632,7 @@ public class MainActivity extends Activity {
         if(DrawerAccess.swipe(drawerAccess)&&!homeSearchEnabled&&!DrawerAccess.button(drawerAccess)){
             TextView hint=text("Geser ke atas untuk aplikasi",12,MUTE,false);hint.setGravity(Gravity.CENTER);endIcon(hint,R.drawable.ic_arrow_up,secondary());hint.setContentDescription("Geser ke atas untuk membuka laci aplikasi");hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,"Buka laci aplikasi"));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
-            homeContent.addView(hint,lp(MATCH,36));
+            hint.setGravity(Gravity.CENTER);LinearLayout.LayoutParams hintParams=lp(WRAP,36);hintParams.gravity=Gravity.CENTER_HORIZONTAL;homeContent.addView(hint,hintParams);
         }
         renderFavorites();
     }
@@ -1896,6 +1909,13 @@ public class MainActivity extends Activity {
             LinearLayout dockSettings=settingsCard(body,"DOCK");
             int max=DockLayout.maxSlots(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().smallestScreenWidthDp,dockVertical);
             settingRow(dockSettings,"Jumlah slot",""+requestedDockSlots+" slot · "+homeDock.limit()+" terlihat",()->{String[] values=new String[max-3];for(int j=0;j<values.length;j++)values[j]=(j+4)+" slot";dialog().setTitle("Jumlah slot Dock").setSingleChoiceItems(values,Math.max(0,Math.min(values.length-1,requestedDockSlots-4)),(d,idx)->{requestedDockSlots=idx+4;prefs.edit().putInt("dock_count",requestedDockSlots).apply();computeDockLayout();invalidateHome();d.dismiss();redisplaySettings();}).setNegativeButton("Batal",null).show();});
+            final TextView dockLevel=text("Transparansi Dock "+dockTransparency+"%",15,WHITE,false);dockLevel.setPadding(0,dp(12),0,0);dockSettings.addView(dockLevel,lp(MATCH,WRAP));
+            dockSettings.addView(slider("Transparansi Dock",100,dockTransparency,value->dockLevel.setText("Transparansi Dock "+value+"%"),value->{dockTransparency=value;prefs.edit().putInt("dock_transparency",value).apply();invalidateHome();}),lp(MATCH,WRAP));
+            dockSettings.addView(toggle("Efek kaca Dock",dockGlass,(b,v)->{
+                dockGlass=v;SharedPreferences.Editor edit=prefs.edit().putBoolean("dock_glass",v);
+                // A fully opaque dock would hide the glass, so start from a visible level.
+                if(v&&dockTransparency==0){dockTransparency=55;edit.putInt("dock_transparency",dockTransparency);}
+                edit.apply();invalidateHome();redisplaySettings();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Label ikon Dock",dockLabels,(b,v)->{dockLabels=v;prefs.edit().putBoolean("dock_labels",v).apply();invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Dock landscape di kiri",dockLeft,(b,v)->{dockLeft=v;prefs.edit().putBoolean("dock_left",v).apply();invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Aksi kedua swipe up ikon",dockSecondary,(b,v)->{dockSecondary=v;prefs.edit().putBoolean("dock_secondary",v).apply();}),lp(MATCH,WRAP));
@@ -1988,6 +2008,8 @@ public class MainActivity extends Activity {
         }else if(settingsPage==6){
             LinearLayout general=settingsCard(body,"JAM DI HOME");
             general.addView(toggle("Tampilkan jam dan tanggal",showClock,(b,v)->{showClock=v;prefs.edit().putBoolean("show_clock",v).apply();invalidateHome();}),lp(MATCH,WRAP));
+            general.addView(toggle("Efek kaca pada jam",clockGlass,(b,v)->{clockGlass=v;prefs.edit().putBoolean("clock_glass",v).apply();invalidateHome();}),lp(MATCH,WRAP));
+            general.addView(text(wallpaperBitmap==null?"Efek kaca paling terlihat setelah memasang wallpaper di Tampilan.":"Berlaku untuk semua model jam di Home.",12,MUTE,false));
             body.addView(sectionTitle("MODEL JAM"));gap(body,8);
             for(int i=0;i<ClockStyle.NAMES.length;i++){
                 final int style=i;boolean selected=clockStyle()==i;
@@ -2113,10 +2135,10 @@ public class MainActivity extends Activity {
     private void loadWallpaperAsync(){
         final java.io.File file=wallpaperFile();if(!file.exists())return;
         loader.execute(()->{
-            Bitmap loaded=null;
-            try{loaded=android.graphics.BitmapFactory.decodeFile(file.getPath());}catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper unavailable",e);}
-            final Bitmap result=loaded;
-            runOnUiThread(()->{if(result==null||isFinishing()||isDestroyed()||startupFailed)return;wallpaperBitmap=result;refreshWallpaperUi();});
+            Bitmap loaded=null,soft=null;
+            try{loaded=android.graphics.BitmapFactory.decodeFile(file.getPath());if(loaded!=null)soft=blurredCopy(loaded);}catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper unavailable",e);}
+            final Bitmap result=loaded,blur=soft;
+            runOnUiThread(()->{if(result==null||isFinishing()||isDestroyed()||startupFailed)return;wallpaperBitmap=result;wallpaperBlur=blur;refreshWallpaperUi();});
         });
     }
     private void pickWallpaper(){
@@ -2124,7 +2146,7 @@ public class MainActivity extends Activity {
         catch(RuntimeException e){toast("Pemilih gambar tidak tersedia.");}
     }
     private void removeWallpaper(){
-        wallpaperFile().delete();wallpaperBitmap=null;refreshWallpaperUi();toast("Wallpaper dihapus");
+        wallpaperFile().delete();wallpaperBitmap=null;wallpaperBlur=null;refreshWallpaperUi();toast("Wallpaper dihapus");
     }
     /** Reads the picked image off the main thread, crops it to the screen shape and keeps a private copy. */
     private void setWallpaper(Uri uri){
@@ -2132,7 +2154,7 @@ public class MainActivity extends Activity {
         final int shortSide=Math.min(metrics.widthPixels,metrics.heightPixels),longSide=Math.max(metrics.widthPixels,metrics.heightPixels);
         toast("Memproses gambar…");
         loader.execute(()->{
-            Bitmap result=null;
+            Bitmap result=null,soft=null;
             try{
                 android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
                 try(java.io.InputStream in=getContentResolver().openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(in,null,bounds);}
@@ -2154,16 +2176,34 @@ public class MainActivity extends Activity {
                 java.io.File temp=new java.io.File(getFilesDir(),"wallpaper.tmp");
                 try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){cropped.compress(Bitmap.CompressFormat.JPEG,90,out);}
                 if(!temp.renameTo(wallpaperFile()))throw new java.io.IOException("Cannot save");
-                result=cropped;
+                result=cropped;soft=blurredCopy(cropped);
             }catch(Exception|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper failed",e);}
-            final Bitmap saved=result;
+            final Bitmap saved=result,blur=soft;
             runOnUiThread(()->{
                 if(isFinishing()||isDestroyed()||startupFailed)return;
                 if(saved==null){toast("Gambar tidak bisa dipakai. Coba gambar lain.");return;}
-                wallpaperBitmap=saved;refreshWallpaperUi();toast("Wallpaper dipasang");
+                wallpaperBitmap=saved;wallpaperBlur=blur;refreshWallpaperUi();toast("Wallpaper dipasang");
             });
         });
     }
+    private SeekBar slider(String description,int max,int value,java.util.function.IntConsumer onMove,java.util.function.IntConsumer onDone){
+        SeekBar bar=new SeekBar(this);bar.setMax(max);bar.setProgress(value);bar.setContentDescription(description);bar.setMinimumHeight(dp(48));
+        bar.setProgressTintList(ColorStateList.valueOf(accent()));bar.setThumbTintList(ColorStateList.valueOf(accent()));bar.setProgressBackgroundTintList(ColorStateList.valueOf(palette().stroke));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar b,int progress,boolean fromUser){onMove.accept(progress);}
+            @Override public void onStartTrackingTouch(SeekBar b){}
+            @Override public void onStopTrackingTouch(SeekBar b){onDone.accept(b.getProgress());}
+        });
+        return bar;
+    }
+    /** Small blurred copy used behind glass panels. Built once per wallpaper on the loader thread. */
+    private static Bitmap blurredCopy(Bitmap source){
+        int w=Math.max(1,source.getWidth()/8),h=Math.max(1,source.getHeight()/8);
+        Bitmap small=Bitmap.createScaledBitmap(source,w,h,true);int[] pixels=new int[w*h];small.getPixels(pixels,0,w,0,0,w,h);
+        BoxBlur.blur(pixels,w,h,3);return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
+    }
+    private Bitmap wallpaperBlur;
+    private boolean dockGlass,clockGlass;private int dockTransparency;
     private void chooseIconPack(){
         LinkedHashMap<String,String> installed=IconPack.installed(getPackageManager());
         ArrayList<String> keys=new ArrayList<>(installed.keySet());
