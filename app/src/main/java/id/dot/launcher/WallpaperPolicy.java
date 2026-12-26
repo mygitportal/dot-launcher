@@ -4,6 +4,13 @@ package id.dot.launcher;
 final class WallpaperPolicy {
     static final int MAX_DIM=80,DEFAULT_DIM=45;
     private WallpaperPolicy(){}
+    /** The backdrop is drawn slightly enlarged so it can shift without showing an edge. */
+    static final float PARALLAX_ZOOM=1.06f,PARALLAX_FACTOR=.25f;
+    static float parallaxLimit(int heightPx,float zoom){return Math.max(0,heightPx*(zoom-1)/2f);}
+    /** Backdrop shift for a screen translation: same direction, slower, never past the overscan. */
+    static float parallax(float translationPx,int heightPx,float zoom){
+        float limit=parallaxLimit(heightPx,zoom);return Math.max(-limit,Math.min(limit,translationPx*PARALLAX_FACTOR));
+    }
     static int clampDim(int percent){return Math.max(0,Math.min(MAX_DIM,percent));}
     static int alpha(int percent){return clampDim(percent)*255/100;}
     /** Center-crop region {x,y,w,h} of the source that has the destination's aspect ratio. */

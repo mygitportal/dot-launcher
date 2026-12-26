@@ -14,6 +14,13 @@ final class SpaceBackdrop {
         glow(c,p,w*.05f,h*.58f,w*.9f,0x221C7FA6);
         glow(c,p,w*.6f,h*1.04f,w*1.1f,0x48357FD0);
         p.setShader(null);
+        // Two faint orbits across the upper sky, one with a small planet on it.
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,density));
+        c.save();c.rotate(-18,w*.7f,h*.3f);
+        p.setColor(0x2E7CC4FF);c.drawOval(w*-.05f,h*.18f,w*1.45f,h*.42f,p);
+        p.setColor(0x1C7CC4FF);c.drawOval(w*-.35f,h*.1f,w*1.75f,h*.5f,p);
+        p.setStyle(Paint.Style.FILL);p.setColor(0x997CC4FF);c.drawCircle(w*1.12f,h*.24f,3*density,p);
+        c.restore();
         for(StarField.Star s:StarField.generate(320,1977L)){
             int alpha=Math.round(s.glow*255);
             if(s.size>1.2f){p.setColor(Color.argb(alpha/6,124,196,255));c.drawCircle(s.x*w,s.y*h,s.size*density*2.6f,p);}
