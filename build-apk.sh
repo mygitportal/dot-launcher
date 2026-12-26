@@ -13,10 +13,12 @@ sed 's/<manifest /<manifest package="id.dot.launcher" android:versionCode="23" a
 mapfile -t SOURCES < <(find app/src/main/java "$OUT/res" -name '*.java')
 javac -source 8 -target 8 -bootclasspath "$PL:$BT/core-lambda-stubs.jar" -d "$OUT/classes" "${SOURCES[@]}"
 mapfile -t CLASSES < <(find "$OUT/classes" -name '*.class')
-"$BT/d8" --lib "$PL" --min-api 26 --output "$OUT/dex" "${CLASSES[@]}"
+"$BT/d8" --release --lib "$PL" --min-api 26 --output "$OUT/dex" "${CLASSES[@]}"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 (cd "$OUT/dex" && zip -q ../unsigned.apk classes.dex)
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+# DOT_UNSIGNED_ONLY=1 stops here: CI and the release build job never see a signing key.
+if [[ "${DOT_UNSIGNED_ONLY:-}" == 1 ]]; then echo "Unsigned APK: $OUT/aligned.apk"; exit 0; fi
 : "${DOT_KEYSTORE:?Set DOT_KEYSTORE to your own keystore path}"
 : "${DOT_KEY_ALIAS:?Set DOT_KEY_ALIAS to the alias}"
 # apksigner prompts for passwords unless DOT_KEYSTORE_PASSWORD / DOT_KEY_PASSWORD are set.
