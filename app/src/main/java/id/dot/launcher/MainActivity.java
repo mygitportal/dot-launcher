@@ -201,6 +201,7 @@ public class MainActivity extends Activity {
         screenHost=new FrameLayout(this);screenHost.setBackgroundColor(surface());screenHost.setLayoutTransition(null);screenHost.setOnDragListener(this::handleDockDrag);loadWallpaperAsync();
 
         setContentView(screenHost);
+        drawBehindSystemBars();
         showHome();
         IntentFilter changes=new IntentFilter();
         changes.addAction(Intent.ACTION_PACKAGE_ADDED);changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
@@ -222,7 +223,7 @@ public class MainActivity extends Activity {
         TextView details=text(message,13,WHITE,false);details.setTextIsSelectable(true);body.addView(details,lp(MATCH,WRAP));gap(body,18);
         body.addView(pill("Salin detail",INK,GREEN,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot Launcher error",message));toast("Detail disalin");}),lp(MATCH,WRAP));gap(body,12);
         body.addView(pill("Pilih launcher sistem",WHITE,0xFF20283A,()->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception e){openSettings();}}),lp(MATCH,WRAP));
-        sc.addView(body);setContentView(sc);
+        sc.addView(body);if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(true);else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);getWindow().setStatusBarColor(INK);getWindow().setNavigationBarColor(INK);setContentView(sc);
     }
     @Override protected void onResume(){
         super.onResume();if(prefs!=null&&prefs.getLong("reset_epoch",0)!=prefsResetEpoch){recreate();return;}if(startupFailed)return;
@@ -317,7 +318,7 @@ public class MainActivity extends Activity {
         DotDialog(){super(MainActivity.this,dialogStyle(themeMode));}
         @Override public AlertDialog create(){AlertDialog d=super.create();d.setOnShowListener(x->styleDialog(d));return d;}
     }
-    static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled}[LauncherPalette.sanitize(theme)];}
+    static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos}[LauncherPalette.sanitize(theme)];}
     private AlertDialog.Builder dialog(){return new DotDialog();}
     private void styleDialog(AlertDialog d){
         Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(card(),R_LG),dp(16)));
@@ -448,7 +449,8 @@ public class MainActivity extends Activity {
             if(next.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)next.getParent()).removeView(next);
             screenHost.addView(next,new FrameLayout.LayoutParams(MATCH,MATCH));screenHost.requestLayout();
         }
-        if(lastSurface!=surface()){lastSurface=surface();applyBackdrop();getWindow().setStatusBarColor(lastSurface);getWindow().setNavigationBarColor(lastSurface);getWindow().setBackgroundDrawable(new ColorDrawable(lastSurface));}
+        applyBackdrop(next);
+        if(lastSurface!=surface()){lastSurface=surface();getWindow().setBackgroundDrawable(new ColorDrawable(lastSurface));}
         next.setAlpha(1f);next.setVisibility(View.VISIBLE);next.requestFocus();if(visible)resumeVisibleIcons(next);
     }
     private void setScreen(boolean isDrawer){
@@ -524,7 +526,7 @@ public class MainActivity extends Activity {
             return true;
         });
     }
-    private int clockStyle(){return ClockStyle.resolve(savedClockStyle,themeMode==LauncherPalette.MONO);}
+    private int clockStyle(){return ClockStyle.resolve(savedClockStyle,themeMode==LauncherPalette.MONO,themeMode==LauncherPalette.KOSMOS);}
     private TextClock clockText(TextClock view,String format12,String format24,float size,int color){
         view.setFormat12Hour(format12);view.setFormat24Hour(format24);view.setTextSize(size);view.setTextColor(color);view.setIncludeFontPadding(false);return view;
     }
@@ -532,7 +534,7 @@ public class MainActivity extends Activity {
     private LinearLayout clockBlock(int style,boolean preview){
         float scale=preview?.55f:dockVertical?.7f:1f;
         LinearLayout block=vertical();block.setPadding(dp(4),0,dp(4),0);
-        boolean centered=style==ClockStyle.CENTER||style==ClockStyle.ANALOG;
+        boolean centered=style==ClockStyle.CENTER||style==ClockStyle.ANALOG||style==ClockStyle.ORBIT;
         if(centered)block.setGravity(Gravity.CENTER_HORIZONTAL);
         TextClock date=clockText(new TextClock(this),"EEEE, d MMMM","EEEE, d MMMM",preview?12:15,secondary());
         if(centered)date.setGravity(Gravity.CENTER);
@@ -540,6 +542,21 @@ public class MainActivity extends Activity {
         if(style==ClockStyle.ANALOG){
             time=clockText(new AnalogClock(this,primary(),accent(),secondary()),"h:mm","HH:mm",1,primary());
             int size=Math.round(160*scale);block.addView(time,lp(size,size));gap(block,10);block.addView(date,lp(MATCH,WRAP));
+            return block;
+        }
+        if(style==ClockStyle.ORBIT){
+            int size=Math.round(184*scale);block.addView(clockText(new OrbitClock(this,0xFFFFD27A,accent(),primary(),secondary()&0x00FFFFFF|0x66000000),"h:mm","HH:mm",1,primary()),lp(size,size));gap(block,10);
+            // Digits under the orbits so the time can be read at a glance.
+            time=clockText(new TextClock(this),"h:mm","HH:mm",preview?18:28,primary());time.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));time.setGravity(Gravity.CENTER);block.addView(time,lp(MATCH,WRAP));gap(block,6);block.addView(date,lp(MATCH,WRAP));
+            return block;
+        }
+        if(style==ClockStyle.MOON){
+            block.addView(date,lp(MATCH,WRAP));gap(block,8);LinearLayout row=horizontal();
+            time=clockText(new TextClock(this),"h:mm","HH:mm",64*scale,primary());time.setTypeface(Typeface.create("sans-serif-thin",Typeface.NORMAL));row.addView(time,new LinearLayout.LayoutParams(0,WRAP,1));
+            double phase=MoonPhase.fraction(System.currentTimeMillis());MoonView moon=new MoonView(this,0xFFE8EEF8,DockLayout.opaqueBlend(secondary(),surface(),22));
+            String phaseName=MoonPhase.name(phase)+" · "+Math.round(MoonPhase.illumination(phase)*100)+"%";moon.setContentDescription(phaseName);
+            int size=Math.round(64*scale);row.addView(moon,lp(size,size));block.addView(row,lp(MATCH,WRAP));gap(block,6);
+            TextView label=text(phaseName,preview?11:13,MUTE,false);label.setGravity(Gravity.END);block.addView(label,lp(MATCH,WRAP));
             return block;
         }
         if(style==ClockStyle.COMPACT){
@@ -563,7 +580,7 @@ public class MainActivity extends Activity {
         int fill=(color&0xFFFFFF)|((100-transparency)*255/100<<24);
         if(!glass)return rounded(fill,corner);
         owner.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->v.invalidate());
-        return new GlassDrawable(owner,screenHost,wallpaperBlur,fill,wallpaperDim,dp(corner),Math.max(1,dp(1)));
+        return new GlassDrawable(owner,screenHost,wallpaperBitmap!=null?wallpaperBlur:backdropBitmap()!=null?spaceBlur:null,fill,backdropDim(),dp(corner),Math.max(1,dp(1)));
     }
     private void showHomeContent(){
         hideKeyboard();computeDockLayout();
@@ -620,6 +637,11 @@ public class MainActivity extends Activity {
         bindHomeSettingsLongPress(body);
         content.addView(body);homeContent.addView(content,new LinearLayout.LayoutParams(MATCH,0,1));
         gap(homeContent,8);
+        if(DrawerAccess.swipe(drawerAccess)&&!homeSearchEnabled&&!DrawerAccess.button(drawerAccess)){
+            TextView hint=text("Geser ke atas untuk aplikasi",12,MUTE,false);hint.setGravity(Gravity.CENTER);endIcon(hint,R.drawable.ic_arrow_up,secondary());hint.setContentDescription("Geser ke atas untuk membuka laci aplikasi");hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,"Buka laci aplikasi"));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
+            hint.setGravity(Gravity.CENTER);LinearLayout.LayoutParams hintParams=lp(WRAP,36);hintParams.gravity=Gravity.CENTER_HORIZONTAL;homeContent.addView(hint,hintParams);
+        }
         LinearLayout dockArea=dockVertical?dockColumn:homeContent;
         dock=dockVertical?vertical():horizontal();dock.setGravity(Gravity.CENTER);dock.setPadding(dp(6),dp(4),dp(6),dp(4));
         dock.setBackground(glassOrFill(dock,DockLayout.opaqueBlend(panel(),surface(),80),dockTransparency,dockGlass,28));
@@ -637,11 +659,6 @@ public class MainActivity extends Activity {
             finder.addView(icon(R.drawable.ic_search,secondary()),lp(20,20));
             TextView find=text("Cari aplikasi",15,MUTE,false);find.setGravity(Gravity.CENTER_VERTICAL);find.setPadding(dp(12),0,0,0);finder.addView(find,new LinearLayout.LayoutParams(0,dp(56),1));
             finder.setContentDescription("Cari aplikasi");press(finder,R_PILL+4,()->showDrawer(true));homeContent.addView(finder,lp(MATCH,56));
-        }
-        if(DrawerAccess.swipe(drawerAccess)&&!homeSearchEnabled&&!DrawerAccess.button(drawerAccess)){
-            TextView hint=text("Geser ke atas untuk aplikasi",12,MUTE,false);hint.setGravity(Gravity.CENTER);endIcon(hint,R.drawable.ic_arrow_up,secondary());hint.setContentDescription("Geser ke atas untuk membuka laci aplikasi");hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,"Buka laci aplikasi"));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
-            hint.setGravity(Gravity.CENTER);LinearLayout.LayoutParams hintParams=lp(WRAP,36);hintParams.gravity=Gravity.CENTER_HORIZONTAL;homeContent.addView(hint,hintParams);
         }
         renderFavorites();
     }
@@ -1915,8 +1932,8 @@ public class MainActivity extends Activity {
             LinearLayout banner=vertical();banner.setPadding(dp(20),dp(18),dp(20),dp(18));banner.setBackground(rounded(panel(),R_LG));
             SpannableString word=new SpannableString("dot.");word.setSpan(new android.text.style.ForegroundColorSpan(accent()),3,4,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             TextView mark=text("",28,WHITE,true);mark.setText(word);banner.addView(mark);gap(banner,8);
-            banner.addView(text("Versi 3.8 · Native Android · Offline",13,MUTE,false));gap(banner,4);
-            banner.addView(text((appsLoaded?apps.size()+" aplikasi":"Memuat aplikasi…")+" · Tema "+(new String[]{"Midnight","Forest","Dot Mono","AMOLED"}[LauncherPalette.sanitize(themeMode)]),13,MUTE,false));
+            banner.addView(text("Versi 3.9 beta · Native Android · Offline",13,MUTE,false));gap(banner,4);
+            banner.addView(text((appsLoaded?apps.size()+" aplikasi":"Memuat aplikasi…")+" · Tema "+(new String[]{"Midnight","Forest","Dot Mono","AMOLED","Kosmos"}[LauncherPalette.sanitize(themeMode)]),13,MUTE,false));
             body.addView(banner,lp(MATCH,WRAP));gap(body,20);
             int[] icons={0,R.drawable.ic_home,R.drawable.ic_apps,R.drawable.ic_palette,R.drawable.ic_layers,R.drawable.ic_tune,R.drawable.ic_clock};
             LinearLayout hub=vertical();hub.setBackground(rounded(card(),R_LG));hub.setPadding(dp(8),dp(6),dp(8),dp(6));
@@ -1978,7 +1995,7 @@ public class MainActivity extends Activity {
             settingRow(cats,"Reset kategori manual","Kembali ke kategori otomatis",()->dialog().setTitle("Reset kategori manual?").setMessage("Aplikasi dan favorit tetap ada.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{categoryOverrides.clear();saveCategories();drawerDataDirty=true;toast("Kategori direset");}).show());
         }else if(settingsPage==3){
             LinearLayout themes=settingsCard(body,"TEMA");
-            String[] names={"Midnight","Forest","Dot Mono · Nothing-inspired","AMOLED · Pure Black"};
+            String[] names={"Midnight","Forest","Dot Mono · Nothing-inspired","AMOLED · Pure Black","Kosmos · Biru angkasa"};
             for(int i=0;i<names.length;i++){
                 final int value=i;LauncherPalette preview=LauncherPalette.get(i);LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
                 // Swatch previews the real palette: surface, a card stripe and the accent dot.
@@ -2010,6 +2027,7 @@ public class MainActivity extends Activity {
                 wall.addView(bar,lp(MATCH,WRAP));
                 wall.addView(toggle("Tampilkan di Drawer",wallpaperInDrawer,(b,v)->{wallpaperInDrawer=v;prefs.edit().putBoolean("wallpaper_drawer",v).apply();invalidateDrawer();}),lp(MATCH,WRAP));
             }
+            if(themeMode==LauncherPalette.KOSMOS)wall.addView(text(wallpaperBitmap==null?"Tema Kosmos memakai latar bintang bawaan.":"Hapus wallpaper untuk melihat latar bintang Kosmos.",13,MUTE,false),lp(MATCH,WRAP));
             settingRow(wall,wallpaperBitmap==null?"Pilih gambar":"Ganti gambar","Dari galeri; disalin ke penyimpanan Dot saja",this::pickWallpaper);
             if(wallpaperBitmap!=null)settingRow(wall,"Hapus wallpaper","Kembali ke warna tema",this::removeWallpaper);
             wall.addView(text("Berlaku di Home. Wallpaper sistem dan live wallpaper tidak dipakai. Naikkan kegelapan jika teks sulit dibaca.",12,MUTE,false));
@@ -2071,7 +2089,7 @@ public class MainActivity extends Activity {
             settingRow(perf,"Hasil pengukuran","Laporan frame time, scan dan cache",this::showPerformanceReport);
             settingRow(perf,"Diagnostik katalog","Scan terakhir: "+lastScanMillis+" ms · gagal beruntun: "+scanFailures,()->dialog().setTitle("Katalog aplikasi").setMessage("Aplikasi: "+apps.size()+"\nScan aktif: "+loadingApps+"\nGagal beruntun: "+scanFailures+"\nCache ikon: "+(iconCache.size()/1024)+" KiB\nKatalog sebelumnya dipertahankan jika scan gagal.").setPositiveButton("Tutup",null).show());
             settingRow(perf,"Statistik buka aplikasi","Waktu dispatch ke Android, bukan cold-start aplikasi",()->dialog().setTitle("Dispatch launcher").setMessage(launchStats.summary()).setPositiveButton("Tutup",null).show());
-            LinearLayout about=settingsCard(body,"TENTANG DOT");about.addView(text("Dot Launcher 3.8 · Native offline",15,WHITE,true));gap(about,8);
+            LinearLayout about=settingsCard(body,"TENTANG DOT");about.addView(text("Dot Launcher 3.9 beta · Native offline",15,WHITE,true));gap(about,8);
             about.addView(text("Tanpa root, Accessibility service, iklan, usage access atau Internet. Panel Recents dan animasi sistem tetap dikontrol POCO / Android. Widget memerlukan persetujuan sistem.",13,MUTE,false));
         }
         gap(body,8);sc.addView(body);screen.addView(sc,new LinearLayout.LayoutParams(MATCH,0,1));
@@ -2169,19 +2187,50 @@ public class MainActivity extends Activity {
     }
     private static final int REQ_WALLPAPER=75;
     private Bitmap wallpaperBitmap;private WallpaperDrawable backdrop;private int wallpaperDim=WallpaperPolicy.DEFAULT_DIM;private boolean wallpaperInDrawer,rendersSettings;
-    private boolean transparentLayers(boolean isDrawer){return wallpaperBitmap!=null&&!rendersSettings&&(!isDrawer||wallpaperInDrawer);}
+    private boolean transparentLayers(boolean isDrawer){return backdropBitmap()!=null&&!rendersSettings&&(!isDrawer||wallpaperInDrawer||wallpaperBitmap==null);}
+    private Bitmap spaceSky,spaceBlur;
+    /** The picked image wins; otherwise the Kosmos theme paints its own sky, once. */
+    private Bitmap backdropBitmap(){
+        if(wallpaperBitmap!=null)return wallpaperBitmap;
+        if(themeMode!=LauncherPalette.KOSMOS)return null;
+        if(spaceSky==null)try{
+            android.util.DisplayMetrics m=getResources().getDisplayMetrics();
+            spaceSky=SpaceBackdrop.create(Math.min(m.widthPixels,m.heightPixels),Math.max(m.widthPixels,m.heightPixels),m.density,LauncherPalette.get(LauncherPalette.KOSMOS).surface);
+            spaceBlur=blurredCopy(spaceSky);
+        }catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Space backdrop unavailable",e);}
+        return spaceSky;
+    }
+    private int backdropDim(){return wallpaperBitmap!=null?wallpaperDim:0;}
     private java.io.File wallpaperFile(){return new java.io.File(getFilesDir(),"wallpaper.jpg");}
-    private void applyBackdrop(){
+    /** The host paints behind the system bars too, so it must match the attached screen: sky or solid. */
+    private void applyBackdrop(View attached){
         if(screenHost==null)return;
-        if(wallpaperBitmap!=null){
-            if(backdrop==null||backdrop.bitmap()!=wallpaperBitmap)backdrop=new WallpaperDrawable(wallpaperBitmap,wallpaperDim);
-            screenHost.setBackground(backdrop);
-        }else{backdrop=null;screenHost.setBackgroundColor(surface());}
+        boolean see=attached!=null&&attached.getBackground() instanceof ColorDrawable&&((ColorDrawable)attached.getBackground()).getAlpha()==0;
+        Bitmap image=see?backdropBitmap():null;
+        if(image!=null){
+            if(backdrop==null||backdrop.bitmap()!=image)backdrop=new WallpaperDrawable(image,backdropDim());
+            if(screenHost.getBackground()!=backdrop)screenHost.setBackground(backdrop);
+        }else screenHost.setBackgroundColor(surface());
+    }
+    /** Transparent status and navigation bars; the host is padded so content and keyboard stay clear of them. */
+    private void drawBehindSystemBars(){
+        Window window=getWindow();window.setStatusBarColor(Color.TRANSPARENT);window.setNavigationBarColor(Color.TRANSPARENT);
+        if(Build.VERSION.SDK_INT>=29){window.setStatusBarContrastEnforced(false);window.setNavigationBarContrastEnforced(false);}
+        if(Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false);
+        else window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        screenHost.setOnApplyWindowInsetsListener((v,insets)->{
+            if(Build.VERSION.SDK_INT>=30){
+                android.graphics.Insets in=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                v.setPadding(in.left,in.top,in.right,in.bottom);
+            }else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        screenHost.requestApplyInsets();
     }
     /** Rebuilds only what shows the wallpaper, and never under a drag or a search being typed. */
     private void refreshWallpaperUi(){
         if(activeDockDrag!=null){mainHandler.postDelayed(this::refreshWallpaperUi,500);return;}
-        applyBackdrop();
+        applyBackdrop(root);
         boolean typing=drawer&&search!=null&&search.hasFocus();
         if(wallpaperInDrawer&&!typing)invalidateDrawer();else if(wallpaperInDrawer)drawerWallpaperStale=true;
         invalidateHome();

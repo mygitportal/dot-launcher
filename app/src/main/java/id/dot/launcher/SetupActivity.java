@@ -46,7 +46,7 @@ public class SetupActivity extends Activity {
         TextView chip=label("BETA · POCO F7 / HYPEROS 3",11,p.secondary,true);chip.setLetterSpacing(.12f);col.addView(chip);
         SpannableString word=new SpannableString("dot.");word.setSpan(new ForegroundColorSpan(p.accent),3,4,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView title=label("",44,p.primary,true);title.setText(word);title.setLetterSpacing(-.03f);title.setPadding(0,dp(10),0,dp(4));col.addView(title);
-        col.addView(label("Launcher Android native yang ringan dan offline. Versi 3.8.",16,p.secondary,false));
+        col.addView(label("Launcher Android native yang ringan dan offline. Versi 3.9 beta.",16,p.secondary,false));
         LinearLayout steps=new LinearLayout(this);steps.setOrientation(LinearLayout.VERTICAL);steps.setPadding(dp(16),dp(8),dp(16),dp(8));steps.setBackground(rounded(p.card,24));
         step(steps,1,"Coba dulu","Buka preview untuk mencoba Home, laci aplikasi, dan pencarian.");
         step(steps,2,"Jadikan utama","Pilih Dot sebagai launcher default jika sudah nyaman.");

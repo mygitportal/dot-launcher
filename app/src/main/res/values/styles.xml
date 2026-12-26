@@ -38,6 +38,12 @@
     <item name="android:textColorPrimary">#F5F5F5</item>
     <item name="android:textColorSecondary">#C0C0C0</item>
   </style>
+  <style name="DotDialog.Kosmos" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#7CC4FF</item>
+    <item name="android:colorBackground">#0D1526</item>
+    <item name="android:textColorPrimary">#F2F6FF</item>
+    <item name="android:textColorSecondary">#A9B8D6</item>
+  </style>
   <style name="DotSheetFade">
     <item name="android:windowEnterAnimation">@android:anim/fade_in</item>
     <item name="android:windowExitAnimation">@android:anim/fade_out</item>

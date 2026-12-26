@@ -1,4 +1,4 @@
-# Dot Launcher 3.8 Beta — POCO F7 / HyperOS 3
+# Dot Launcher 3.9 Beta — POCO F7 / HyperOS 3
 
 Aplikasi home screen Android native independen. Tidak menggantikan atau memodifikasi launcher sistem. Tidak membutuhkan root, ADB, Accessibility Service, QUERY_ALL_PACKAGES, izin jaringan, izin penyimpanan, akun, atau layanan eksternal.
 
@@ -11,7 +11,7 @@ Aplikasi home screen Android native independen. Tidak menggantikan atau memodifi
 - Tidak ada iklan / telemetry. Aplikasi yang ditampilkan adalah aplikasi launchable di profil Android saat ini.
 
 ## Instalasi aman pada POCO F7
-1. Download DotLauncher-v3.8-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
+1. Download DotLauncher-v3.9-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
 2. Buka Dot Launcher dari launcher lama, lalu pilih Buka preview launcher. Coba drawer, search, launch app, long press pin, dan widget jika diperlukan.
 3. Jika sudah nyaman, tap Jadikan Dot launcher utama; atau gunakan Settings > Apps > Default apps > Launcher / Home app. Nama menu bisa berbeda antara versi HyperOS. Coba mode navigasi 3 tombol bila gesture bawaan tidak berfungsi.
 4. Untuk kembali: buka Settings > Apps > Default apps > Launcher / Home app, pilih POCO Launcher (atau System Launcher). Setelah itu uninstall Dot Launcher seperti aplikasi biasa. Tidak perlu hapus data launcher bawaan.
@@ -165,7 +165,7 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Settings → Aplikasi & data → Widget Home: pilihan widget dalam daftar native dengan pencarian nama widget, nama aplikasi dan package. Hasil terfilter langsung, jumlah hasil, kosong, dan tombol hapus pencarian.
 - Pilihan widget disimpan bersama identitas provider agar klik tetap benar setelah filter. Binding dan konfigurasi menggunakan persetujuan Android seperti sebelumnya. Tidak ada izin baru atau preview yang berat.
 
-## UI/UX overhaul (belum dirilis)
+## 3.9 Beta — UI/UX overhaul
 - Sistem desain: radius 12/16/24 dp, skala teks konsisten, target sentuh minimal 48 dp. Glyph Unicode (⌕ ‹ › × ▾ ● ○ ⌂ ▦ ◐ ◇ ⚙) diganti ikon vektor sendiri agar tidak bergantung pada font OEM HyperOS.
 - Home: jam tanpa kartu berbingkai (64 sp), wordmark dot. dengan titik aksen, subjudul PERSONAL LAUNCHER dihapus. Banner "Jadikan utama" lebih ringkas. Header Widget/Pintasan/Terakhir dibuka seragam. Slot favorit kosong memakai lingkaran putus-putus. Indikator update Dock memakai progress native.
 - Drawer: tab sebagai segmented control, pemilih kategori dengan ikon, tombol hapus pencarian hanya muncul saat ada teks. Kotak pencarian yang sama dipakai di Drawer, pemilih widget dan pemilih aplikasi.
@@ -175,7 +175,7 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Perilaku, preferensi, gesture, drag & drop Dock, dan izin tidak berubah. 68 pemeriksaan UiOverhaul + 271 pemeriksaan JVM sebelumnya lulus; compile + DEX lulus. Belum diuji pada perangkat fisik.
 - Perbaikan hasil review: A–Z mencari huruf saat diketuk; baris, tombol dan banner mengikuti skala font; aksi cepat menjadi 2×2 bila label tidak muat; sheet lebih tinggi di landscape, punya judul untuk TalkBack dan tombol Tutup; tombol cari di pemilih aplikasi menutup keyboard; ikon di sheet dimuat ulang setelah paket berubah; layar Setup mengikuti pergantian tema dan reset.
 
-## Gerakan, icon pack dan performa (belum dirilis)
+## 3.9 Beta — fitur baru
 - Animasi spring (SpringCurve) untuk perpindahan Home/Drawer, tab, urutan Dock dan bottom sheet; kecepatan jari diteruskan. Sheet bisa digeser turun untuk menutup. Jarak ikut jari diperbesar dari 56 ke 120 dp.
 - Tekan ikon mengecil; tahan ikon terangkat; bayangan drag diperbesar; slot Dock tujuan membesar dengan haptic.
 - Icon pack format Nova/ADW (appfilter.xml, iconback/iconmask/iconupon/scale). Pilih di Pengaturan > Tampilan > Icon pack. Tanpa izin baru; hanya query intent icon pack.
@@ -189,3 +189,6 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Wallpaper di dalam Dot: pilih gambar dari galeri (Pengaturan > Tampilan > Wallpaper) lewat pemilih file Android tanpa izin baru. Gambar dipotong sesuai layar dan disalin ke penyimpanan privat Dot; kegelapan 0-80% dan opsi tampil di Drawer. Hanya satu layar terpasang dan latar digambar oleh host, bukan jendela transparan, sehingga bug tumpang tindih v1.1 tidak kembali. Wallpaper sistem/live wallpaper tidak dipakai.
 - Dock: pengaturan transparansi 0-100% dan efek kaca. Jam: efek kaca. Kaca memakai salinan wallpaper yang diburamkan sekali, tanpa biaya saat idle. Pencarian drawer direset saat keluar dari drawer atau membuka aplikasi. Posisi panah petunjuk swipe diperbaiki.
 - Perbaikan hasil review: restore memvalidasi isi file dulu dan hanya mengganti pengaturan yang ada di file; gambar sangat lebar dibatasi saat decode; wallpaper lama aman jika penyimpanan gagal; folder dibersihkan dari aplikasi yang sudah dihapus; file backup dan gambar diproses di thread terpisah; slider tersimpan lewat TalkBack/keyboard; dan perbaikan kecil lain.
+- Tema Kosmos (biru angkasa) dengan latar bintang dan nebula yang digambar sekali lewat kode, serta model jam Orbit dan Fase bulan. Fase bulan dihitung offline dari rata-rata siklus sinodis sehingga bisa meleset hampir satu hari. Tanpa animasi yang berjalan terus, tanpa aset eksternal, tanpa izin baru.
+- Wallpaper dan latar Kosmos tembus ke belakang bar status dan navigasi (edge-to-edge); petunjuk "Geser ke atas" pindah ke atas Dock.
+- Pengujian 3.9 beta: dicoba pengguna di POCO F7 sebagai build terpisah "Dot Test" (paket id.dot.launcher.uitest). Upgrade langsung dari 3.8 dengan data lama belum diuji. JVM test dan compile/DEX lulus.
