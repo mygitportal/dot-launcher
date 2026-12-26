@@ -54,12 +54,13 @@ public class MainActivity extends Activity {
     final DockBar dockBar=new DockBar(this);
     final DrawerScreen drawerScreen=new DrawerScreen(this);
     final HomeScreen homeScreen=new HomeScreen(this);
+    final Gestures gestures=new Gestures(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
     final DockModel homeDock=new DockModel();boolean dockInitialized,dockLabels=false,dockLeft=false,dockEdit=false,dockSecondary=false,dockVertical;
     int requestedDockSlots=DockLayout.DEFAULT,dockIconSize=52;
-    final HashMap<String,String> dockSwipeActions=new HashMap<>();private App dockSwipeTarget;
+    final HashMap<String,String> dockSwipeActions=new HashMap<>();App dockSwipeTarget;
     final HashSet<String> updatingPackages=new HashSet<>();
     final ArrayList<View> dockSlotViews=new ArrayList<>(DockModel.SIZE);
     App heldDrawerApp;String heldDockEntry;View heldDrawerSource;boolean drawerTouchDown,homeDockTouchDown,dragAttempted;
@@ -91,8 +92,6 @@ public class MainActivity extends Activity {
     int drawerAccess=DrawerAccess.BOTH;
     int themeMode=LauncherPalette.MIDNIGHT,tabDirection;
     final DrawerTabs tabPositions=new DrawerTabs();
-    private int gestureDirection;private VelocityTracker gestureVelocity;
-    private final int[] touchLocation=new int[2];
     final android.view.animation.Interpolator motionEase=new android.view.animation.PathInterpolator(.20f,.78f,.20f,1f);
     int motionTransitions=0, motionSettles=0, gestureOpens=0,gestureCloses=0,tabSwipes=0;
     final LinkedHashSet<String> recent=new LinkedHashSet<>();
@@ -138,8 +137,6 @@ public class MainActivity extends Activity {
     android.content.SharedPreferences prefs;
     boolean drawer=false, showLabels=true, initialized=false, defaultAtRender=false, startupFailed=false;
     int columns=4, loadGeneration=0;
-    private float downX, downY;
-    private long downTime;
     String lastQuery="";
 
     @Override public void onCreate(Bundle b){
@@ -222,7 +219,7 @@ public class MainActivity extends Activity {
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
-    @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
+    @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);if(metricListener!=null)stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;gestures.resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
     @Override protected void onStop(){visible=false;if(!startupFailed)drawerScreen.resetDrawerSearch();mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
@@ -238,7 +235,7 @@ public class MainActivity extends Activity {
             if(request==REQ_WIDGET_BIND)widgets.configurePendingWidget();else widgets.finishPendingWidget();
         }
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
     @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();stopFrameCapture(false);super.onDestroy();}
     @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){settingsScreen.backSettings();}else if(drawer)homeScreen.showHome();else if(dockEdit)dockBar.setDockEdit(false);else if(!isDefault())finish();}
     Dialog activeSheet;
@@ -294,12 +291,12 @@ public class MainActivity extends Activity {
     void openSettings(){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception e){ui.toast("Buka Pengaturan secara manual.");}}
     boolean motionEnabled(){return BatteryPolicy.animations(reduceMotion,extraSaver,systemSaver,android.animation.ValueAnimator.areAnimatorsEnabled());}
     void resetMotion(View layer){if(layer!=null){layer.animate().cancel();if(layer.getAlpha()!=1f)layer.setAlpha(1f);if(layer.getScaleX()!=1f){layer.setScaleX(1f);layer.setScaleY(1f);}if(layer.getTranslationY()!=0)layer.setTranslationY(0);if(layer.getTranslationX()!=0)layer.setTranslationX(0);if(layer==screen)wallpapers.syncParallax();}}
-    private void settleMotion(){
+    void settleMotion(){
         if(screen==null)return;
         if(!motionEnabled()){resetMotion(screen);return;}
         if(screen.getTranslationY()!=0){motionSettles++;ui.spring(screen,.82f,450,0).translationY(0).setUpdateListener(parallaxUpdate).start();}
     }
-    private float releaseSpeed;
+    float releaseSpeed;
     void enterMotion(int direction){
         if(!motionEnabled()||screen==null||!visible)return;
         // Translate only the incoming layer, while a single opaque root stays attached.
@@ -483,7 +480,7 @@ public class MainActivity extends Activity {
     boolean drawerWallpaperStale;
     boolean dockGlass,clockGlass;int dockTransparency;
     boolean smoothMotion=true;
-    private final Runnable relaxRefreshRate=()->applyRefreshRate(0);
+    final Runnable relaxRefreshRate=()->applyRefreshRate(0);
     /** Highest refresh rate of the display, or 0 when the request should not be made. */
     float smoothRate(){
         if(!smoothMotion||!motionEnabled())return 0;
@@ -502,7 +499,7 @@ public class MainActivity extends Activity {
         ui.toast("Diam di Home selama 60 detik. Sentuhan atau keluar Home membatalkan.");
         mainHandler.postDelayed(idleEnd,60000);
     }
-    private void stopIdleTest(boolean notify){
+    void stopIdleTest(boolean notify){
         if(idleStart<0)return;
         idleStart=-1;mainHandler.removeCallbacks(idleEnd);
         if(notify)ui.toast("Uji idle dibatalkan");
@@ -553,124 +550,7 @@ public class MainActivity extends Activity {
         String report=prefs.getString("frame_report","Belum ada hasil. Jalankan ukur kelancaran 20 detik, kemudian scroll dan pindah layar.");
         ui.dialog().setTitle("Performance report").setMessage(report).setPositiveButton("Salin",(d,w)->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot performance",report));ui.toast("Hasil disalin");}).setNegativeButton("Tutup",null).show();
     }
-    private boolean eligibleGesture(MotionEvent e){
-        if(startupFailed||settingsOpen||!visible||screen==null)return false;
-        if(drawer){
-            // Header always accepts a downward swipe. Grid accepts it only at rest at its top;
-            // preserve native fling and scrolling.
-            if(grid==null||drawerPage==null||!drawerPage.isAttachedToWindow())return false;
-            drawerPage.getLocationOnScreen(touchLocation);
-            if(e.getRawY()<touchLocation[1])return true;
-            return !drawerScrolling&&!grid.canScrollVertically(-1)
-                    &&e.getRawY()<touchLocation[1]+drawerPage.getHeight()
-                    &&e.getRawX()<touchLocation[0]+drawerPage.getWidth()-ui.dp(5);
-        }
-        if(!DrawerAccess.swipe(drawerAccess))return false;
-        if(homeScroll!=null&&(homeScroll.canScrollVertically(1)||homeScroll.canScrollVertically(-1)||widgetId>=0)){
-            homeScroll.getLocationOnScreen(touchLocation);
-            if(e.getRawY()>=touchLocation[1]&&e.getRawY()<touchLocation[1]+homeScroll.getHeight())return false;
-        }
-        return true;
-    }
-    private boolean eligibleTabGesture(MotionEvent e){
-        if(startupFailed||settingsOpen||!visible||!drawer||DrawerTabs.visible(drawerTabMask).length<=1||drawerPage==null||!drawerPage.isAttachedToWindow())return false;
-        drawerPage.getLocationOnScreen(touchLocation);
-        // Header + grid only; never take over the search field or the passive rail.
-        return e.getRawY()<touchLocation[1] || (e.getRawY()<touchLocation[1]+drawerPage.getHeight()
-                &&e.getRawX()<touchLocation[0]+drawerPage.getWidth()-ui.dp(5));
-    }
-    void resetGesture(){
-        gestureCandidate=false;gestureDragging=false;consumeGesture=false;verticalCandidate=false;tabCandidate=false;tabDragging=false;
-        if(gestureVelocity!=null){gestureVelocity.recycle();gestureVelocity=null;}
-    }
-    private void cancelChildTouch(MotionEvent e){
-        MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
-        super.dispatchTouchEvent(cancel);cancel.recycle();
-    }
-    @Override public boolean dispatchTouchEvent(MotionEvent e){
-        final int action=e.getActionMasked();
-        if(action==MotionEvent.ACTION_DOWN){mainHandler.removeCallbacks(relaxRefreshRate);float rate=smoothRate();if(rate>0)applyRefreshRate(rate);}
-        else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){mainHandler.removeCallbacks(relaxRefreshRate);mainHandler.postDelayed(relaxRefreshRate,1500);}
-        if(action==MotionEvent.ACTION_DOWN){
-            stopIdleTest(true);
-            if(activeDockDrag!=null){dockBar.highlightDock(-1);activeDockDrag=null;}
-            dockBar.clearHeld();drawerTouchDown=drawer&&!settingsOpen&&grid!=null;int dockAt=dockBar.dockSlotAtRaw(e.getRawX(),e.getRawY());homeDockTouchDown=dockAt>=0;
-            dockSwipeTarget=null;if(homeDockTouchDown&&dockSecondary){String target=dockSwipeActions.get(homeDock.get(dockAt));if(target!=null&&!hidden.contains(target))dockSwipeTarget=find(target);}
-            resetGesture();resetMotion(screen);resetMotion(drawerPage);
-            gestureDirection=drawer?1:-1;
-            verticalCandidate=eligibleGesture(e)||dockSwipeTarget!=null;tabCandidate=eligibleTabGesture(e);gestureCandidate=verticalCandidate||tabCandidate;
-            downX=e.getX();downY=e.getY();downTime=e.getEventTime();
-            if(gestureCandidate){gestureVelocity=VelocityTracker.obtain();gestureVelocity.addMovement(e);}
-            return super.dispatchTouchEvent(e);
-        }
-        if(activeDockDrag!=null)return true;
-        if((heldDrawerApp!=null||heldDockEntry!=null)&&action==MotionEvent.ACTION_MOVE){
-            float dx=e.getX()-downX,dy=e.getY()-downY,slop=ui.dp(14);
-            if(!dragAttempted&&dx*dx+dy*dy>slop*slop&&dockBar.startDockDrag())return true;
-            return super.dispatchTouchEvent(e);
-        }
-        if((heldDrawerApp!=null||heldDockEntry!=null)&&action==MotionEvent.ACTION_UP){
-            App app=heldDrawerApp;String entry=heldDockEntry;dockBar.clearHeld();resetGesture();cancelChildTouch(e);
-            if(!settingsOpen){if(entry!=null&&homeDock.folder(entry)!=null)folderSheets.folderMenu(homeDock.folder(entry));else if(app!=null&&find(app.key())!=null)appMenu(app);}return true;
-        }
-        if(action==MotionEvent.ACTION_POINTER_DOWN){
-            dockBar.clearHeld();boolean swallowed=gestureDragging||consumeGesture;
-            if(gestureDragging){if(tabDragging)drawerScreen.settleTab();else settleMotion();}
-            resetGesture();consumeGesture=swallowed;
-            return swallowed||super.dispatchTouchEvent(e);
-        }
-        if(consumeGesture){
-            if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){dockBar.clearHeld();resetGesture();}
-            return true;
-        }
-        if(action==MotionEvent.ACTION_CANCEL){
-            dockBar.clearHeld();boolean swallowed=gestureDragging;if(swallowed){if(tabDragging)drawerScreen.settleTab();else settleMotion();}
-            resetGesture();return swallowed||super.dispatchTouchEvent(e);
-        }
-        if(gestureCandidate&&(action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP)){
-            if(gestureVelocity!=null)gestureVelocity.addMovement(e);
-            float density=getResources().getDisplayMetrics().density;
-            float dx=(e.getX()-downX)/density,dy=(e.getY()-downY)/density;
-            float slop=Math.max(10f,ViewConfiguration.get(this).getScaledTouchSlop()/density);
-            if(!gestureDragging){
-                if(e.getEventTime()-downTime>ViewConfiguration.getLongPressTimeout()){
-                    resetGesture();return super.dispatchTouchEvent(e);
-                }
-                if(tabCandidate&&MotionPolicy.vertical(dy,Math.abs(dx),1,slop)){
-                    tabDragging=true;tabDirection=dx<0?-1:1;gestureDragging=true;cancelChildTouch(e);
-                }else if(verticalCandidate&&MotionPolicy.vertical(dx,dy,gestureDirection,slop)){
-                    gestureDragging=true;cancelChildTouch(e);
-                }else if((Math.abs(dy)>slop&&Math.abs(dy)>=Math.abs(dx))
-                        ||(!tabCandidate&&MotionPolicy.reject(dx,dy,gestureDirection,slop))){
-                    // Lock to native vertical scrolling when the gesture is not a valid screen swipe.
-                    resetGesture();return super.dispatchTouchEvent(e);
-                }
-            }
-            if(gestureDragging){
-                if(action==MotionEvent.ACTION_MOVE){
-                    if(motionEnabled()){
-                        if(tabDragging&&drawerPage!=null){
-                            float offset=MotionPolicy.dragOffset(dx,tabDirection)*density;
-                            if(DrawerTabs.next(drawerFilter,tabDirection,drawerTabMask)==drawerFilter)offset*=.45f;
-                            drawerPage.setTranslationX(offset);
-                        }else if(screen!=null){screen.setTranslationY(MotionPolicy.dragOffset(dy,gestureDirection)*density);wallpapers.syncParallax();}
-                    }
-                }else{
-                    float speed=0;
-                    if(gestureVelocity!=null){gestureVelocity.computeCurrentVelocity(1000);speed=(tabDragging?gestureVelocity.getXVelocity():gestureVelocity.getYVelocity())/density;}
-                    boolean tab=tabDragging;int direction=tab?tabDirection:gestureDirection;
-                    boolean commit=tab?MotionPolicy.commit(dy,dx,direction,speed):MotionPolicy.commit(dx,dy,direction,speed);
-                    dockBar.clearHeld();resetGesture();
-                    if(tab){if(commit)drawerScreen.swipeTab(direction);else drawerScreen.settleTab();}
-                    else if(commit){
-                        if(direction<0){if(dockSwipeTarget!=null){App target=dockSwipeTarget;dockSwipeTarget=null;resetMotion(screen);launch(target);}else{gestureOpens++;releaseSpeed=speed;drawerScreen.showDrawer(false);releaseSpeed=0;}}
-                        else{gestureCloses++;releaseSpeed=speed;homeScreen.showHome();releaseSpeed=0;}
-                    }else settleMotion();
-                }
-                return true;
-            }
-        }
-        if(action==MotionEvent.ACTION_UP){dockBar.clearHeld();resetGesture();}
-        return super.dispatchTouchEvent(e);
-    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){return gestures.dispatchTouchEvent(e);}
+    /** The activity's own dispatch to the views, for the gesture handler to pass events on. */
+    boolean superDispatchTouchEvent(MotionEvent e){return super.dispatchTouchEvent(e);}
 }

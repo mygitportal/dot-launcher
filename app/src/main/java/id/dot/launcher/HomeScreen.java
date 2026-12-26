@@ -20,7 +20,7 @@ final class HomeScreen extends Ui {
     private void bindHomeSettingsLongPress(View background){
         background.setOnLongClickListener(v->{
             if(activity.startupFailed||activity.drawer||activity.settingsOpen||!activity.visible||!v.isAttachedToWindow()||activity.activeDockDrag!=null)return false;
-            activity.dockBar.clearHeld();activity.resetGesture();
+            activity.dockBar.clearHeld();activity.gestures.resetGesture();
             // Do not let the release/move from this hold activate a Settings row.
             activity.consumeGesture=true;
             activity.settingsScreen.showOptions();

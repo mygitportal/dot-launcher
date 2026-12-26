@@ -164,7 +164,7 @@ final class DockBar extends Ui {
         try{
             if(!activity.screenHost.startDragAndDrop(ClipData.newPlainText("Dot Dock",""),new LiftShadow(shadow),drag,0)){activity.activeDockDrag=null;return false;}
         }catch(RuntimeException e){activity.activeDockDrag=null;return false;}
-        clearHeld();activity.resetGesture();if(fromDrawer)activity.homeScreen.showHomeContent();activity.dockEdit=true;activity.lastDockRender="";renderDock();
+        clearHeld();activity.gestures.resetGesture();if(fromDrawer)activity.homeScreen.showHomeContent();activity.dockEdit=true;activity.lastDockRender="";renderDock();
         // Fade only: translating Home would move the drop targets while the finger is over them.
         if(fromDrawer&&activity.motionEnabled()&&activity.screen!=null){activity.screen.setAlpha(.3f);activity.screen.animate().setUpdateListener(null).alpha(1f).setStartDelay(0).setDuration(220).setInterpolator(activity.motionEase).start();}
         int from=activity.homeDock.indexOf(entry);if(from>=0&&from<activity.dockSlotViews.size()){View child=slotIcon(from);if(child!=null)child.setAlpha(.3f);}
@@ -204,7 +204,7 @@ final class DockBar extends Ui {
                 if(!changed){toast("Slot penuh. Geser ke slot kosong atau tepat ke ikon untuk folder.");return false;}
                 drag.dropped=true;drag.oldSlot=old;drag.targetSlot=slot;dockChanged();return true;
             case DragEvent.ACTION_DRAG_ENDED:
-                highlightDock(-1);activity.activeDockDrag=null;clearHeld();activity.resetGesture();
+                highlightDock(-1);activity.activeDockDrag=null;clearHeld();activity.gestures.resetGesture();
                 activity.dockEdit=false;activity.lastDockRender="";if(activity.visible&&!activity.drawer&&!activity.settingsOpen){renderDock();if(drag.dropped&&drag.oldSlot>=0)animateDockMove(drag.oldSlot,drag.targetSlot);else if(drag.dropped)popIn(slotIcon(drag.targetSlot),1.3f);}
                 if(!drag.dropped&&drag.fromDrawer&&activity.visible&&!activity.drawer&&!activity.settingsOpen&&!activity.isFinishing())activity.drawerScreen.showDrawer(false);
                 return true;
