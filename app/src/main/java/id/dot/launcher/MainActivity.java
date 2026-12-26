@@ -1932,7 +1932,7 @@ public class MainActivity extends Activity {
             LinearLayout banner=vertical();banner.setPadding(dp(20),dp(18),dp(20),dp(18));banner.setBackground(rounded(panel(),R_LG));
             SpannableString word=new SpannableString("dot.");word.setSpan(new android.text.style.ForegroundColorSpan(accent()),3,4,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             TextView mark=text("",28,WHITE,true);mark.setText(word);banner.addView(mark);gap(banner,8);
-            banner.addView(text("Versi 3.8 · Native Android · Offline",13,MUTE,false));gap(banner,4);
+            banner.addView(text("Versi 3.9 beta · Native Android · Offline",13,MUTE,false));gap(banner,4);
             banner.addView(text((appsLoaded?apps.size()+" aplikasi":"Memuat aplikasi…")+" · Tema "+(new String[]{"Midnight","Forest","Dot Mono","AMOLED","Kosmos"}[LauncherPalette.sanitize(themeMode)]),13,MUTE,false));
             body.addView(banner,lp(MATCH,WRAP));gap(body,20);
             int[] icons={0,R.drawable.ic_home,R.drawable.ic_apps,R.drawable.ic_palette,R.drawable.ic_layers,R.drawable.ic_tune,R.drawable.ic_clock};
@@ -2089,7 +2089,7 @@ public class MainActivity extends Activity {
             settingRow(perf,"Hasil pengukuran","Laporan frame time, scan dan cache",this::showPerformanceReport);
             settingRow(perf,"Diagnostik katalog","Scan terakhir: "+lastScanMillis+" ms · gagal beruntun: "+scanFailures,()->dialog().setTitle("Katalog aplikasi").setMessage("Aplikasi: "+apps.size()+"\nScan aktif: "+loadingApps+"\nGagal beruntun: "+scanFailures+"\nCache ikon: "+(iconCache.size()/1024)+" KiB\nKatalog sebelumnya dipertahankan jika scan gagal.").setPositiveButton("Tutup",null).show());
             settingRow(perf,"Statistik buka aplikasi","Waktu dispatch ke Android, bukan cold-start aplikasi",()->dialog().setTitle("Dispatch launcher").setMessage(launchStats.summary()).setPositiveButton("Tutup",null).show());
-            LinearLayout about=settingsCard(body,"TENTANG DOT");about.addView(text("Dot Launcher 3.8 · Native offline",15,WHITE,true));gap(about,8);
+            LinearLayout about=settingsCard(body,"TENTANG DOT");about.addView(text("Dot Launcher 3.9 beta · Native offline",15,WHITE,true));gap(about,8);
             about.addView(text("Tanpa root, Accessibility service, iklan, usage access atau Internet. Panel Recents dan animasi sistem tetap dikontrol POCO / Android. Widget memerlukan persetujuan sistem.",13,MUTE,false));
         }
         gap(body,8);sc.addView(body);screen.addView(sc,new LinearLayout.LayoutParams(MATCH,0,1));
