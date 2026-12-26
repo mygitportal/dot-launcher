@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
         selectedCategory=prefs.getInt("selected_category",AppCategories.ALL);if(selectedCategory<AppCategories.ALL||selectedCategory>=AppCategories.COUNT)selectedCategory=AppCategories.ALL;
         try{JSONObject saved=new JSONObject(prefs.getString("category_overrides","{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()){String key=keys.next();int c=saved.optInt(key,-1);if(c>=0&&c<AppCategories.COUNT)categoryOverrides.put(key,c);}}catch(JSONException ignored){}
         columns=prefs.getInt("columns",4)==5?5:4;
-        smoothMotion=prefs.getBoolean("smooth_motion",true);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
+        smoothMotion=prefs.getBoolean("smooth_motion",true);wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
         initialized=prefs.getBoolean("fav_initialized",false);
         try{JSONArray a=new JSONArray(prefs.getString("favorites","[]"));for(int i=0;i<a.length()&&favorites.size()<8;i++)favorites.add(a.getString(i));}catch(JSONException ignored){}
         try{JSONArray a=new JSONArray(prefs.getString("recent","[]"));for(int i=0;i<a.length()&&recent.size()<12;i++)recent.add(a.getString(i));}catch(JSONException ignored){}
@@ -195,7 +195,7 @@ public class MainActivity extends Activity {
         getWindow().setBackgroundDrawable(new ColorDrawable(INK));
         getWindow().setWindowAnimations(0);
         if(prefs.contains("wallpaper")||prefs.contains("shade"))prefs.edit().remove("wallpaper").remove("shade").apply();
-        screenHost=new FrameLayout(this);screenHost.setBackgroundColor(surface());screenHost.setLayoutTransition(null);screenHost.setOnDragListener(this::handleDockDrag);
+        screenHost=new FrameLayout(this);screenHost.setBackgroundColor(surface());screenHost.setLayoutTransition(null);screenHost.setOnDragListener(this::handleDockDrag);loadWallpaperAsync();
 
         setContentView(screenHost);
         showHome();
@@ -240,6 +240,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
         if(request==50){defaultHomeKnown=false;showHome();return;}
+        if(request==REQ_WALLPAPER){if(result==RESULT_OK&&data!=null&&data.getData()!=null)setWallpaper(data.getData());return;}
         if(request==REQ_BACKUP_SAVE||request==REQ_BACKUP_OPEN){
             if(result==RESULT_OK&&data!=null&&data.getData()!=null){if(request==REQ_BACKUP_SAVE)writeBackup(data.getData());else readBackup(data.getData());}
             return;
@@ -433,12 +434,14 @@ public class MainActivity extends Activity {
             if(next.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)next.getParent()).removeView(next);
             screenHost.addView(next,new FrameLayout.LayoutParams(MATCH,MATCH));screenHost.requestLayout();
         }
-        if(lastSurface!=surface()){lastSurface=surface();screenHost.setBackgroundColor(lastSurface);getWindow().setStatusBarColor(lastSurface);getWindow().setNavigationBarColor(lastSurface);getWindow().setBackgroundDrawable(new ColorDrawable(lastSurface));}
+        if(lastSurface!=surface()){lastSurface=surface();applyBackdrop();getWindow().setStatusBarColor(lastSurface);getWindow().setNavigationBarColor(lastSurface);getWindow().setBackgroundDrawable(new ColorDrawable(lastSurface));}
         next.setAlpha(1f);next.setVisibility(View.VISIBLE);next.requestFocus();if(visible)resumeVisibleIcons(next);
     }
     private void setScreen(boolean isDrawer){
-        LinearLayout next=vertical();next.setFocusableInTouchMode(true);next.setLayoutTransition(null);next.setBackgroundColor(surface());
-        LinearLayout layer=vertical();layer.setAlpha(1f);layer.setBackgroundColor(surface());layer.setPadding(dp(18),dp(12),dp(18),dp(10));
+        // With a wallpaper, Home (and optionally the Drawer) is transparent over the host's backdrop. Still one attached screen.
+        int fill=transparentLayers(isDrawer)?Color.TRANSPARENT:surface();
+        LinearLayout next=vertical();next.setFocusableInTouchMode(true);next.setLayoutTransition(null);next.setBackgroundColor(fill);
+        LinearLayout layer=vertical();layer.setAlpha(1f);layer.setBackgroundColor(fill);layer.setPadding(dp(18),dp(12),dp(18),dp(10));
         next.addView(layer,new LinearLayout.LayoutParams(MATCH,MATCH));
         // A prebuilt screen is populated while detached; activateScreen attaches it later.
         if(prebuilding){drawer=isDrawer;root=next;screen=layer;return;}
@@ -1861,7 +1864,7 @@ public class MainActivity extends Activity {
         LinearLayout group=vertical();group.setPadding(dp(16),dp(8),dp(16),dp(12));group.setBackground(rounded(card(),R_LG));body.addView(group,lp(MATCH,WRAP));gap(body,20);return group;
     }
     private void renderSettingsPage(int page,int restoreY){
-        settingsPage=Math.max(0,Math.min(PAGE_TITLES.length-1,page));setScreen(false);settingsOpen=true;
+        settingsPage=Math.max(0,Math.min(PAGE_TITLES.length-1,page));rendersSettings=true;setScreen(false);rendersSettings=false;settingsOpen=true;
         LinearLayout top=horizontal();cornerBtn(top,R.drawable.ic_back,"Kembali",this::backSettings);
         LinearLayout heading=vertical();heading.addView(text(PAGE_TITLES[settingsPage],24,WHITE,true));gap(heading,4);heading.addView(text(PAGE_SUBTITLES[settingsPage],13,MUTE,false));
         LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(0,WRAP,1);titleParams.leftMargin=dp(8);top.addView(heading,titleParams);screen.addView(top,lp(MATCH,WRAP));gap(screen,16);
@@ -1939,6 +1942,25 @@ public class MainActivity extends Activity {
                 row.setSelected(themeMode==i);row.setContentDescription(names[i]+(themeMode==i?", dipilih":""));press(row,R_SM,()->selectTheme(value));themes.addView(row,lp(MATCH,WRAP));
             }
             if(themeMode==LauncherPalette.MONO)themes.addView(toggle("Ikon monokrom",monoIcons,(b,v)->{monoIcons=v;prefs.edit().putBoolean("mono_icons",v).apply();invalidateBoth();}),lp(MATCH,WRAP));
+            LinearLayout wall=settingsCard(body,"WALLPAPER");
+            if(wallpaperBitmap!=null){
+                View preview=new View(this);final WallpaperDrawable shown=new WallpaperDrawable(wallpaperBitmap,wallpaperDim);preview.setBackground(shown);
+                preview.setOutlineProvider(new ViewOutlineProvider(){@Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(R_MD));}});preview.setClipToOutline(true);
+                preview.setContentDescription("Pratinjau wallpaper");LinearLayout.LayoutParams previewParams=lp(100,220);previewParams.gravity=Gravity.CENTER_HORIZONTAL;previewParams.topMargin=dp(8);wall.addView(preview,previewParams);gap(wall,12);
+                final TextView level=text("Kegelapan "+wallpaperDim+"%",15,WHITE,false);wall.addView(level,lp(MATCH,WRAP));gap(wall,4);
+                SeekBar bar=new SeekBar(this);bar.setMax(WallpaperPolicy.MAX_DIM);bar.setProgress(wallpaperDim);bar.setContentDescription("Kegelapan wallpaper");bar.setMinimumHeight(dp(48));
+                bar.setProgressTintList(ColorStateList.valueOf(accent()));bar.setThumbTintList(ColorStateList.valueOf(accent()));bar.setProgressBackgroundTintList(ColorStateList.valueOf(palette().stroke));
+                bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){level.setText("Kegelapan "+value+"%");shown.setDim(value);if(backdrop!=null)backdrop.setDim(value);}
+                    @Override public void onStartTrackingTouch(SeekBar b){}
+                    @Override public void onStopTrackingTouch(SeekBar b){wallpaperDim=WallpaperPolicy.clampDim(b.getProgress());prefs.edit().putInt("wallpaper_dim",wallpaperDim).apply();}
+                });
+                wall.addView(bar,lp(MATCH,WRAP));
+                wall.addView(toggle("Tampilkan di Drawer",wallpaperInDrawer,(b,v)->{wallpaperInDrawer=v;prefs.edit().putBoolean("wallpaper_drawer",v).apply();invalidateDrawer();}),lp(MATCH,WRAP));
+            }
+            settingRow(wall,wallpaperBitmap==null?"Pilih gambar":"Ganti gambar","Dari galeri; disalin ke penyimpanan Dot saja",this::pickWallpaper);
+            if(wallpaperBitmap!=null)settingRow(wall,"Hapus wallpaper","Kembali ke warna tema",this::removeWallpaper);
+            wall.addView(text("Berlaku di Home. Wallpaper sistem dan live wallpaper tidak dipakai. Naikkan kegelapan jika teks sulit dibaca.",12,MUTE,false));
             LinearLayout packs=settingsCard(body,"ICON PACK");
             IconPack active=iconPack;String activeName="Ikon bawaan aplikasi";
             if(active!=null){try{activeName=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(active.pkg,0)).toString();}catch(PackageManager.NameNotFoundException e){activeName="Tidak terpasang · memakai ikon bawaan";}}
@@ -2072,6 +2094,75 @@ public class MainActivity extends Activity {
         }
         editor.putLong("reset_epoch",System.currentTimeMillis()).apply();
         toast("Backup dipulihkan");recreate();
+    }
+    private static final int REQ_WALLPAPER=75;
+    private Bitmap wallpaperBitmap;private WallpaperDrawable backdrop;private int wallpaperDim=WallpaperPolicy.DEFAULT_DIM;private boolean wallpaperInDrawer,rendersSettings;
+    private boolean transparentLayers(boolean isDrawer){return wallpaperBitmap!=null&&!rendersSettings&&(!isDrawer||wallpaperInDrawer);}
+    private java.io.File wallpaperFile(){return new java.io.File(getFilesDir(),"wallpaper.jpg");}
+    private void applyBackdrop(){
+        if(screenHost==null)return;
+        if(wallpaperBitmap!=null){
+            if(backdrop==null||backdrop.bitmap()!=wallpaperBitmap)backdrop=new WallpaperDrawable(wallpaperBitmap,wallpaperDim);
+            screenHost.setBackground(backdrop);
+        }else{backdrop=null;screenHost.setBackgroundColor(surface());}
+    }
+    private void refreshWallpaperUi(){
+        applyBackdrop();invalidateBoth();
+        if(settingsOpen)redisplaySettings();else if(drawer)showDrawerContent(false);else showHomeContent();
+    }
+    private void loadWallpaperAsync(){
+        final java.io.File file=wallpaperFile();if(!file.exists())return;
+        loader.execute(()->{
+            Bitmap loaded=null;
+            try{loaded=android.graphics.BitmapFactory.decodeFile(file.getPath());}catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper unavailable",e);}
+            final Bitmap result=loaded;
+            runOnUiThread(()->{if(result==null||isFinishing()||isDestroyed()||startupFailed)return;wallpaperBitmap=result;refreshWallpaperUi();});
+        });
+    }
+    private void pickWallpaper(){
+        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),REQ_WALLPAPER);}
+        catch(RuntimeException e){toast("Pemilih gambar tidak tersedia.");}
+    }
+    private void removeWallpaper(){
+        wallpaperFile().delete();wallpaperBitmap=null;refreshWallpaperUi();toast("Wallpaper dihapus");
+    }
+    /** Reads the picked image off the main thread, crops it to the screen shape and keeps a private copy. */
+    private void setWallpaper(Uri uri){
+        final android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
+        final int shortSide=Math.min(metrics.widthPixels,metrics.heightPixels),longSide=Math.max(metrics.widthPixels,metrics.heightPixels);
+        toast("Memproses gambar…");
+        loader.execute(()->{
+            Bitmap result=null;
+            try{
+                android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(in,null,bounds);}
+                if(bounds.outWidth<=0||bounds.outHeight<=0)throw new java.io.IOException("Not an image");
+                int degrees=0;
+                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                    int o=new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,android.media.ExifInterface.ORIENTATION_NORMAL);
+                    degrees=o==android.media.ExifInterface.ORIENTATION_ROTATE_90?90:o==android.media.ExifInterface.ORIENTATION_ROTATE_180?180:o==android.media.ExifInterface.ORIENTATION_ROTATE_270?270:0;
+                }catch(java.io.IOException|RuntimeException ignored){}
+                boolean swapped=degrees==90||degrees==270;
+                android.graphics.BitmapFactory.Options decode=new android.graphics.BitmapFactory.Options();
+                decode.inSampleSize=WallpaperPolicy.sampleSize(swapped?bounds.outHeight:bounds.outWidth,swapped?bounds.outWidth:bounds.outHeight,shortSide,longSide);
+                Bitmap source;try(java.io.InputStream in=getContentResolver().openInputStream(uri)){source=android.graphics.BitmapFactory.decodeStream(in,null,decode);}
+                if(source==null)throw new java.io.IOException("Cannot decode");
+                if(degrees!=0){android.graphics.Matrix turn=new android.graphics.Matrix();turn.postRotate(degrees);source=Bitmap.createBitmap(source,0,0,source.getWidth(),source.getHeight(),turn,true);}
+                int[] crop=WallpaperPolicy.cropRect(source.getWidth(),source.getHeight(),shortSide,longSide);
+                Bitmap cropped=Bitmap.createBitmap(source,crop[0],crop[1],crop[2],crop[3]);
+                if(cropped.getWidth()>shortSide)cropped=Bitmap.createScaledBitmap(cropped,shortSide,longSide,true);
+                java.io.File temp=new java.io.File(getFilesDir(),"wallpaper.tmp");
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){cropped.compress(Bitmap.CompressFormat.JPEG,90,out);}
+                if(!temp.renameTo(wallpaperFile()))throw new java.io.IOException("Cannot save");
+                result=cropped;
+            }catch(Exception|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper failed",e);}
+            final Bitmap saved=result;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed()||startupFailed)return;
+                if(saved==null){toast("Gambar tidak bisa dipakai. Coba gambar lain.");return;}
+                wallpaperBitmap=saved;refreshWallpaperUi();toast("Wallpaper dipasang");
+            });
+        });
     }
     private void chooseIconPack(){
         LinkedHashMap<String,String> installed=IconPack.installed(getPackageManager());
