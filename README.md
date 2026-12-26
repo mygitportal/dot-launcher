@@ -164,3 +164,28 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 ## Widget search 3.8
 - Settings → Aplikasi & data → Widget Home: pilihan widget dalam daftar native dengan pencarian nama widget, nama aplikasi dan package. Hasil terfilter langsung, jumlah hasil, kosong, dan tombol hapus pencarian.
 - Pilihan widget disimpan bersama identitas provider agar klik tetap benar setelah filter. Binding dan konfigurasi menggunakan persetujuan Android seperti sebelumnya. Tidak ada izin baru atau preview yang berat.
+
+## UI/UX overhaul (belum dirilis)
+- Sistem desain: radius 12/16/24 dp, skala teks konsisten, target sentuh minimal 48 dp. Glyph Unicode (⌕ ‹ › × ▾ ● ○ ⌂ ▦ ◐ ◇ ⚙) diganti ikon vektor sendiri agar tidak bergantung pada font OEM HyperOS.
+- Home: jam tanpa kartu berbingkai (64 sp), wordmark dot. dengan titik aksen, subjudul PERSONAL LAUNCHER dihapus. Banner "Jadikan utama" lebih ringkas. Header Widget/Pintasan/Terakhir dibuka seragam. Slot favorit kosong memakai lingkaran putus-putus. Indikator update Dock memakai progress native.
+- Drawer: tab sebagai segmented control, pemilih kategori dengan ikon, tombol hapus pencarian hanya muncul saat ada teks. Kotak pencarian yang sama dipakai di Drawer, pemilih widget dan pemilih aplikasi.
+- Bottom sheet menggantikan daftar dialog panjang: menu tahan ikon (header ikon + Buka, aksi cepat Favorit/Dock/Info/Sembunyikan, lalu aksi lain), folder Dock (grid ikon), A–Z (grid huruf), dan pemilih aplikasi Dock / swipe up (dengan ikon dan pencarian, sebelumnya daftar nama ±300 baris).
+- Pengaturan: hub dengan ikon, baris dan switch (thumb + track) mengikuti tema, pratinjau tema menampilkan warna surface/card/aksen, kolom grid sebagai segmented control. Semua AlertDialog memakai gaya per tema.
+- Setup: mengikuti tema tersimpan, langkah 1-2-3, tombol konsisten.
+- Perilaku, preferensi, gesture, drag & drop Dock, dan izin tidak berubah. 68 pemeriksaan UiOverhaul + 271 pemeriksaan JVM sebelumnya lulus; compile + DEX lulus. Belum diuji pada perangkat fisik.
+- Perbaikan hasil review: A–Z mencari huruf saat diketuk; baris, tombol dan banner mengikuti skala font; aksi cepat menjadi 2×2 bila label tidak muat; sheet lebih tinggi di landscape, punya judul untuk TalkBack dan tombol Tutup; tombol cari di pemilih aplikasi menutup keyboard; ikon di sheet dimuat ulang setelah paket berubah; layar Setup mengikuti pergantian tema dan reset.
+
+## Gerakan, icon pack dan performa (belum dirilis)
+- Animasi spring (SpringCurve) untuk perpindahan Home/Drawer, tab, urutan Dock dan bottom sheet; kecepatan jari diteruskan. Sheet bisa digeser turun untuk menutup. Jarak ikut jari diperbesar dari 56 ke 120 dp.
+- Tekan ikon mengecil; tahan ikon terangkat; bayangan drag diperbesar; slot Dock tujuan membesar dengan haptic.
+- Icon pack format Nova/ADW (appfilter.xml, iconback/iconmask/iconupon/scale). Pilih di Pengaturan > Tampilan > Icon pack. Tanpa izin baru; hanya query intent icon pack.
+- Drawer disiapkan saat idle agar geser pertama tidak membangun layout. Opsi "Gerakan halus" meminta refresh rate tertinggi hanya saat disentuh, nonaktif saat hemat baterai.
+- Belum diukur di perangkat; tidak ada klaim penghematan baterai.
+- Model jam: halaman Pengaturan > Jam dengan 7 model (Klasik, Tebal, Bertumpuk, Tengah tipis, Dot matrix, Analog, Ringkas) dan pratinjau. Tanpa timer tambahan; jam diperbarui per menit.
+- Backup/restore pengaturan lewat pemilih file Android (tanpa izin penyimpanan), maksimal 4 shortcut aplikasi langsung di panel tahan ikon, dan kalkulator offline di pencarian drawer.
+- Folder di drawer: tampil di tab Semua; isinya disembunyikan dari daftar tetapi tetap bisa dicari. Buat lewat tahan ikon > Masukkan ke folder. Ikut dalam backup.
+- Tampilan folder baru: kartu di tengah yang membesar dari ikon, nama bisa diedit langsung, pilih banyak aplikasi sekaligus, ikon folder dengan "+N". Berlaku untuk folder drawer dan Dock.
+- Pencarian: toleran salah ketik, singkatan (wa, ig, yt), sinonim Indonesia/Inggris (kamera, pengaturan, galeri), mengabaikan spasi dan tanda baca, aplikasi yang baru dipakai diurutkan dulu; tombol cari di keyboard membuka hasil teratas.
+- Wallpaper di dalam Dot: pilih gambar dari galeri (Pengaturan > Tampilan > Wallpaper) lewat pemilih file Android tanpa izin baru. Gambar dipotong sesuai layar dan disalin ke penyimpanan privat Dot; kegelapan 0-80% dan opsi tampil di Drawer. Hanya satu layar terpasang dan latar digambar oleh host, bukan jendela transparan, sehingga bug tumpang tindih v1.1 tidak kembali. Wallpaper sistem/live wallpaper tidak dipakai.
+- Dock: pengaturan transparansi 0-100% dan efek kaca. Jam: efek kaca. Kaca memakai salinan wallpaper yang diburamkan sekali, tanpa biaya saat idle. Pencarian drawer direset saat keluar dari drawer atau membuka aplikasi. Posisi panah petunjuk swipe diperbaiki.
+- Perbaikan hasil review: restore memvalidasi isi file dulu dan hanya mengganti pengaturan yang ada di file; gambar sangat lebar dibatasi saat decode; wallpaper lama aman jika penyimpanan gagal; folder dibersihkan dari aplikasi yang sudah dihapus; file backup dan gambar diproses di thread terpisah; slider tersimpan lewat TalkBack/keyboard; dan perbaikan kecil lain.

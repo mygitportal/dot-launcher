@@ -1,38 +1,78 @@
 package id.dot.launcher;
 import android.app.Activity;
 import android.content.*;
-import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.*;
 import android.widget.*;
-import android.graphics.drawable.GradientDrawable;
 
 public class SetupActivity extends Activity {
+    private static final int INK=0xFF10131C;
+    private LauncherPalette p;private int theme;
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
-    private TextView label(String s,int size,int color){
-        TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(size);return v;
+    private GradientDrawable rounded(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
+    private TextView label(String s,int size,int color,boolean bold){
+        TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(size);v.setLineSpacing(0,1.15f);if(bold)v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));return v;
     }
-    private void button(LinearLayout l,String s,int bg,int fg,View.OnClickListener action){
-        TextView v=label(s,16,fg);v.setGravity(Gravity.CENTER);v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);v.setPadding(dp(12),dp(15),dp(12),dp(15));
-        GradientDrawable g=new GradientDrawable();g.setColor(bg);g.setCornerRadius(dp(18));v.setBackground(g);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(14);l.addView(v,p);v.setOnClickListener(action);v.setFocusable(true);
+    private TextView button(LinearLayout l,String s,boolean primary,View.OnClickListener action){
+        TextView v=label(s,15,primary?INK:p.primary,true);v.setGravity(Gravity.CENTER);v.setMinHeight(dp(52));v.setPadding(dp(16),dp(14),dp(16),dp(14));
+        v.setBackground(rounded(primary?p.accent:p.panel,24));v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(0xFFFFFFFF,24)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);l.addView(v,lp);v.setOnClickListener(action);v.setFocusable(true);return v;
     }
+    private void step(LinearLayout col,int n,String title,String detail){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setPadding(0,dp(10),0,dp(10));
+        TextView num=label(String.valueOf(n),14,p.accent,true);num.setGravity(Gravity.CENTER);num.setBackground(rounded(p.panel,14));row.addView(num,new LinearLayout.LayoutParams(dp(28),dp(28)));
+        LinearLayout words=new LinearLayout(this);words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(label(title,16,p.primary,true));TextView d=label(detail,14,p.secondary,false);d.setPadding(0,dp(3),0,0);words.addView(d);
+        LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(14);row.addView(words,wp);col.addView(row);
+    }
+    private static int savedTheme(SharedPreferences prefs){return LauncherPalette.migrate(prefs.getInt("theme_mode",-1),prefs.getBoolean("alternate_theme",false));}
+    @Override protected void onResume(){super.onResume();if(savedTheme(getSharedPreferences("dot_home",MODE_PRIVATE))!=theme)recreate();}
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);ScrollView sc=new ScrollView(this);LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(dp(24),dp(32),dp(24),dp(24));col.setBackgroundColor(0xFF10131C);sc.setFillViewport(true);sc.addView(col);setContentView(sc);
-        TextView chip=label("●  DOT / POCO F7",14,0xFFB7CCFF);chip.setLetterSpacing(.11f);col.addView(chip);
-        TextView title=label("Dot Launcher",36,Color.WHITE);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);col.addView(title);
-        TextView body=label("Versi 3.8 · Widget Search\n\nCoba home screen dulu sebelum menjadikannya launcher default. Tahan area kosong di Home atau tulisan dot. untuk membuka pengaturan. Mode warna solid untuk mencegah tumpang tindih pada HyperOS.",16,0xFFA6B1C6);col.addView(body);
-        button(col,"Buka preview launcher",0xFFB7CCFF,0xFF10131C,v->{try{startActivity(new Intent(this,MainActivity.class));}catch(Exception ex){showError(ex.toString());}});
-        button(col,"Pilih launcher default",0xFF20283A,Color.WHITE,v->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception ex){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
-        button(col,"Reset pengaturan Dot saja",0xFF20283A,Color.WHITE,v->{new android.app.AlertDialog.Builder(this).setTitle("Reset Dot saja?").setMessage("Favorit, riwayat, widget, dan tema Dot akan direset. Aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{try{new android.appwidget.AppWidgetHost(this,181).deleteHost();}catch(RuntimeException ignored){}getSharedPreferences("dot_home",MODE_PRIVATE).edit().clear().putLong("reset_epoch",System.currentTimeMillis()).apply();Toast.makeText(this,"Pengaturan Dot direset. Buka ulang Dot jika perlu.",Toast.LENGTH_LONG).show();}).show();});
-        String error=getSharedPreferences("dot_home",MODE_PRIVATE).getString("last_error","");
-        if(!error.isEmpty())button(col,"Lihat detail error terakhir",0xFF20283A,Color.WHITE,v->showError(error));
-        TextView foot=label("\nTanpa root · Offline · Widget perlu persetujuan",13,0xFFA6B1C6);col.addView(foot);
+        super.onCreate(b);
+        SharedPreferences prefs=getSharedPreferences("dot_home",MODE_PRIVATE);
+        theme=savedTheme(prefs);p=LauncherPalette.get(theme);
+        getWindow().setBackgroundDrawable(new ColorDrawable(p.surface));getWindow().setStatusBarColor(p.surface);getWindow().setNavigationBarColor(p.surface);
+        ScrollView sc=new ScrollView(this);LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(dp(24),dp(40),dp(24),dp(24));col.setBackgroundColor(p.surface);sc.setFillViewport(true);sc.addView(col);setContentView(sc);
+        TextView chip=label("BETA · POCO F7 / HYPEROS 3",11,p.secondary,true);chip.setLetterSpacing(.12f);col.addView(chip);
+        SpannableString word=new SpannableString("dot.");word.setSpan(new ForegroundColorSpan(p.accent),3,4,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView title=label("",44,p.primary,true);title.setText(word);title.setLetterSpacing(-.03f);title.setPadding(0,dp(10),0,dp(4));col.addView(title);
+        col.addView(label("Launcher Android native yang ringan dan offline. Versi 3.8.",16,p.secondary,false));
+        LinearLayout steps=new LinearLayout(this);steps.setOrientation(LinearLayout.VERTICAL);steps.setPadding(dp(16),dp(8),dp(16),dp(8));steps.setBackground(rounded(p.card,24));
+        step(steps,1,"Coba dulu","Buka preview untuk mencoba Home, laci aplikasi, dan pencarian.");
+        step(steps,2,"Jadikan utama","Pilih Dot sebagai launcher default jika sudah nyaman.");
+        step(steps,3,"Atur sesuka hati","Tahan area kosong di Home atau tulisan dot. untuk membuka pengaturan.");
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(24);sp.bottomMargin=dp(14);col.addView(steps,sp);
+        button(col,"Buka preview launcher",true,v->{try{startActivity(new Intent(this,MainActivity.class));}catch(Exception ex){showError(ex.toString());}});
+        button(col,"Pilih launcher default",false,v->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception ex){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
+        View spacer=new View(this);col.addView(spacer,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout more=new LinearLayout(this);more.setOrientation(LinearLayout.VERTICAL);more.setPadding(0,dp(24),0,0);col.addView(more);
+        button(more,"Reset pengaturan Dot saja",false,v->dialog().setTitle("Reset Dot saja?").setMessage("Favorit, riwayat, widget, dan tema Dot akan direset. Aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{try{new android.appwidget.AppWidgetHost(this,181).deleteHost();}catch(RuntimeException ignored){}getSharedPreferences("dot_home",MODE_PRIVATE).edit().clear().putLong("reset_epoch",System.currentTimeMillis()).apply();new java.io.File(getFilesDir(),"wallpaper.jpg").delete();Toast.makeText(this,"Pengaturan Dot direset. Buka ulang Dot jika perlu.",Toast.LENGTH_LONG).show();recreate();}).show());
+        String error=prefs.getString("last_error","");
+        if(!error.isEmpty())button(more,"Lihat detail error terakhir",false,v->showError(error));
+        TextView foot=label("Tanpa root · Offline · Widget perlu persetujuan sistem",12,p.secondary,false);foot.setGravity(Gravity.CENTER);foot.setPadding(0,dp(18),0,0);more.addView(foot);
+    }
+    private android.app.AlertDialog.Builder dialog(){
+        return new android.app.AlertDialog.Builder(this,MainActivity.dialogStyle(theme)){
+            @Override public android.app.AlertDialog create(){
+                android.app.AlertDialog d=super.create();
+                d.setOnShowListener(x->{Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(p.card,24),dp(16)));
+                    for(int which:new int[]{android.app.AlertDialog.BUTTON_POSITIVE,android.app.AlertDialog.BUTTON_NEGATIVE}){Button btn=d.getButton(which);if(btn!=null)btn.setTextColor(p.accent);}});
+                return d;
+            }
+        };
     }
     private void showError(String s){
-        new android.app.AlertDialog.Builder(this).setTitle("Detail error").setMessage(s)
+        dialog().setTitle("Detail error").setMessage(s)
             .setPositiveButton("Salin",(d,w)->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot Launcher error",s));})
             .setNegativeButton("Tutup",null).show();
     }

@@ -23,7 +23,8 @@ public final class MotionPolicyTest {
         check(MotionPolicy.dragOffset(20,1)>0,"drawer follows finger");
         check(Math.abs(MotionPolicy.dragOffset(-20000,-1))<MotionPolicy.MAX_DRAG_DP,"bounded travel");
         check(Math.abs(MotionPolicy.dragOffset(-60,-1))>Math.abs(MotionPolicy.dragOffset(-20,-1)),"monotonic travel");
-        check(MotionPolicy.dragOffset(-64,-1)==-MotionPolicy.MAX_DRAG_DP/2,"resistance curve");
+        check(MotionPolicy.dragOffset(-MotionPolicy.MAX_DRAG_DP,-1)==-MotionPolicy.MAX_DRAG_DP/2,"resistance curve");
+        check(MotionPolicy.dragOffset(-8,-1)<-7,"follows the finger closely at the start");
         check(MotionPolicy.ENTER_MS<=200&&MotionPolicy.SETTLE_MS<=200,"short timing");
         System.out.println("MotionPolicy: "+count+" checks passed");
     }
