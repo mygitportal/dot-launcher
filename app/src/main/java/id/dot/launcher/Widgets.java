@@ -69,12 +69,12 @@ final class Widgets extends Ui {
             ArrayList<WidgetChoice> choices=new ArrayList<>();
             try{
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                activity.checkScanEpoch(epoch);
+                activity.catalog.checkScanEpoch(epoch);
                 PackageManager pm=activity.getPackageManager();
                 HashMap<String,String> appsByPackage=new HashMap<>();
                 List<AppWidgetProviderInfo> providers=activity.widgetManager.getInstalledProviders();
                 if(providers!=null)for(AppWidgetProviderInfo info:providers){
-                    activity.checkScanEpoch(epoch);
+                    activity.catalog.checkScanEpoch(epoch);
                     if(info==null||info.provider==null)continue;
                     String pkg=info.provider.getPackageName(),app=appsByPackage.get(pkg);
                     if(app==null){

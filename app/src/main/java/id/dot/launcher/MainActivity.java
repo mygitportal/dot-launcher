@@ -46,34 +46,35 @@ public class MainActivity extends Activity {
     final Wallpapers wallpapers=new Wallpapers(this);
     final Widgets widgets=new Widgets(this);
     final AppIcons appIcons=new AppIcons(this);
+    final AppCatalog catalog=new AppCatalog(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
-    private String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
-    private final DockModel homeDock=new DockModel();private boolean dockInitialized,dockLabels=false,dockLeft=false,dockEdit=false,dockSecondary=false,dockVertical;
+    String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
+    final DockModel homeDock=new DockModel();boolean dockInitialized,dockLabels=false,dockLeft=false,dockEdit=false,dockSecondary=false,dockVertical;
     private int requestedDockSlots=DockLayout.DEFAULT,dockIconSize=52;
-    private final HashMap<String,String> dockSwipeActions=new HashMap<>();private App dockSwipeTarget;
-    private final HashSet<String> updatingPackages=new HashSet<>();
+    final HashMap<String,String> dockSwipeActions=new HashMap<>();private App dockSwipeTarget;
+    final HashSet<String> updatingPackages=new HashSet<>();
     private static final int DOCK_MOVE_LEFT=R.id.action_dock_move_left,DOCK_MOVE_RIGHT=R.id.action_dock_move_right;
     private final ArrayList<View> dockSlotViews=new ArrayList<>(DockModel.SIZE);
     private App heldDrawerApp;private String heldDockEntry;private View heldDrawerSource;private boolean drawerTouchDown,homeDockTouchDown,dragAttempted;
     DockDrag activeDockDrag;private int highlightedDockSlot=-1;
     private static final class DockDrag {final String key;final boolean fromDrawer;boolean dropped;int oldSlot=-1,targetSlot=-1;DockDrag(String key,boolean fromDrawer){this.key=key;this.fromDrawer=fromDrawer;}}
-    private boolean drawerDataDirty=true;
+    boolean drawerDataDirty=true;
     volatile boolean visible=false;
     private boolean returnHomeOnResume=false, defaultHomeKnown=false, defaultHome=false;
     volatile int workEpoch;
-    private boolean extraSaver=false,systemSaver=false;
-    private int abortedScans=0;
+    boolean extraSaver=false,systemSaver=false;
+    int abortedScans=0;
     long backgroundIconCancelled=0;
     final java.util.concurrent.atomic.AtomicLong iconDecodes=new java.util.concurrent.atomic.AtomicLong();
     private long idleStart=-1,idleCpu,idleDecodes;
     private int idleScans;
     final Runnable retryIconLoads=()->{if(visible&&!this.startupFailed&&!isDestroyed()){appIcons.resumeVisibleIcons(root);appIcons.resumeSheetIcons();}};
     private final Runnable idleEnd=()->finishIdleTest();
-    private long lastScanMillis=0; private int memoryTrims=0,scanFailures=0;
+    long lastScanMillis=0; int memoryTrims=0,scanFailures=0;
     private long prefsResetEpoch;
-    private final Runnable delayedScan=()->{if(visible)refreshApps();};
-    private int homeBuilds=0, drawerBuilds=0, appScans=0, lastSurface=-1;
+    final Runnable delayedScan=()->{if(visible)catalog.refreshApps();};
+    int homeBuilds=0, drawerBuilds=0, appScans=0, lastSurface=-1;
     long iconHits=0,iconMisses=0,iconCancelled=0,iconRetained=0;
     private FrameStats captureStats; private HandlerThread metricThread; private Window.OnFrameMetricsAvailableListener metricListener;
     final Handler mainHandler=new Handler(Looper.getMainLooper());
@@ -101,29 +102,17 @@ public class MainActivity extends Activity {
     int drawerFilter=0, drawerTabMask=DrawerTabs.DEFAULT_MASK,selectedCategory=AppCategories.ALL,settingsPage=0;
     private TextView categoryPicker;
     private final HashMap<String,Integer> categoryOverrides=new HashMap<>();
-    private final LaunchStats launchStats=new LaunchStats();private LauncherApps launcherService;private int visibleProfileCount=1,additionalProfileApps=0,profileFailures=0;
+    private final LaunchStats launchStats=new LaunchStats();private LauncherApps launcherService;int visibleProfileCount=1,additionalProfileApps=0,profileFailures=0;
     private boolean profileCallbackRegistered;
-    private final LauncherApps.Callback profileCallback=new LauncherApps.Callback(){
-        @Override public void onPackageRemoved(String p,UserHandle u){onProfilePackageChange(p,u);}
-        @Override public void onPackageAdded(String p,UserHandle u){onProfilePackageChange(p,u);}
-        @Override public void onPackageChanged(String p,UserHandle u){onProfilePackageChange(p,u);}
-        @Override public void onPackagesAvailable(String[] packages,UserHandle u,boolean replacing){onProfilePackageChange(null,u);}
-        @Override public void onPackagesUnavailable(String[] packages,UserHandle u,boolean replacing){onProfilePackageChange(null,u);}
-    };
-    private void onProfilePackageChange(String pkg,UserHandle user){
-        if(startupFailed||isDestroyed()||user==null||user.equals(android.os.Process.myUserHandle()))return;
-        appsDirty=true;iconGeneration++;drawerDataDirty=true;appIcons.invalidatePackageIcons(pkg);
-        mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);
-    }
     boolean settingsOpen=false, settingsFromDrawer=false;
     EditText search;private LinearLayout searchShell;private View searchGap;
     private GridView grid;private FrameLayout drawerPage;private TextView emptyState,jumpButton,calcRow;private ScrollRail scrollRail;private boolean drawerScrolling;
     private TextView resultCount;
     private AppAdapter adapter;
-    private final DrawerFolders drawerFolders=new DrawerFolders();
+    final DrawerFolders drawerFolders=new DrawerFolders();
     private final ArrayList<DrawerFolders.Folder> folderTiles=new ArrayList<>();private String folderSignature="";
-    private final ArrayList<App> apps=new ArrayList<>(), filtered=new ArrayList<>();
-    private final HashMap<String,App> appByKey=new HashMap<>();
+    final ArrayList<App> apps=new ArrayList<>(), filtered=new ArrayList<>();
+    final HashMap<String,App> appByKey=new HashMap<>();
     final LinkedHashSet<String> favorites=new LinkedHashSet<>();
     final ExecutorService loader=Executors.newSingleThreadExecutor();
     // Backup and image files may come from slow providers; they must not hold up app scans.
@@ -138,37 +127,19 @@ public class MainActivity extends Activity {
         @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
     };
     final HashMap<String,ArrayList<WeakReference<ImageView>>> pendingIcons=new HashMap<>();
-    private boolean appsDirty=true, loadingApps=false, receiverRegistered=false, appsLoaded=false;
-    private long lastAppScan=0;
+    boolean appsDirty=true, loadingApps=false, receiverRegistered=false, appsLoaded=false;
+    long lastAppScan=0;
     int iconGeneration=0;
-    private final BroadcastReceiver packageChanges=new BroadcastReceiver(){
-        @Override public void onReceive(Context c,Intent i){
-            if(startupFailed||isDestroyed())return;
-            appsDirty=true;iconGeneration++;drawerDataDirty=true;
-            String pkg=i.getData()==null?null:i.getData().getSchemeSpecificPart();
-            // A changed icon pack affects every icon; a new instance drops its cached mapping.
-            IconPack pack=iconPack;if(pack!=null&&pack.pkg.equals(pkg)){iconPack=new IconPack(MainActivity.this,pkg);appIcons.invalidatePackageIcons(null);}
-            else appIcons.invalidatePackageIcons(pkg);
-            if(pkg!=null){
-                if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())){
-                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))updatingPackages.add(pkg);else removeUninstalledDockApps(pkg);
-                }else if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())||Intent.ACTION_PACKAGE_REPLACED.equals(i.getAction()))updatingPackages.remove(pkg);
-                lastDockRender="";if(visible&&!drawer&&!settingsOpen)renderFavorites();
-            }
-            // Package replacement sends a burst of broadcasts. Coalesce before scanning.
-            mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);
-        }
-    };
     android.content.SharedPreferences prefs;
     boolean drawer=false, showLabels=true, initialized=false, defaultAtRender=false, startupFailed=false;
     int columns=4, loadGeneration=0;
     private float downX, downY;
     private long downTime;
-    private String lastQuery="";
+    String lastQuery="";
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);latest=new WeakReference<>(this);
-        try { initialize();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
+        try { initialize();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(catalog.profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
     }
     private void initialize(){
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
@@ -214,12 +185,12 @@ public class MainActivity extends Activity {
         changes.addAction(Intent.ACTION_PACKAGE_ADDED);changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
         changes.addAction(Intent.ACTION_PACKAGE_CHANGED);changes.addAction(Intent.ACTION_PACKAGE_REPLACED);changes.addDataScheme("package");
         try {
-            if(Build.VERSION.SDK_INT>=33)registerReceiver(packageChanges,changes,Context.RECEIVER_NOT_EXPORTED);
-            else registerReceiver(packageChanges,changes);
+            if(Build.VERSION.SDK_INT>=33)registerReceiver(catalog.packageChanges,changes,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(catalog.packageChanges,changes);
             receiverRegistered=true;
         }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Package receiver unavailable; resume TTL remains enabled",ex);}
     }
-    private void showFailure(Throwable ex){
+    void showFailure(Throwable ex){
         startupFailed=true;
         android.util.Log.e("DotLauncher","Launcher failed",ex);
         String message=android.util.Log.getStackTraceString(ex);
@@ -241,7 +212,7 @@ public class MainActivity extends Activity {
             else if(root!=null&&!drawer&&!settingsOpen&&(defaultAtRender!=now||zoomChanged))showHome();
             else if(drawer&&drawerDataDirty)applyFilter(lastQuery);
             else if(!drawer&&!settingsOpen)renderFavorites();
-            appIcons.resumeVisibleIcons(root);refreshApps();prebuildDrawer();
+            appIcons.resumeVisibleIcons(root);catalog.refreshApps();prebuildDrawer();
         }
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }
@@ -263,7 +234,7 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}if(root!=null&&!startupFailed){if(drawer||settingsOpen)showHomeContent();else renderFavorites();}}
-    @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();stopFrameCapture(false);super.onDestroy();}
+    @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();stopFrameCapture(false);super.onDestroy();}
     @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){backSettings();}else if(drawer)showHome();else if(dockEdit)setDockEdit(false);else if(!isDefault())finish();}
     private void selectTheme(int theme){
         if(themeMode==theme)return;themeMode=LauncherPalette.sanitize(theme);
@@ -529,7 +500,7 @@ public class MainActivity extends Activity {
         StringBuilder b=new StringBuilder().append(iconGeneration).append('|').append(showLabels);
         for(App a:items)b.append('|').append(a.key()).append(':').append(a.label);return b.toString();
     }
-    private void renderFavorites(){
+    void renderFavorites(){
         if(drawer||settingsOpen||dock==null)return;
         ArrayList<App> selected=new ArrayList<>();
         for(String k:favorites){App a=find(k);if(a!=null&&!hidden.contains(k)&&!homeDock.containsApp(k))selected.add(a);}
@@ -551,11 +522,11 @@ public class MainActivity extends Activity {
         if(n==0){TextView hint=ui.text(recordHistory?"Aplikasi yang dibuka lewat Dot muncul di sini.":"Pencatatan riwayat nonaktif. Aktifkan di Aplikasi & data.",13,MUTE,false);hint.setPadding(ui.dp(16),ui.dp(14),ui.dp(16),ui.dp(14));hint.setBackground(ui.rounded(ui.card(),R_MD));recentRow.addView(hint,ui.lp(MATCH,WRAP));}
         else while(n++<4)recentRow.addView(new View(this),new LinearLayout.LayoutParams(0,appIcons.tileHeight(true),1));
     }
-    private void initializeDockFromFavorites(){
+    void initializeDockFromFavorites(){
         if(dockInitialized)return;ArrayList<String> eligible=new ArrayList<>();for(String key:favorites)if(!hidden.contains(key))eligible.add(key);
         int limit=homeDock.limit();homeDock.limit(4);homeDock.seed(eligible);homeDock.limit(limit);dockInitialized=true;saveDock();
     }
-    private void saveDock(){
+    void saveDock(){
         JSONArray j=new JSONArray();for(String key:homeDock.snapshot())j.put(key);JSONObject folders=new JSONObject(),swipes=new JSONObject();
         try{for(DockModel.Folder f:homeDock.allFolders()){JSONObject v=new JSONObject();v.put("name",f.name);v.put("apps",new JSONArray(f.apps));folders.put(f.id,v);}for(Map.Entry<String,String> e:dockSwipeActions.entrySet())swipes.put(e.getKey(),e.getValue());}catch(JSONException ignored){}
         prefs.edit().putString("dock_slots",j.toString()).putString("dock_folders",folders.toString()).putString("dock_swipe_actions",swipes.toString()).apply();lastDockRender="";
@@ -624,31 +595,6 @@ public class MainActivity extends Activity {
             });
         }
         dockSlotViews.add(slot);dock.addView(slot,dockVertical?new LinearLayout.LayoutParams(MATCH,0,1):new LinearLayout.LayoutParams(0,MATCH,1));
-    }
-    private void removeUninstalledDockApps(String pkg){
-        boolean changed=false;ArrayList<String> keys=new ArrayList<>();Collections.addAll(keys,homeDock.snapshot());for(DockModel.Folder f:homeDock.allFolders())keys.addAll(f.apps);
-        for(String key:keys){ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(!ProfileKey.additional(key)&&c!=null&&pkg.equals(c.getPackageName())){changed|=homeDock.remove(key);dockSwipeActions.remove(key);}}
-        if(changed)saveDock();
-        boolean foldersTouched=false;ArrayList<String> members=new ArrayList<>();for(DrawerFolders.Folder f:drawerFolders.all())members.addAll(f.apps);
-        for(String key:members){ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(!ProfileKey.additional(key)&&c!=null&&pkg.equals(c.getPackageName()))foldersTouched|=drawerFolders.remove(key);}
-        if(foldersTouched)saveFolders();
-    }
-    /** Drops folder members uninstalled while Dot was not running. Other profiles may simply not be visible yet. */
-    private void pruneFolderMembers(){
-        ArrayList<String> members=new ArrayList<>();for(DrawerFolders.Folder f:drawerFolders.all())members.addAll(f.apps);for(DockModel.Folder f:homeDock.allFolders())members.addAll(f.apps);
-        boolean drawerTouched=false,dockTouched=false;
-        for(String key:members){
-            if(ProfileKey.additional(key)||appByKey.containsKey(key))continue;
-            ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(c==null)continue;
-            try{getPackageManager().getPackageInfo(c.getPackageName(),0);}
-            catch(PackageManager.NameNotFoundException gone){
-                if(updatingPackages.contains(c.getPackageName()))continue;
-                drawerTouched|=drawerFolders.remove(key);
-                if(homeDock.indexOf(key)<0)dockTouched|=homeDock.remove(key);
-            }catch(RuntimeException ignored){}
-        }
-        if(drawerTouched){saveFolders();drawerDataDirty=true;}
-        if(dockTouched){saveDock();drawerDataDirty=true;}
     }
     private void openFolder(DockModel.Folder folder){openFolder(folder,null);}
     private ArrayList<App> visibleApps(Collection<String> keys){
@@ -915,7 +861,7 @@ public class MainActivity extends Activity {
         if(drawerPage==null)return;if(!motionEnabled()){resetMotion(drawerPage);return;}
         if(drawerPage.getTranslationX()!=0)ui.spring(drawerPage,.82f,450,0).translationX(0).start();
     }
-    private void applyFilter(String q){
+    void applyFilter(String q){
         lastQuery=q;ArrayList<App> next=new ArrayList<>();SearchIndex.Query query=new SearchIndex.Query(q);
         // Ordered by score; within a score the catalog order is kept, recent apps first while searching.
         TreeMap<Integer,ArrayList<App>> buckets=new TreeMap<>();
@@ -970,7 +916,7 @@ public class MainActivity extends Activity {
         ArrayList<App> list=new ArrayList<>();for(String key:folder.apps){App a=find(key);if(a!=null&&!hidden.contains(key))list.add(a);}
         list.sort((x,y)->x.label.compareToIgnoreCase(y.label));return list;
     }
-    private void saveFolders(){
+    void saveFolders(){
         JSONArray list=new JSONArray();
         try{for(DrawerFolders.Folder f:drawerFolders.all())list.put(new JSONObject().put("id",f.id).put("name",f.name).put("apps",new JSONArray(f.apps)));}catch(JSONException ignored){}
         prefs.edit().putString("drawer_folders",list.toString()).apply();
@@ -1218,95 +1164,7 @@ public class MainActivity extends Activity {
             appIcons.bindTile(tile,filtered.get(p-folderTiles.size()));return tile.view;
         }
     }
-    void checkScanEpoch(int epoch){
-        if(!BatteryPolicy.activeEpoch(visible,workEpoch,epoch)||Thread.currentThread().isInterrupted())throw new CancellationException();
-    }
-    private void refreshApps(){
-        if(startupFailed)return;
-        long now=SystemClock.elapsedRealtime();
-        // Freshness fallback runs ONLY on resume or foreground events; no periodic wake-up.
-        if(!BatteryPolicy.shouldScan(visible,loadingApps,appsDirty,appsLoaded,now-lastAppScan,extraSaver,systemSaver))return;
-        loadingApps=true;appsDirty=false;appScans++;final int gen=++loadGeneration,epoch=workEpoch;final long started=SystemClock.elapsedRealtime();
-        try {loader.execute(()->{
-            ArrayList<App> list=new ArrayList<>();boolean ok=true,aborted=false;int profiles=1,profileErrors=0;
-            try{
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                checkScanEpoch(epoch);
-                Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-                List<ResolveInfo> ris=getPackageManager().queryIntentActivities(i,0);
-                if(ris==null)throw new IllegalStateException("Package catalog unavailable");
-                HashSet<String> seen=new HashSet<>();
-                for(ResolveInfo r:ris){
-                    checkScanEpoch(epoch);
-                    if(r.activityInfo==null||getPackageName().equals(r.activityInfo.packageName))continue;
-                    ComponentName c=new ComponentName(r.activityInfo.packageName,r.activityInfo.name);
-                    if(!seen.add(c.flattenToString()))continue;
-                    CharSequence label;try{label=r.loadLabel(getPackageManager());}catch(RuntimeException invalidLabel){label=c.getPackageName();}
-                    list.add(new App(c,label==null?c.getPackageName():label.toString(),r));
-                }
-                // Keep current-profile PM behavior, add only associated profiles exposed by public LauncherApps.
-                try{
-                    LauncherApps svc=getSystemService(LauncherApps.class);UserManager um=getSystemService(UserManager.class);
-                    if(svc!=null&&um!=null){
-                        List<UserHandle> users=svc.getProfiles();if(users!=null){profiles=Math.max(1,users.size());
-                            for(UserHandle user:users){
-                                checkScanEpoch(epoch);
-                                if(user==null||user.equals(android.os.Process.myUserHandle()))continue;
-                                try{long serial=um.getSerialNumberForUser(user);if(serial<0){profileErrors++;continue;}
-                                    List<LauncherActivityInfo> items=svc.getActivityList(null,user);
-                                    if(items!=null)for(LauncherActivityInfo item:items){
-                                        checkScanEpoch(epoch);
-                                        if(item==null||item.getComponentName()==null||getPackageName().equals(item.getComponentName().getPackageName())||!user.equals(item.getUser()))continue;
-                                        App entry=new App(item,serial);if(!entry.key().isEmpty()&&seen.add(entry.key()))list.add(entry);
-                                    }
-                                }catch(CancellationException cancel){throw cancel;}catch(RuntimeException restricted){profileErrors++;}
-                            }
-                        }
-                    }
-                }catch(CancellationException cancel){throw cancel;}catch(RuntimeException unavailable){profileErrors++;}
-                checkScanEpoch(epoch);Collator coll=Collator.getInstance();list.sort((a,b)->{int c=coll.compare(a.label,b.label);return c!=0?c:a.key.compareTo(b.key);});
-            }catch(CancellationException cancel){aborted=true;ok=false;}catch(Exception e){android.util.Log.w("DotLauncher","Cannot load apps",e);ok=false;}
-            final boolean loaded=ok,cancelled=aborted;final int reportedProfiles=profiles,reportedFailures=profileErrors;
-            runOnUiThread(()->{
-                if(isFinishing()||isDestroyed()||startupFailed||gen!=loadGeneration)return;
-                loadingApps=false;lastScanMillis=SystemClock.elapsedRealtime()-started;
-                if(cancelled||!BatteryPolicy.activeEpoch(visible,workEpoch,epoch)){
-                    abortedScans++;appsDirty=true;
-                    if(visible){mainHandler.removeCallbacks(delayedScan);mainHandler.postDelayed(delayedScan,350);}
-                    return;
-                }
-                if(!loaded){
-                    appsDirty=true;scanFailures=Math.min(4,scanFailures+1);
-                    if(!appsLoaded&&scanFailures==1&&visible)ui.toast("Daftar aplikasi gagal dimuat. Mencoba lagi.");
-                    long retry=LauncherOptions.retryDelay(scanFailures);
-                    if(visible&&retry>0){mainHandler.removeCallbacks(delayedScan);mainHandler.postDelayed(delayedScan,retry);}
-                    return;
-                }
-                scanFailures=0;
-                try {
-                    boolean changed=!appsLoaded||apps.size()!=list.size();
-                    if(!changed)for(int i=0;i<list.size();i++){App a=apps.get(i),b=list.get(i);if(!a.key().equals(b.key())||!a.label.equals(b.label)||a.category!=b.category){changed=true;break;}}
-                    appsLoaded=true;lastAppScan=SystemClock.elapsedRealtime();
-                    apps.clear();apps.addAll(list);appByKey.clear();visibleProfileCount=reportedProfiles;profileFailures=reportedFailures;additionalProfileApps=0;for(App app:list){appByKey.put(app.key(),app);if(app.additional)additionalProfileApps++;}
-                    if(!apps.isEmpty())pruneFolderMembers();
-                    if(!initialized&&!apps.isEmpty()){initialized=true;seedFavorites();saveFavorites();changed=true;}
-                    if(!dockInitialized&&initialized){initializeDockFromFavorites();changed=true;}
-                    if(visible)prebuildDrawer();
-                    // Cache survives the ordinary resume and TTL scan.
-                    if(changed||drawerDataDirty||pendingIcons.isEmpty()&&iconCache.size()==0){
-                        drawerDataDirty=true;
-                        if(visible){if(drawer)applyFilter(lastQuery);else if(!settingsOpen)renderFavorites();}
-                    }
-                    if(appsDirty&&visible){mainHandler.removeCallbacks(delayedScan);mainHandler.postDelayed(delayedScan,350);}
-                }catch(RuntimeException|LinkageError ex){showFailure(ex);}
-            });
-        });}catch(RejectedExecutionException ignored){loadingApps=false;}
-    }
-    private void seedFavorites(){
-        String[][] defaults={{"com.google.android.dialer","com.android.contacts","com.android.dialer"},{"com.google.android.apps.messaging","com.android.mms"},{"com.android.chrome","com.mi.globalbrowser","com.android.browser"},{"com.android.camera","com.google.android.GoogleCamera"},{"com.android.settings"},{"com.google.android.documentsui","com.android.documentsui","com.mi.android.globalFileexplorer"},{"com.android.vending"},{"com.google.android.gm","com.android.email"}};
-        for(String[] choices:defaults){outer:for(String pkg:choices)for(App a:apps)if(!a.additional&&a.component.getPackageName().equals(pkg)&&!hidden.contains(a.key())){favorites.add(a.key());break outer;}}
-    }
-    private void saveFavorites(){JSONArray j=new JSONArray();for(String s:favorites)j.put(s);prefs.edit().putString("favorites",j.toString()).putBoolean("fav_initialized",true).apply();}
+    void saveFavorites(){JSONArray j=new JSONArray();for(String s:favorites)j.put(s);prefs.edit().putString("favorites",j.toString()).putBoolean("fav_initialized",true).apply();}
     private void launch(App a){launch(a,null);}
     private LauncherApps launcherApps(){
         if(launcherService==null)launcherService=getSystemService(LauncherApps.class);return launcherService;
@@ -1611,7 +1469,7 @@ public class MainActivity extends Activity {
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
             ui.settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",widgets::manageWidget);
             ui.settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",this::manageHidden);
-            ui.settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{scanFailures=0;appsDirty=true;refreshApps();ui.toast("Memperbarui aplikasi");});
+            ui.settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{scanFailures=0;appsDirty=true;catalog.refreshApps();ui.toast("Memperbarui aplikasi");});
             LinearLayout backup=settingsCard(body,"BACKUP");
             ui.settingRow(backup,"Simpan backup","Favorit, Dock, folder, kategori dan pengaturan ke file",backupFiles::exportBackup);
             ui.settingRow(backup,"Pulihkan backup","Ganti pengaturan dengan isi file backup",backupFiles::importBackup);
@@ -1620,7 +1478,7 @@ public class MainActivity extends Activity {
             data.addView(ui.toggle("Catat aplikasi yang dibuka",recordHistory,(b,v)->{recordHistory=v;prefs.edit().putBoolean("record_history",v).apply();lastRecentRender="";invalidateHome();}),ui.lp(MATCH,WRAP));
             data.addView(ui.text("Nonaktifkan untuk berhenti mencatat pembukaan berikutnya. Riwayat lama bisa dihapus terpisah.",12,MUTE,false));
             ui.settingRow(data,"Bersihkan cache ikon","Bangun ulang ikon; Dock dan pengaturan tetap tersimpan",()->{iconGeneration++;appIcons.invalidatePackageIcons(null);invalidateBoth();drawerDataDirty=true;ui.toast("Cache ikon dibersihkan");});
-            ui.settingRow(data,"Reset favorit","Kembalikan daftar favorit awal",()->ui.dialog().setTitle("Reset favorit Dot?").setMessage("Data aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{favorites.clear();seedFavorites();saveFavorites();drawerDataDirty=true;ui.toast("Favorit direset");}).show());
+            ui.settingRow(data,"Reset favorit","Kembalikan daftar favorit awal",()->ui.dialog().setTitle("Reset favorit Dot?").setMessage("Data aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{favorites.clear();catalog.seedFavorites();saveFavorites();drawerDataDirty=true;ui.toast("Favorit direset");}).show());
             ui.settingRow(data,"Hapus riwayat","Hanya riwayat yang dicatat Dot",()->ui.dialog().setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{recent.clear();prefs.edit().remove("recent").apply();drawerDataDirty=true;ui.toast("Riwayat Dot dihapus");}).show());
             data.addView(ui.text("Semua data pengaturan, favorit dan riwayat disimpan lokal. Dot tidak memiliki akses Internet.",12,MUTE,false));
         }else if(settingsPage==6){
@@ -1718,7 +1576,7 @@ public class MainActivity extends Activity {
         if(attrs.preferredRefreshRate!=rate){attrs.preferredRefreshRate=rate;getWindow().setAttributes(attrs);}
     }
     /** Builds the drawer while the main thread is idle so the first swipe does not pay for it. */
-    private void prebuildDrawer(){
+    void prebuildDrawer(){
         Looper.myQueue().addIdleHandler(()->{
             if(!visible||startupFailed||isDestroyed()||drawer||settingsOpen||drawerRoot!=null||root==null||!appsLoaded||gestureCandidate||activeDockDrag!=null)return false;
             LinearLayout homeView=root,homeLayer=screen;
