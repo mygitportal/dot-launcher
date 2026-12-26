@@ -30,7 +30,7 @@ jobs:
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           # Feed "y" through process substitution: under pipefail, `yes | sdkmanager` fails on SIGPIPE.
-          "$sdkmanager" --licenses < <(yes) > /dev/null
+          "$sdkmanager" --licenses < <(yes 2> /dev/null) > /dev/null
           "$sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
 
       - name: Build unsigned APK and run JVM tests
