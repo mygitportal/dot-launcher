@@ -43,7 +43,7 @@ final class AppCatalog extends Ui {
     private void removeUninstalledDockApps(String pkg){
         boolean changed=false;ArrayList<String> keys=new ArrayList<>();Collections.addAll(keys,activity.homeDock.snapshot());for(DockModel.Folder f:activity.homeDock.allFolders())keys.addAll(f.apps);
         for(String key:keys){ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(!ProfileKey.additional(key)&&c!=null&&pkg.equals(c.getPackageName())){changed|=activity.homeDock.remove(key);activity.dockSwipeActions.remove(key);}}
-        if(changed)activity.saveDock();
+        if(changed)activity.dockBar.saveDock();
         boolean foldersTouched=false;ArrayList<String> members=new ArrayList<>();for(DrawerFolders.Folder f:activity.drawerFolders.all())members.addAll(f.apps);
         for(String key:members){ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(!ProfileKey.additional(key)&&c!=null&&pkg.equals(c.getPackageName()))foldersTouched|=activity.drawerFolders.remove(key);}
         if(foldersTouched)activity.folderSheets.saveFolders();
@@ -63,7 +63,7 @@ final class AppCatalog extends Ui {
             }catch(RuntimeException ignored){}
         }
         if(drawerTouched){activity.folderSheets.saveFolders();activity.drawerDataDirty=true;}
-        if(dockTouched){activity.saveDock();activity.drawerDataDirty=true;}
+        if(dockTouched){activity.dockBar.saveDock();activity.drawerDataDirty=true;}
     }
     void checkScanEpoch(int epoch){
         if(!BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch)||Thread.currentThread().isInterrupted())throw new CancellationException();
@@ -137,7 +137,7 @@ final class AppCatalog extends Ui {
                     activity.apps.clear();activity.apps.addAll(list);activity.appByKey.clear();activity.visibleProfileCount=reportedProfiles;activity.profileFailures=reportedFailures;activity.additionalProfileApps=0;for(App app:list){activity.appByKey.put(app.key(),app);if(app.additional)activity.additionalProfileApps++;}
                     if(!activity.apps.isEmpty())pruneFolderMembers();
                     if(!activity.initialized&&!activity.apps.isEmpty()){activity.initialized=true;seedFavorites();activity.saveFavorites();changed=true;}
-                    if(!activity.dockInitialized&&activity.initialized){activity.initializeDockFromFavorites();changed=true;}
+                    if(!activity.dockInitialized&&activity.initialized){activity.dockBar.initializeDockFromFavorites();changed=true;}
                     if(activity.visible)activity.prebuildDrawer();
                     // Cache survives the ordinary resume and TTL scan.
                     if(changed||activity.drawerDataDirty||activity.pendingIcons.isEmpty()&&activity.iconCache.size()==0){

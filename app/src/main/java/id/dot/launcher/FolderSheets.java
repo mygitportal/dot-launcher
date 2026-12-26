@@ -22,19 +22,19 @@ final class FolderSheets extends Ui {
     }
     void openFolder(DockModel.Folder folder,View origin){
         showFolderPopup(folder.name,visibleApps(folder.apps),origin,
-            name->{if(!name.isEmpty()&&!name.equals(folder.name)){folder.name=name.substring(0,Math.min(DrawerFolders.MAX_NAME,name.length()));activity.dockChanged();}},
+            name->{if(!name.isEmpty()&&!name.equals(folder.name)){folder.name=name.substring(0,Math.min(DrawerFolders.MAX_NAME,name.length()));activity.dockBar.dockChanged();}},
             ()->editDockFolder(folder.id),()->folderMenu(folder));
     }
     private void editDockFolder(String id){
         DockModel.Folder folder=activity.homeDock.folder(id);if(folder==null)return;
         pickApps("Atur aplikasi","Simpan",null,folder.apps,DockModel.MAX_FOLDER,(name,keys)->{
-            activity.homeDock.setFolderApps(id,keys);activity.dockChanged();DockModel.Folder now=activity.homeDock.folder(id);if(now!=null)openFolder(now,null);
+            activity.homeDock.setFolderApps(id,keys);activity.dockBar.dockChanged();DockModel.Folder now=activity.homeDock.folder(id);if(now!=null)openFolder(now,null);
         });
     }
     void folderMenu(DockModel.Folder folder){
         folderActions(folder.name,()->openFolder(folder,null),()->editDockFolder(folder.id),
-            ()->askFolderName("Ubah nama folder",folder.name,name->{folder.name=DrawerFolders.clean(name);activity.dockChanged();}),
-            ()->dialog().setTitle("Hapus folder "+folder.name+"?").setMessage("Hanya menghapus pintasan Dock, bukan aplikasinya.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.homeDock.remove(folder.id);activity.dockChanged();}).show());
+            ()->askFolderName("Ubah nama folder",folder.name,name->{folder.name=DrawerFolders.clean(name);activity.dockBar.dockChanged();}),
+            ()->dialog().setTitle("Hapus folder "+folder.name+"?").setMessage("Hanya menghapus pintasan Dock, bukan aplikasinya.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.homeDock.remove(folder.id);activity.dockBar.dockChanged();}).show());
     }
     ArrayList<App> folderApps(DrawerFolders.Folder folder){
         ArrayList<App> list=new ArrayList<>();for(String key:folder.apps){App a=activity.find(key);if(a!=null&&!activity.hidden.contains(key))list.add(a);}

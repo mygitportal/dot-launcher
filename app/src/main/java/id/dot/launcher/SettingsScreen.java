@@ -63,7 +63,7 @@ final class SettingsScreen extends Ui {
             home.addView(text("Favorit, riwayat dan Dock terpisah. Menyembunyikan bagian Home tidak menghapus datanya.",12,MUTE,false));
             LinearLayout dockSettings=settingsCard(body,"DOCK");
             int max=DockLayout.maxSlots(activity.getResources().getConfiguration().screenWidthDp,activity.getResources().getConfiguration().smallestScreenWidthDp,activity.dockVertical);
-            settingRow(dockSettings,"Jumlah slot",""+activity.requestedDockSlots+" slot · "+activity.homeDock.limit()+" terlihat",()->{String[] values=new String[max-3];for(int j=0;j<values.length;j++)values[j]=(j+4)+" slot";dialog().setTitle("Jumlah slot Dock").setSingleChoiceItems(values,Math.max(0,Math.min(values.length-1,activity.requestedDockSlots-4)),(d,idx)->{activity.requestedDockSlots=idx+4;activity.prefs.edit().putInt("dock_count",activity.requestedDockSlots).apply();activity.computeDockLayout();activity.invalidateHome();d.dismiss();redisplaySettings();}).setNegativeButton("Batal",null).show();});
+            settingRow(dockSettings,"Jumlah slot",""+activity.requestedDockSlots+" slot · "+activity.homeDock.limit()+" terlihat",()->{String[] values=new String[max-3];for(int j=0;j<values.length;j++)values[j]=(j+4)+" slot";dialog().setTitle("Jumlah slot Dock").setSingleChoiceItems(values,Math.max(0,Math.min(values.length-1,activity.requestedDockSlots-4)),(d,idx)->{activity.requestedDockSlots=idx+4;activity.prefs.edit().putInt("dock_count",activity.requestedDockSlots).apply();activity.dockBar.computeDockLayout();activity.invalidateHome();d.dismiss();redisplaySettings();}).setNegativeButton("Batal",null).show();});
             final TextView dockLevel=text("Transparansi Dock "+activity.dockTransparency+"%",15,WHITE,false);dockLevel.setPadding(0,dp(12),0,0);dockSettings.addView(dockLevel,lp(MATCH,WRAP));
             dockSettings.addView(slider("Transparansi Dock",100,activity.dockTransparency,value->dockLevel.setText("Transparansi Dock "+value+"%"),value->{activity.dockTransparency=value;activity.prefs.edit().putInt("dock_transparency",value).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Efek kaca Dock",activity.dockGlass,(b,v)->{
@@ -74,8 +74,8 @@ final class SettingsScreen extends Ui {
             dockSettings.addView(toggle("Label ikon Dock",activity.dockLabels,(b,v)->{activity.dockLabels=v;activity.prefs.edit().putBoolean("dock_labels",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Dock landscape di kiri",activity.dockLeft,(b,v)->{activity.dockLeft=v;activity.prefs.edit().putBoolean("dock_left",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Aksi kedua swipe up ikon",activity.dockSecondary,(b,v)->{activity.dockSecondary=v;activity.prefs.edit().putBoolean("dock_secondary",v).apply();}),lp(MATCH,WRAP));
-            settingRow(dockSettings,"Kelola aplikasi Dock","Slot independen, tambah / ganti / hapus",activity::manageDock);
-            settingRow(dockSettings,"Edit Dock di Home","Tampilkan slot kosong; tekan Back untuk selesai",activity::openDockEdit);
+            settingRow(dockSettings,"Kelola aplikasi Dock","Slot independen, tambah / ganti / hapus",activity.dockBar::manageDock);
+            settingRow(dockSettings,"Edit Dock di Home","Tampilkan slot kosong; tekan Back untuk selesai",activity.dockBar::openDockEdit);
             dockSettings.addView(text("Di Drawer: tahan ikon lalu lepas untuk menu Tambahkan ke Dock, atau tahan dan geser ke slot Dock.",12,MUTE,false));
             LinearLayout accessCard=settingsCard(body,"BUKA DRAWER");
             RadioGroup access=new RadioGroup(activity);access.setOrientation(LinearLayout.VERTICAL);
