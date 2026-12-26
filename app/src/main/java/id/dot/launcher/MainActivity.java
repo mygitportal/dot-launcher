@@ -41,6 +41,7 @@ import static id.dot.launcher.Ui.WRAP;
 public class MainActivity extends Activity {
     // Launcher parts. Shared state stays in this activity; each part reads it through its activity field.
     final Ui ui=new Ui(this);
+    final BackupFiles backupFiles=new BackupFiles(this);
     private LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     private FrameLayout screenHost;
     private String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -122,7 +123,7 @@ public class MainActivity extends Activity {
     private final LinkedHashSet<String> favorites=new LinkedHashSet<>();
     private final ExecutorService loader=Executors.newSingleThreadExecutor();
     // Backup and image files may come from slow providers; they must not hold up app scans.
-    private final ExecutorService documents=Executors.newSingleThreadExecutor();
+    final ExecutorService documents=Executors.newSingleThreadExecutor();
     private static WeakReference<MainActivity> latest;
     private final ThreadPoolExecutor iconLoader=new ThreadPoolExecutor(2,2,30,TimeUnit.SECONDS,new LinkedBlockingQueue<Runnable>(96));
     private final HashMap<String,Future<?>> pendingLoads=new HashMap<>();
@@ -154,7 +155,7 @@ public class MainActivity extends Activity {
             mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);
         }
     };
-    private android.content.SharedPreferences prefs;
+    android.content.SharedPreferences prefs;
     private boolean drawer=false, showLabels=true, initialized=false, defaultAtRender=false, startupFailed=false;
     private int columns=4, loadGeneration=0;
     private float downX, downY;
@@ -248,7 +249,7 @@ public class MainActivity extends Activity {
         if(request==50){defaultHomeKnown=false;showHome();return;}
         if(request==REQ_WALLPAPER){if(result==RESULT_OK&&data!=null&&data.getData()!=null)setWallpaper(data.getData());return;}
         if(request==REQ_BACKUP_SAVE||request==REQ_BACKUP_OPEN){
-            if(result==RESULT_OK&&data!=null&&data.getData()!=null){if(request==REQ_BACKUP_SAVE)writeBackup(data.getData());else readBackup(data.getData());}
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null){if(request==REQ_BACKUP_SAVE)backupFiles.writeBackup(data.getData());else backupFiles.readBackup(data.getData());}
             return;
         }
         if(request==REQ_WIDGET_BIND||request==REQ_WIDGET_CONFIG){
@@ -1904,8 +1905,8 @@ public class MainActivity extends Activity {
             ui.settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",this::manageHidden);
             ui.settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{scanFailures=0;appsDirty=true;refreshApps();ui.toast("Memperbarui aplikasi");});
             LinearLayout backup=settingsCard(body,"BACKUP");
-            ui.settingRow(backup,"Simpan backup","Favorit, Dock, folder, kategori dan pengaturan ke file",this::exportBackup);
-            ui.settingRow(backup,"Pulihkan backup","Ganti pengaturan dengan isi file backup",this::importBackup);
+            ui.settingRow(backup,"Simpan backup","Favorit, Dock, folder, kategori dan pengaturan ke file",backupFiles::exportBackup);
+            ui.settingRow(backup,"Pulihkan backup","Ganti pengaturan dengan isi file backup",backupFiles::importBackup);
             backup.addView(ui.text("File berisi daftar aplikasi favorit, tersembunyi dan riwayat. Simpan di tempat pribadi. Widget tidak ikut disimpan.",12,MUTE,false));
             LinearLayout data=settingsCard(body,"DATA LOKAL");
             data.addView(ui.toggle("Catat aplikasi yang dibuka",recordHistory,(b,v)->{recordHistory=v;prefs.edit().putBoolean("record_history",v).apply();lastRecentRender="";invalidateHome();}),ui.lp(MATCH,WRAP));
@@ -1963,77 +1964,7 @@ public class MainActivity extends Activity {
         int target=BatteryPolicy.cacheTarget(level,cacheLimit);
         if(target<cacheLimit){memoryTrims++;iconCache.trimToSize(target);}
     }
-    private static final int REQ_BACKUP_SAVE=73,REQ_BACKUP_OPEN=74;
-    private void exportBackup(){
-        try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"dot-launcher-backup.json"),REQ_BACKUP_SAVE);}
-        catch(RuntimeException e){ui.toast("Pemilih file tidak tersedia.");}
-    }
-    private void importBackup(){
-        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),REQ_BACKUP_OPEN);}
-        catch(RuntimeException e){ui.toast("Pemilih file tidak tersedia.");}
-    }
-    private void writeBackup(Uri uri){
-        final String content;
-        try{
-            JSONObject values=new JSONObject();
-            for(Map.Entry<String,?> e:prefs.getAll().entrySet())if(BackupRules.type(e.getKey())!=0)values.put(e.getKey(),e.getValue());
-            content=new JSONObject().put("format",BackupRules.FORMAT).put("version",BackupRules.VERSION).put("values",values).toString(2);
-        }catch(JSONException e){ui.toast("Backup gagal dibuat.");return;}
-        if(content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>BackupRules.MAX_BYTES){ui.toast("Data terlalu besar untuk dibackup.");return;}
-        documents.execute(()->{
-            boolean ok=false;
-            try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out!=null){out.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));ok=true;}}
-            catch(Exception e){android.util.Log.w("DotLauncher","Backup write failed",e);}
-            final boolean saved=ok;runOnUiThread(()->ui.toast(saved?"Backup disimpan":"Backup gagal disimpan."));
-        });
-    }
-    private void readBackup(Uri uri){
-        documents.execute(()->{
-            JSONObject found=null;
-            try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
-                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[8192];int count;
-                while((count=in.read(buffer))>0){bytes.write(buffer,0,count);if(bytes.size()>BackupRules.MAX_BYTES)throw new java.io.IOException("Backup too large");}
-                String content=bytes.toString("UTF-8");if(!BackupRules.shallow(content))throw new java.io.IOException("Backup nested too deeply");
-                JSONObject file=new JSONObject(content);
-                if(BackupRules.FORMAT.equals(file.optString("format"))&&file.optInt("version")==BackupRules.VERSION){JSONObject values=file.getJSONObject("values");if(validBackup(values))found=values;}
-            }catch(Exception e){android.util.Log.w("DotLauncher","Backup read failed",e);}
-            final JSONObject values=found;
-            runOnUiThread(()->{
-                if(isFinishing()||isDestroyed())return;
-                if(values==null){ui.toast("Bukan file backup Dot yang valid.");return;}
-                ui.dialog().setTitle("Pulihkan backup?").setMessage("Pengaturan yang ada di file akan menggantikan yang sekarang. Yang tidak ada di file tetap.").setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(values)).show();
-            });
-        });
-    }
-    /** Every known setting must have the right type and readable content, otherwise nothing is restored. */
-    private static boolean validBackup(JSONObject values){
-        int known=0;Iterator<String> keys=values.keys();
-        while(keys.hasNext()){
-            String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);
-            if(type==0)continue;
-            if(type=='b'?!(value instanceof Boolean):type=='i'?!(value instanceof Integer):!(value instanceof String))return false;
-            char shape=BackupRules.shape(key);
-            if(shape!=0){
-                String json=((String)value).trim();
-                if(!BackupRules.shallow(json)||json.isEmpty()||json.charAt(0)!=shape)return false;
-                try{if(shape=='[')new JSONArray(json);else new JSONObject(json);}catch(JSONException e){return false;}
-            }
-            known++;
-        }
-        return known>0;
-    }
-    private void restoreBackup(JSONObject values){
-        SharedPreferences.Editor editor=prefs.edit();
-        Iterator<String> keys=values.keys();
-        while(keys.hasNext()){
-            String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);
-            if(type=='b')editor.putBoolean(key,(Boolean)value);
-            else if(type=='i')editor.putInt(key,(Integer)value);
-            else if(type=='s')editor.putString(key,(String)value);
-        }
-        editor.putLong("reset_epoch",System.currentTimeMillis()).apply();
-        ui.toast("Backup dipulihkan");recreate();
-    }
+    static final int REQ_BACKUP_SAVE=73,REQ_BACKUP_OPEN=74;
     private static final int REQ_WALLPAPER=75;
     private Bitmap wallpaperBitmap;private WallpaperDrawable backdrop;private int wallpaperDim=WallpaperPolicy.DEFAULT_DIM;private boolean wallpaperInDrawer,rendersSettings;
     private boolean transparentLayers(boolean isDrawer){return backdropBitmap()!=null&&!rendersSettings&&(!isDrawer||wallpaperInDrawer||wallpaperBitmap==null);}

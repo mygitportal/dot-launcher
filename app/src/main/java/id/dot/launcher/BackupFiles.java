@@ -1,0 +1,83 @@
+package id.dot.launcher;
+
+import android.content.*;
+import android.net.Uri;
+import java.util.*;
+import org.json.*;
+import static id.dot.launcher.MainActivity.REQ_BACKUP_OPEN;
+import static id.dot.launcher.MainActivity.REQ_BACKUP_SAVE;
+
+/** Settings backup: exports the allowed preferences to a JSON document and restores them. */
+final class BackupFiles extends Ui {
+    BackupFiles(MainActivity activity){super(activity);}
+    void exportBackup(){
+        try{activity.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"dot-launcher-backup.json"),REQ_BACKUP_SAVE);}
+        catch(RuntimeException e){toast("Pemilih file tidak tersedia.");}
+    }
+    void importBackup(){
+        try{activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),REQ_BACKUP_OPEN);}
+        catch(RuntimeException e){toast("Pemilih file tidak tersedia.");}
+    }
+    void writeBackup(Uri uri){
+        final String content;
+        try{
+            JSONObject values=new JSONObject();
+            for(Map.Entry<String,?> e:activity.prefs.getAll().entrySet())if(BackupRules.type(e.getKey())!=0)values.put(e.getKey(),e.getValue());
+            content=new JSONObject().put("format",BackupRules.FORMAT).put("version",BackupRules.VERSION).put("values",values).toString(2);
+        }catch(JSONException e){toast("Backup gagal dibuat.");return;}
+        if(content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>BackupRules.MAX_BYTES){toast("Data terlalu besar untuk dibackup.");return;}
+        activity.documents.execute(()->{
+            boolean ok=false;
+            try(java.io.OutputStream out=activity.getContentResolver().openOutputStream(uri,"wt")){if(out!=null){out.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));ok=true;}}
+            catch(Exception e){android.util.Log.w("DotLauncher","Backup write failed",e);}
+            final boolean saved=ok;activity.runOnUiThread(()->toast(saved?"Backup disimpan":"Backup gagal disimpan."));
+        });
+    }
+    void readBackup(Uri uri){
+        activity.documents.execute(()->{
+            JSONObject found=null;
+            try(java.io.InputStream in=activity.getContentResolver().openInputStream(uri)){
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[8192];int count;
+                while((count=in.read(buffer))>0){bytes.write(buffer,0,count);if(bytes.size()>BackupRules.MAX_BYTES)throw new java.io.IOException("Backup too large");}
+                String content=bytes.toString("UTF-8");if(!BackupRules.shallow(content))throw new java.io.IOException("Backup nested too deeply");
+                JSONObject file=new JSONObject(content);
+                if(BackupRules.FORMAT.equals(file.optString("format"))&&file.optInt("version")==BackupRules.VERSION){JSONObject values=file.getJSONObject("values");if(validBackup(values))found=values;}
+            }catch(Exception e){android.util.Log.w("DotLauncher","Backup read failed",e);}
+            final JSONObject values=found;
+            activity.runOnUiThread(()->{
+                if(activity.isFinishing()||activity.isDestroyed())return;
+                if(values==null){toast("Bukan file backup Dot yang valid.");return;}
+                dialog().setTitle("Pulihkan backup?").setMessage("Pengaturan yang ada di file akan menggantikan yang sekarang. Yang tidak ada di file tetap.").setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(values)).show();
+            });
+        });
+    }
+    /** Every known setting must have the right type and readable content, otherwise nothing is restored. */
+    private static boolean validBackup(JSONObject values){
+        int known=0;Iterator<String> keys=values.keys();
+        while(keys.hasNext()){
+            String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);
+            if(type==0)continue;
+            if(type=='b'?!(value instanceof Boolean):type=='i'?!(value instanceof Integer):!(value instanceof String))return false;
+            char shape=BackupRules.shape(key);
+            if(shape!=0){
+                String json=((String)value).trim();
+                if(!BackupRules.shallow(json)||json.isEmpty()||json.charAt(0)!=shape)return false;
+                try{if(shape=='[')new JSONArray(json);else new JSONObject(json);}catch(JSONException e){return false;}
+            }
+            known++;
+        }
+        return known>0;
+    }
+    private void restoreBackup(JSONObject values){
+        SharedPreferences.Editor editor=activity.prefs.edit();
+        Iterator<String> keys=values.keys();
+        while(keys.hasNext()){
+            String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);
+            if(type=='b')editor.putBoolean(key,(Boolean)value);
+            else if(type=='i')editor.putInt(key,(Integer)value);
+            else if(type=='s')editor.putString(key,(String)value);
+        }
+        editor.putLong("reset_epoch",System.currentTimeMillis()).apply();
+        toast("Backup dipulihkan");activity.recreate();
+    }
+}
