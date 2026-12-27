@@ -209,7 +209,7 @@ final class HomeGridScreen extends Ui {
         homeContent.addView(dots,lp(MATCH,18));
         frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)placePages();if(deferredWidget>=0)activity.mainHandler.post(placeDeferred);});
         // Empty Home enters edit mode; the wordmark keeps its Settings long press.
-        homeContent.setOnLongClickListener(this::emptyLongPress);activity.screen.setOnLongClickListener(this::emptyLongPress);
+        longPress(homeContent,this::emptyLongPress);longPress(activity.screen,this::emptyLongPress);
         layoutSignature="";page=Math.max(0,Math.min(g.pages()-1,page));mark=null;
         for(int i=0;i<pages.length;i++)pages[i]=null;
         applyEditUi();
@@ -253,7 +253,7 @@ final class HomeGridScreen extends Ui {
         if(v==null||v.columns!=grid.columns()||v.rows!=grid.rows()){
             v=new Page(activity,index,grid.columns(),grid.rows(),accent(),secondary(),activity.getResources().getDisplayMetrics().density);
             if(!activity.dockVertical)v.setPadding(dp(16),0,dp(16),0);
-            v.setOnLongClickListener(this::emptyLongPress);v.setAccessibilityDelegate(pageActions);
+            longPress(v,this::emptyLongPress);v.setAccessibilityDelegate(pageActions);
             pages[index]=v;
         }
         return v;
@@ -876,7 +876,7 @@ final class HomeGridScreen extends Ui {
     private View appCell(App a,HomeGrid.Item item){
         Tile t=activity.appIcons.createTile(true);activity.appIcons.bindTile(t,a);
         press(t.view,()->open(a,t.view));
-        t.view.setOnLongClickListener(v->hold(item,t.view));
+        longPress(t.view,v->hold(item,t.view));
         return tileCell(t);
     }
     /**
@@ -890,7 +890,7 @@ final class HomeGridScreen extends Ui {
         TextView title=text("Tidak tersedia",12,MUTE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(1),dp(7),dp(1),0);title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         if(!activity.showLabels)title.setVisibility(View.GONE);
         tile.addView(title,lp(MATCH,WRAP));pressScale(tile);
-        press(tile,()->missingMenu(item));tile.setOnLongClickListener(v->hold(item,mark));
+        press(tile,()->missingMenu(item));longPress(tile,v->hold(item,mark));
         HomePages.IconCell cell=new HomePages.IconCell(activity,activity.showLabels,52,(icon,width)->{ViewGroup.LayoutParams p=mark.getLayoutParams();p.width=icon;p.height=icon;});
         cell.addView(tile,new FrameLayout.LayoutParams(MATCH,MATCH));
         return cell;
@@ -917,7 +917,7 @@ final class HomeGridScreen extends Ui {
         TextView title=text(item.name(),12,WHITE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(1),dp(7),dp(1),0);
         if(!activity.showLabels)title.setVisibility(View.GONE);
         tile.addView(title,lp(MATCH,WRAP));pressScale(tile);
-        press(tile,()->openFolder(item,plate));tile.setOnLongClickListener(v->hold(item,plate));
+        press(tile,()->openFolder(item,plate));longPress(tile,v->hold(item,plate));
         final float density=activity.getResources().getDisplayMetrics().density;
         HomePages.IconCell cell=new HomePages.IconCell(activity,activity.showLabels,52,(icon,width)->{
             int iconDp=Math.round(icon/density),miniDp=kosmos()?KosmosShapes.miniIcon(iconDp):Math.max(10,(iconDp-12)/2);
@@ -934,8 +934,8 @@ final class HomeGridScreen extends Ui {
     private HomePages.Hold blockCell(HomeGrid.Item item,View content){
         HomePages.Hold box=new HomePages.Hold(activity);
         box.addView(content,new FrameLayout.LayoutParams(MATCH,MATCH));
-        // Like a framework long click, the hold vibrates only when it is taken. TalkBack's long click below has its own.
-        box.onHold=()->{if(hold(item,box))haptic(box,Haptics.LONG_PRESS);};box.setOnLongClickListener(v->{itemMenu(item,box);return true;});
+        // Like a long click, the hold vibrates only when it is taken; TalkBack's long click below goes through longPress.
+        box.onHold=()->{if(hold(item,box))haptic(box,Haptics.LONG_PRESS);};longPress(box,v->{itemMenu(item,box);return true;});
         GradientDrawable outline=rounded(android.graphics.Color.TRANSPARENT,R_LG);outline.setStroke(Math.max(1,dp(1.5f)),accent(),dp(6),dp(4));
         ArrayList<View> handles=new ArrayList<>();int[] lim=limits(item);
         if(lim==null||lim[0]<lim[1]){View right=handle(item,true);box.addView(right,new FrameLayout.LayoutParams(dp(32),dp(48),Gravity.END|Gravity.CENTER_VERTICAL));handles.add(right);}

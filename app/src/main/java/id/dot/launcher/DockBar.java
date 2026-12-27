@@ -88,7 +88,7 @@ final class DockBar extends Ui {
                     if(scale>0)v.animate().scaleX(scale).scaleY(scale).setDuration(100).setInterpolator(activity.motionEase).start();
                 }return false;
             });
-            slot.setOnLongClickListener(v->{if(activity.homeDockTouchDown){activity.heldDockEntry=entry;activity.heldDrawerApp=a;activity.heldDrawerSource=icon;activity.dragAttempted=false;scaleTo(icon,1.22f);}else if(folder!=null)activity.folderSheets.folderMenu(folder);else if(a!=null)activity.appActions.appMenu(a);else manageDock();return true;});
+            longPress(slot,v->{if(activity.homeDockTouchDown){activity.heldDockEntry=entry;activity.heldDrawerApp=a;activity.heldDrawerSource=icon;activity.dragAttempted=false;scaleTo(icon,1.22f);}else if(folder!=null)activity.folderSheets.folderMenu(folder);else if(a!=null)activity.appActions.appMenu(a);else manageDock();return true;});
             slot.setAccessibilityDelegate(new View.AccessibilityDelegate(){
                 @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
                     super.onInitializeAccessibilityNodeInfo(host,info);if(index>0)info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_LEFT,"Pindah ke posisi "+index));if(index+1<activity.homeDock.limit())info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_RIGHT,"Pindah ke posisi "+(index+2)));

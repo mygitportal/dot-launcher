@@ -53,6 +53,10 @@ public final class HapticsTest {
         // FLAG_IGNORE_GLOBAL_SETTING (2) is a flag, never a result: Android's touch-feedback setting always applies.
         for(int e=0;e<Haptics.EVENTS;e++)for(int sdk=26;sdk<=36;sdk++){int c=Haptics.constant(e,sdk);check(c==-1||c==0||c==4||c==6||c==16||c==17||c>=21&&c<=27,"known constant "+c);}
 
+        // Ui.haptic's flags: past the view's own flag, which Dot's long presses turn off, never past Android's setting.
+        check(Haptics.FLAG_IGNORE_VIEW_SETTING==1&&Haptics.FLAG_IGNORE_GLOBAL_SETTING==2,"flag values as android.jar 35 defines them");
+        check(Haptics.FLAGS==Haptics.FLAG_IGNORE_VIEW_SETTING&&(Haptics.FLAGS&Haptics.FLAG_IGNORE_GLOBAL_SETTING)==0,"FLAG_IGNORE_VIEW_SETTING only");
+
         check(BackupRules.type("haptics")=='b',"Getaran sentuh is backed up as a boolean");
         System.out.println("Haptics: "+n+" checks passed");
     }

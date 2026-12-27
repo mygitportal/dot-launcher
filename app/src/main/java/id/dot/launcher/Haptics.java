@@ -2,7 +2,8 @@ package id.dot.launcher;
 
 /**
  * Touch feedback events and the HapticFeedbackConstants value each one uses on an Android version. Pure, so the JVM
- * tests check the mapping; Ui.haptic performs it. Framework long presses keep their own feedback and are not listed.
+ * tests check the mapping; Ui.haptic performs it. Every Dot long press is LONG_PRESS here: Ui.longPress turns the
+ * framework's own long-press feedback off, so Getaran sentuh covers long presses too.
  */
 final class Haptics {
     private Haptics(){}
@@ -18,9 +19,17 @@ final class Haptics {
     static final int RESIZE=4;
     /** A settings switch turned on or off by the user. */
     static final int TOGGLE_ON=5,TOGGLE_OFF=6;
-    /** A long press that Dot times itself (HomePages.Hold); the framework does not vibrate for it. */
+    /**
+     * A long press Dot takes: Home and Klasik icons, folders, the Dock and its slots, Drawer items, folder popup cells,
+     * empty Home, and blocks, whose hold Dot times itself (HomePages.Hold).
+     */
     static final int LONG_PRESS=7;
     static final int EVENTS=8;
+    /**
+     * HapticFeedbackConstants flags, copied like the constants below. Ui.haptic passes FLAGS: the view's own setting is
+     * skipped, since Getaran sentuh decides, while Android's touch-feedback setting still applies.
+     */
+    static final int FLAG_IGNORE_VIEW_SETTING=1,FLAG_IGNORE_GLOBAL_SETTING=2,FLAGS=FLAG_IGNORE_VIEW_SETTING;
 
     /**
      * HapticFeedbackConstants values (public API, checked against the API 35 SDK), copied so this class has no Android

@@ -93,7 +93,7 @@ final class FolderSheets extends Ui {
                 int i=r*columns+c;View cell;
                 if(i<members.size()){
                     App a=members.get(i);Tile t=activity.appIcons.createTile(true);t.title.setVisibility(View.VISIBLE);activity.appIcons.bindTile(t,a);cell=t.view;
-                    press(cell,()->{commit.run();dismissSheet();activity.launch(a);});cell.setOnLongClickListener(x->{commit.run();dismissSheet();activity.appActions.appMenu(a);return true;});
+                    press(cell,()->{commit.run();dismissSheet();activity.launch(a);});longPress(cell,x->{commit.run();dismissSheet();activity.appActions.appMenu(a);return true;});
                 }else if(i==members.size()){
                     LinearLayout add=vertical();add.setGravity(Gravity.CENTER);
                     FrameLayout circle=new FrameLayout(activity);GradientDrawable dash=rounded(Color.TRANSPARENT,R_MD);dash.setStroke(dp(1),secondary(),dp(4),dp(3));circle.setBackground(dash);circle.addView(icon(R.drawable.ic_plus,accent()),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));add.addView(circle,lp(52,52));

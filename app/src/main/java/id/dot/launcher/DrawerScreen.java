@@ -76,12 +76,15 @@ final class DrawerScreen extends Ui {
             if(pos<activity.folderTiles.size()){activity.folderSheets.openDrawerFolder(activity.folderTiles.get(pos).id,view);return;}
             int i=pos-activity.folderTiles.size();if(i<activity.filtered.size())activity.launch(activity.filtered.get(i),view);
         });
+        // AbsListView plays its own LONG_PRESS after a taken item long click; Dot's comes from the listener, under Getaran sentuh.
+        activity.grid.setHapticFeedbackEnabled(false);
         activity.grid.setOnItemLongClickListener((parent,view,pos,id)->{
-            if(pos>=0&&pos<activity.folderTiles.size()){activity.folderSheets.drawerFolderMenu(activity.folderTiles.get(pos).id);return true;}
+            if(pos>=0&&pos<activity.folderTiles.size()){activity.folderSheets.drawerFolderMenu(activity.folderTiles.get(pos).id);longPressFeedback(parent);return true;}
             int index=pos-activity.folderTiles.size();if(index<0||index>=activity.filtered.size())return false;
             App app=activity.filtered.get(index);
             if(activity.drawerTouchDown){activity.heldDrawerApp=app;activity.heldDrawerSource=view;activity.dragAttempted=false;scaleTo(activity.dockBar.liftView(view),1.22f);}
             else activity.appActions.appMenu(app); // TalkBack/keyboard long-click has no touch release.
+            longPressFeedback(parent);
             return true;
         });
         activity.drawerPage=new FrameLayout(activity);activity.drawerPage.setClipChildren(true);

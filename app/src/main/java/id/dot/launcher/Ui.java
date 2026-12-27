@@ -224,13 +224,24 @@ class Ui {
     }
     /**
      * Touch feedback for a Haptics event on v. Nothing when Getaran sentuh is off, v is null or the event has no constant on
-     * this Android. Android's own touch-feedback setting still applies: FLAG_IGNORE_GLOBAL_SETTING is never passed.
+     * this Android. Haptics.FLAGS skips the view's own flag, which longPress turns off, and keeps Android's touch-feedback
+     * setting: FLAG_IGNORE_GLOBAL_SETTING is never passed.
      */
     final void haptic(View v,int event){
         if(v==null||!activity.haptics)return;
         int constant=Haptics.constant(event,android.os.Build.VERSION.SDK_INT);
-        if(constant!=Haptics.NONE)v.performHapticFeedback(constant);
+        if(constant!=Haptics.NONE)v.performHapticFeedback(constant,Haptics.FLAGS);
     }
+    /**
+     * A Dot long press on v. The listener runs as setOnLongClickListener would run it, and a press it takes vibrates once,
+     * through haptic(), so Getaran sentuh covers it; v's own haptic feedback is off, so View adds no LONG_PRESS of its own.
+     */
+    final void longPress(View v,View.OnLongClickListener listener){
+        v.setHapticFeedbackEnabled(false);
+        v.setOnLongClickListener(x->{boolean taken=listener.onLongClick(x);if(taken)longPressFeedback(x);return taken;});
+    }
+    /** The feedback of a taken long press: on v, or on screenHost when the press took v off the screen (a screen switch, a closed popup). */
+    final void longPressFeedback(View v){haptic(v!=null&&v.isAttachedToWindow()?v:activity.screenHost,Haptics.LONG_PRESS);}
     final void settingRow(LinearLayout container,String title,String subtitle,Runnable action){
         LinearLayout row=horizontal();row.setPadding(0,dp(12),0,dp(12));row.setMinimumHeight(dp(56));LinearLayout words=vertical();words.addView(text(title,16,WHITE,false));gap(words,4);TextView small=text(subtitle,13,MUTE,false);small.setMaxLines(2);words.addView(small);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.rightMargin=dp(8);row.addView(words,wp);row.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));row.setContentDescription(title+". "+subtitle);press(row,R_SM,action);container.addView(row,lp(MATCH,WRAP));
     }
