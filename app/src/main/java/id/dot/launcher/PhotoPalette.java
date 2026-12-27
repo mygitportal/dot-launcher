@@ -48,16 +48,23 @@ final class PhotoPalette extends Ui {
         return WallpaperColors.fromWallpaper(pixels,width,height,fallbackAccent);
     }
 
-    /** A palette is being computed from the saved file; tried: once per activity, so a file that cannot be read is not read on every redraw. */
-    private boolean computing,tried;
+    /**
+     * A palette is being computed from the saved file; failed: the last compute gave no palette (the file could not be
+     * read, or its colours failed the contrast rules). A failed compute is tried again only on a tap on the Dari foto row
+     * or the next visit to Tampilan, so a file that cannot be read is not read on every redraw.
+     */
+    private boolean computing,failed;
     boolean computing(){return computing;}
+    boolean failed(){return failed;}
     /**
      * WARNA shows: a saved photo without a photo palette gets one now, on the documents thread, with the accent in use as
-     * the fallback. Saved on the main thread unless a new photo's palette came first; Dari foto in use takes it at once.
+     * the fallback. visit: Tampilan was just opened, not drawn again in place, so a failed compute is tried again. Saved on
+     * the main thread unless a new photo's palette came first. Dari foto in use takes it through the recolor guards;
+     * otherwise only the Dari foto row changes, in place.
      */
-    void ensure(){
-        if(computing||tried||!activity.photoSaved||LauncherPalette.photo()!=null)return;
-        tried=true;computing=true;
+    void ensure(boolean visit){
+        if(computing||!activity.photoSaved||LauncherPalette.photo()!=null||failed&&!visit)return;
+        failed=false;computing=true;
         final java.io.File file=activity.wallpapers.photoFile();final int fallback=accent();
         try{
             activity.documents.execute(()->{
@@ -66,10 +73,13 @@ final class PhotoPalette extends Ui {
                     computing=false;
                     if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;
                     if(found!=null&&LauncherPalette.photo()==null){save(activity.prefs,found);if(recolors()){activity.wallpapers.recolor();return;}load();}
-                    // The row says whether Dari foto can be chosen now.
-                    if(activity.settingsOpen&&activity.settingsPage==3)activity.settingsScreen.redisplaySettings();
+                    failed=LauncherPalette.photo()==null;
+                    if(failed)android.util.Log.w("DotLauncher","Photo colours could not be computed from the saved photo");
+                    activity.settingsScreen.photoRowChanged();
                 });
             });
         }catch(java.util.concurrent.RejectedExecutionException e){computing=false;}
     }
+    /** A tap on the Dari foto row after a failed compute: computed again now. */
+    void retry(){if(failed&&!computing){ensure(true);activity.settingsScreen.photoRowChanged();}}
 }

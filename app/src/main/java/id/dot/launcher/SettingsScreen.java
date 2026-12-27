@@ -45,7 +45,7 @@ final class SettingsScreen extends Ui {
     }
     private boolean searching(){return !new SearchIndex.Query(query).empty();}
     /** Settings closed (another screen shows): nothing here keeps its last page, so the page and its preview bitmaps can go. */
-    void closed(){activity.settingsScroll=null;hubField=null;}
+    void closed(){activity.settingsScroll=null;hubField=null;photoRowView=null;}
     /** The hub's search field while the hub shows, else null. */
     private EditText hubField;
     /** The hub shows and its search field has focus: new Dari foto colours wait (Wallpapers.recolorHeld). */
@@ -160,7 +160,7 @@ final class SettingsScreen extends Ui {
     }
     private void renderSettingsPage(int page,int restoreY){
         activity.themePacks.stopClock();
-        activity.wallpapers.beforeScreen(false);hubField=null;
+        activity.wallpapers.beforeScreen(false);hubField=null;photoRowView=null;
         activity.settingsPage=Math.max(0,Math.min(PAGE_TITLES.length-1,page));activity.rendersSettings=true;activity.setScreen(false);activity.rendersSettings=false;activity.settingsOpen=true;
         LinearLayout top=horizontal();cornerBtn(top,R.drawable.ic_back,"Kembali",this::backSettings);
         LinearLayout heading=vertical();heading.addView(text(PAGE_TITLES[activity.settingsPage],24,WHITE,true));gap(heading,4);heading.addView(text(PAGE_SUBTITLES[activity.settingsPage],13,MUTE,false));
@@ -375,22 +375,38 @@ final class SettingsScreen extends Ui {
      * says why, and a photo saved before photo palettes existed gets its colours computed now.
      */
     private void photoRow(LinearLayout themes){
-        activity.photoPalette.ensure();
-        final int value=LauncherPalette.PHOTO;LauncherPalette colors=LauncherPalette.photo();boolean on=activity.themeMode==value;
-        String name=LauncherPalette.NAMES[value],note=colors!=null?null:activity.photoPalette.computing()?"Menghitung warna…":"Pilih foto di Latar dulu";
+        // A compute that failed is tried again when Tampilan is opened, not when it is drawn again in place.
+        activity.photoPalette.ensure(!redrawing);
         LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
+        photoRowView=row;fillPhotoRow(row);
+        themes.addView(row,lp(MATCH,WRAP));
+    }
+    /** WARNA's Dari foto row while Tampilan shows: the first compute changes it in place (photoRowChanged). */
+    private LinearLayout photoRowView;
+    /** Shown on the Dari foto row when the saved photo's colours cannot be computed; a tap tries again. */
+    static final String PHOTO_FAILED="Warna foto tidak bisa dihitung · ketuk untuk coba lagi";
+    /** The photo palette's compute ended or started again: only the Dari foto row changes, so a fling or a slider drag goes on. */
+    void photoRowChanged(){
+        LinearLayout row=photoRowView;
+        if(row!=null&&row.isAttachedToWindow()&&activity.settingsOpen&&activity.settingsPage==3)fillPhotoRow(row);
+    }
+    /** The row's swatch, name, note and action for the photo palette now: choose it, try its compute again, or nothing yet. */
+    private void fillPhotoRow(LinearLayout row){
+        row.removeAllViews();
+        final int value=LauncherPalette.PHOTO;LauncherPalette colors=LauncherPalette.photo();boolean on=activity.themeMode==value;
+        PhotoPalette photo=activity.photoPalette;boolean retry=colors==null&&activity.photoSaved&&!photo.computing()&&photo.failed();
+        String name=LauncherPalette.NAMES[value],note=colors!=null?null:!activity.photoSaved?"Pilih foto di Latar dulu":photo.computing()?"Menghitung warna…":retry?PHOTO_FAILED:"Pilih foto di Latar dulu";
         View swatch;
         if(colors!=null)swatch=swatch(colors);
         else{swatch=new View(activity);GradientDrawable empty=rounded(card(),R_SM);empty.setStroke(dp(1),secondary(),dp(4),dp(3));swatch.setBackground(empty);}
         row.addView(swatch,lp(44,44));
         TextView title=text(name,15,WHITE,on);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);
         if(note==null)row.addView(title,np);
-        else{LinearLayout words=vertical();words.addView(title);gap(words,4);TextView small=text(note,13,MUTE,false);small.setMaxLines(2);words.addView(small);row.addView(words,np);}
+        else{LinearLayout words=vertical();words.addView(title);gap(words,4);TextView small=text(note,13,MUTE,false);small.setMaxLines(3);words.addView(small);row.addView(words,np);}
         ImageView check=icon(R.drawable.ic_check,accent());check.setVisibility(on?View.VISIBLE:View.INVISIBLE);row.addView(check,lp(22,22));
         row.setSelected(on);row.setContentDescription(name+(on?", dipilih":"")+(note==null?"":". "+note));
-        if(colors!=null)press(row,R_SM,()->selectTheme(value));
-        else{row.setEnabled(false);swatch.setAlpha(.5f);title.setAlpha(.5f);}
-        themes.addView(row,lp(MATCH,WRAP));
+        if(colors!=null||retry){row.setEnabled(true);press(row,R_SM,colors!=null?()->selectTheme(value):photo::retry);}
+        else{row.setEnabled(false);row.setOnClickListener(null);row.setClickable(false);row.setFocusable(false);row.setForeground(null);swatch.setAlpha(.5f);title.setAlpha(.5f);}
     }
     /** A segmented choice of names; each segment says what it chooses for TalkBack. */
     private LinearLayout choices(String what,String[] names,int selected,java.util.function.IntConsumer choose){return choices(what,names,names,selected,choose);}

@@ -308,8 +308,10 @@ public final class PhotoPaletteTest {
         String photo=read("app/src/main/java/id/dot/launcher/PhotoPalette.java");
         String file=method(photo,"static LauncherPalette fromFile(java.io.File file,int fallbackAccent){");
         check(file.contains("bounds.inJustDecodeBounds=true;")&&file.contains("small.inSampleSize=WallpaperColors.sampleSize(bounds.outWidth,bounds.outHeight);")&&count(file,"decodeFile(")==2&&file.contains("decodeFile(file.getPath(),small)"),"the saved photo is decoded small, never at full size");
-        String ensure=method(photo,"void ensure(){");
-        check(ensure.contains("if(computing||tried||!activity.photoSaved||LauncherPalette.photo()!=null)return;")&&ensure.contains("activity.documents.execute("),"computed once, off the main thread, only for a saved photo without a palette");
+        String ensure=method(photo,"void ensure(boolean visit){");
+        check(ensure.contains("if(computing||!activity.photoSaved||LauncherPalette.photo()!=null||failed&&!visit)return;")&&ensure.contains("activity.documents.execute("),"computed off the main thread, only for a saved photo without a palette; a failure again only on a visit");
+        check(ensure.contains("failed=LauncherPalette.photo()==null;")&&ensure.contains("activity.settingsScreen.photoRowChanged();")&&!ensure.contains("redisplaySettings"),"a failure is recorded, and the row changes in place instead of the page");
+        check(photo.contains("void retry(){if(failed&&!computing){ensure(true);activity.settingsScreen.photoRowChanged();}}"),"a tap after a failure computes again and says so");
         check(ensure.contains("if(found!=null&&LauncherPalette.photo()==null){save(activity.prefs,found);if(recolors()){activity.wallpapers.recolor();return;}load();}"),"a newer photo's palette wins; Dari foto in use is recoloured through the guards");
         check(photo.contains("return LauncherPalette.usePhoto(text(activity.prefs))&&activity.themeMode==LauncherPalette.PHOTO;"),"load reports a change on screen only for Dari foto");
 
@@ -322,8 +324,11 @@ public final class PhotoPaletteTest {
 
         String settings=read("app/src/main/java/id/dot/launcher/SettingsScreen.java");
         String row=method(settings,"private void photoRow(LinearLayout themes){");
-        check(row.contains("activity.photoPalette.ensure();")&&row.contains("\"Menghitung warna…\"")&&row.contains("\"Pilih foto di Latar dulu\""),"the row computes a missing palette and says why it is disabled");
-        check(row.contains("if(colors!=null)press(row,R_SM,()->selectTheme(value));")&&row.contains("row.setEnabled(false);"),"selectable only with a palette");
+        check(row.contains("activity.photoPalette.ensure(!redrawing);")&&row.contains("photoRowView=row;fillPhotoRow(row);"),"the row computes a missing palette, again after a failure only when Tampilan opens");
+        String fill=method(settings,"private void fillPhotoRow(LinearLayout row){");
+        check(fill.contains("row.removeAllViews();")&&fill.contains("\"Menghitung warna…\"")&&fill.contains("\"Pilih foto di Latar dulu\"")&&fill.contains("retry?PHOTO_FAILED:")&&settings.contains("static final String PHOTO_FAILED=\"Warna foto tidak bisa dihitung · ketuk untuk coba lagi\";"),"the row says why Dari foto cannot be chosen, and when a tap tries again");
+        check(fill.contains("press(row,R_SM,colors!=null?()->selectTheme(value):photo::retry);")&&fill.contains("row.setEnabled(false);row.setOnClickListener(null);row.setClickable(false);"),"selectable with a palette, a retry after a failure, otherwise disabled");
+        check(method(settings,"void photoRowChanged(){").contains("if(row!=null&&row.isAttachedToWindow()&&activity.settingsOpen&&activity.settingsPage==3)fillPhotoRow(row);"),"changed in place on Tampilan only");
         String page=method(settings,"private void tampilan(LinearLayout body){");
         check(page.indexOf("photoRow(themes);")>page.indexOf("settingsCard(body,\"WARNA\")")&&page.indexOf("photoRow(themes);")<page.indexOf("settingsCard(body,\"LATAR\")"),"Dari foto ends the WARNA card");
         // Dari foto dialogs: the controls that would show the borrowed style's accent take the photo's; other palettes keep their style.
