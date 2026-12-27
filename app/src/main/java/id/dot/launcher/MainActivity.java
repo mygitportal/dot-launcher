@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
         selectedCategory=prefs.getInt("selected_category",AppCategories.ALL);if(selectedCategory<AppCategories.ALL||selectedCategory>=AppCategories.COUNT)selectedCategory=AppCategories.ALL;
         try{JSONObject saved=new JSONObject(prefs.getString("category_overrides","{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()){String key=keys.next();int c=saved.optInt(key,-1);if(c>=0&&c<AppCategories.COUNT)categoryOverrides.put(key,c);}}catch(JSONException ignored){}
         columns=prefs.getInt("columns",4)==5?5:4;
-        homeLayout=HomeGridScreen.sanitize(prefs.getInt("home_layout",HomeGridScreen.GRID));
+        homeLayout=HomeGridScreen.sanitize(prefs.getInt("home_layout",HomeGridScreen.GRID));gridHome.applyOrientation();
         smoothMotion=prefs.getBoolean("smooth_motion",true);parallaxEnabled=prefs.getBoolean("parallax",true);dockGlass=prefs.getBoolean("dock_glass",false);clockGlass=prefs.getBoolean("clock_glass",false);dockTransparency=Math.max(0,Math.min(100,prefs.getInt("dock_transparency",0)));wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
         initialized=prefs.getBoolean("fav_initialized",false);
         try{JSONArray a=new JSONArray(prefs.getString("favorites","[]"));for(int i=0;i<a.length()&&favorites.size()<8;i++)favorites.add(a.getString(i));}catch(JSONException ignored){}
@@ -211,7 +211,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
     @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);diagnostics.stopIdleTest(false);if(diagnostics.metricListener!=null)diagnostics.stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;gestures.resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
-    @Override protected void onStop(){visible=false;if(!startupFailed)drawerScreen.resetDrawerSearch();mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
+    @Override protected void onStop(){visible=false;if(!startupFailed){drawerScreen.resetDrawerSearch();gridHome.leaveEdit();}mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
         if(request==50){defaultHomeKnown=false;homeScreen.showHome();return;}
@@ -233,7 +233,7 @@ public class MainActivity extends Activity {
     Dialog activeSheet;
     void activateScreen(LinearLayout next,boolean isDrawer){
         if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}if(isDrawer||rendersSettings)gridHome.leaveEdit();resetMotion(screen);resetMotion(drawerPage);
-        drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);
+        drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);padHost(lastInsets);
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
         if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
             // Do not keep downloading/decoding icons for a detached surface.
@@ -357,14 +357,21 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=29){window.setStatusBarContrastEnforced(false);window.setNavigationBarContrastEnforced(false);}
         if(Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false);
         else window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        screenHost.setOnApplyWindowInsetsListener((v,insets)->{
-            if(Build.VERSION.SDK_INT>=30){
-                android.graphics.Insets in=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-                v.setPadding(in.left,in.top,in.right,in.bottom);
-            }else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            return insets;
-        });
+        screenHost.setOnApplyWindowInsetsListener((v,insets)->{lastInsets=insets;padHost(insets);return insets;});
         screenHost.requestApplyInsets();
+    }
+    /** The insets screenHost last received; a screen switch applies the keyboard rule to them without waiting for new ones. */
+    private WindowInsets lastInsets;
+    /** Pads screenHost for the bars and the cutout, and for the keyboard where HomeGridLayout.padsForIme says so. */
+    private void padHost(WindowInsets insets){
+        if(insets==null||screenHost==null)return;
+        if(Build.VERSION.SDK_INT>=30){
+            int types=WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout();
+            // With the grid Home only the Drawer's search sits in the window; dialogs make their own room for the keyboard.
+            if(HomeGridLayout.padsForIme(drawer,gridHome.active()))types|=WindowInsets.Type.ime();
+            android.graphics.Insets in=insets.getInsets(types);
+            screenHost.setPadding(in.left,in.top,in.right,in.bottom);
+        }else screenHost.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
     }
     boolean drawerWallpaperStale;
     boolean dockGlass,clockGlass;int dockTransparency;

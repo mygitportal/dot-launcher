@@ -60,7 +60,7 @@ final class SettingsScreen extends Ui {
             if(klasik)home.addView(toggle("Tampilkan Pintasan",activity.showShortcuts,(b,v)->{activity.showShortcuts=v;activity.prefs.edit().putBoolean("show_shortcuts",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             if(klasik)home.addView(toggle("Tampilkan Terakhir Dibuka",activity.showRecents,(b,v)->{activity.showRecents=v;activity.prefs.edit().putBoolean("show_recents",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             home.addView(toggle("Search bar Home",activity.homeSearchEnabled,(b,v)->{activity.homeSearchEnabled=v;activity.prefs.edit().putBoolean("home_search",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            if(klasik)home.addView(toggle("Nama ikon pintasan Home",activity.showLabels,(b,v)->{activity.showLabels=v;activity.prefs.edit().putBoolean("labels",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
+            home.addView(toggle("Nama ikon Home",activity.showLabels,(b,v)->{activity.showLabels=v;activity.prefs.edit().putBoolean("labels",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
             home.addView(text("Favorit, riwayat dan Dock terpisah. Menyembunyikan bagian Home tidak menghapus datanya.",12,MUTE,false));
             LinearLayout dockSettings=settingsCard(body,"DOCK");
             int max=DockLayout.maxSlots(activity.getResources().getConfiguration().screenWidthDp,activity.getResources().getConfiguration().smallestScreenWidthDp,activity.dockVertical);
@@ -73,7 +73,8 @@ final class SettingsScreen extends Ui {
                 if(v&&activity.dockTransparency==0){activity.dockTransparency=55;edit.putInt("dock_transparency",activity.dockTransparency);}
                 edit.apply();activity.invalidateHome();redisplaySettings();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Label ikon Dock",activity.dockLabels,(b,v)->{activity.dockLabels=v;activity.prefs.edit().putBoolean("dock_labels",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            dockSettings.addView(toggle("Dock landscape di kiri",activity.dockLeft,(b,v)->{activity.dockLeft=v;activity.prefs.edit().putBoolean("dock_left",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            // The grid keeps Dot in portrait, so the landscape Dock side only matters in Klasik.
+            if(klasik)dockSettings.addView(toggle("Dock landscape di kiri",activity.dockLeft,(b,v)->{activity.dockLeft=v;activity.prefs.edit().putBoolean("dock_left",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Aksi kedua swipe up ikon",activity.dockSecondary,(b,v)->{activity.dockSecondary=v;activity.prefs.edit().putBoolean("dock_secondary",v).apply();}),lp(MATCH,WRAP));
             settingRow(dockSettings,"Kelola aplikasi Dock","Slot independen, tambah / ganti / hapus",activity.dockBar::manageDock);
             settingRow(dockSettings,"Edit Dock di Home","Tampilkan slot kosong; tekan Back untuk selesai",activity.dockBar::openDockEdit);

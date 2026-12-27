@@ -47,7 +47,8 @@ final class AppActions extends Ui {
         DrawerFolders.Folder current=activity.drawerFolders.of(a.key());
         sheetRow(body,R.drawable.ic_folder,current==null?"Masukkan ke folder":"Pindah folder",()->activity.folderSheets.chooseFolder(a));
         if(current!=null)sheetRow(body,R.drawable.ic_close,"Keluarkan dari "+current.name,()->{activity.drawerFolders.remove(a.key());activity.folderSheets.foldersChanged();});
-        if(pinned){sheetRow(body,R.drawable.ic_chevron_left,"Geser favorit ke kiri",()->moveFavorite(a,-1));sheetRow(body,R.drawable.ic_chevron_right,"Geser favorit ke kanan",()->moveFavorite(a,1));}
+        // The grid does not show the Klasik favorites row; Favorit itself still feeds the Drawer's Favorit tab.
+        if(pinned&&!activity.gridHome.active()){sheetRow(body,R.drawable.ic_chevron_left,"Geser favorit ke kiri",()->moveFavorite(a,-1));sheetRow(body,R.drawable.ic_chevron_right,"Geser favorit ke kanan",()->moveFavorite(a,1));}
         if(docked){
             if(dockIndex>0)sheetRow(body,R.drawable.ic_chevron_left,"Geser di Dock ke kiri",()->activity.dockBar.moveDockEntry(a.key(),dockIndex-1));
             if(dockIndex>=0&&dockIndex<activity.homeDock.limit()-1)sheetRow(body,R.drawable.ic_chevron_right,"Geser di Dock ke kanan",()->activity.dockBar.moveDockEntry(a.key(),dockIndex+1));

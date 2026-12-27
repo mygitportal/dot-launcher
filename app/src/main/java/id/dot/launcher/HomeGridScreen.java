@@ -51,12 +51,12 @@ final class HomeGridScreen extends Ui {
 
     /** The grid, read from home_grid or migrated once from the Klasik Home. Klasik preferences are only read. */
     HomeGrid model(){
-        if(grid!=null)return grid;
+        if(grid!=null){if(completeMigration())save();return grid;}
         HomeGrid saved=null;
         try{saved=HomeGrid.parse(activity.prefs.getString("home_grid",null));}catch(ClassCastException ignored){}
         if(saved==null){
             grid=migrate();
-            // A fresh install has no favorites until the first scan seeds them; migrate again then.
+            // A fresh install has no favorites until the first scan seeds them; they are added once it has run.
             migrationPending=!activity.initialized||!activity.dockInitialized;
             if(!migrationPending)save();
         }else{
@@ -72,15 +72,29 @@ final class HomeGridScreen extends Ui {
         for(HomeGrid.Item i:grid.items())if(i.kind==HomeGrid.WIDGET)providerInfo(i.widgetId);
         return grid;
     }
-    /** Today's Home as a grid: favorites not hidden and not in the Dock (Klasik hid those too), clock, widget and recents. */
-    private HomeGrid migrate(){
+    /** Klasik favorites for the grid: not hidden and not in the Dock (Klasik hid those too), and only if Pintasan was shown. */
+    private ArrayList<String> legacyFavorites(){
         ArrayList<String> favorites=new ArrayList<>();
-        for(String key:activity.favorites)if(!activity.hidden.contains(key)&&!activity.homeDock.containsApp(key))favorites.add(key);
-        return HomeGrid.fromLegacy(favorites,activity.showClock,activity.widgetId,activity.widgetHeight,activity.showRecents,4,6);
+        if(activity.showShortcuts)for(String key:activity.favorites)if(!activity.hidden.contains(key)&&!activity.homeDock.containsApp(key))favorites.add(key);
+        return favorites;
+    }
+    /** Today's Home as a grid: the favorites above, clock, widget and recents. */
+    private HomeGrid migrate(){
+        return HomeGrid.fromLegacy(legacyFavorites(),activity.showClock,activity.widgetId,activity.widgetHeight,activity.showRecents,4,6);
+    }
+    /**
+     * Adds the favorites a fresh install seeds with its first scan to a grid migrated before them, keeping any change made
+     * since. True when it ran now; it waits until the favorites and the Dock are initialized.
+     */
+    private boolean completeMigration(){
+        if(!migrationPending||grid==null||!activity.initialized||!activity.dockInitialized)return false;
+        migrationPending=false;grid.addLegacyFavorites(legacyFavorites());
+        return true;
     }
     void save(){
         if(grid==null)return;
-        migrationPending=false;activity.prefs.edit().putString("home_grid",grid.serialize()).apply();
+        completeMigration();
+        activity.prefs.edit().putString("home_grid",grid.serialize()).apply();
     }
     /** Removes empty pages and keeps the screen on the same content; true when pages went. Callers save. */
     private boolean compact(){
@@ -96,7 +110,18 @@ final class HomeGridScreen extends Ui {
         if(activity.widgetHost!=null)activity.widgetHost.forgetViews();
         activity.widgets.forgetView();widgetViews.clear();widgetSizes.clear();
         if(next==GRID)model();
-        activity.invalidateHome();
+        activity.invalidateHome();applyOrientation();
+    }
+    /** The grid is laid out for portrait only, so Dot stays portrait while it is active; Klasik follows the manifest again. */
+    void applyOrientation(){
+        try{
+            int now=activity.getRequestedOrientation(),portrait=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+            if(active()){if(now!=portrait)activity.setRequestedOrientation(portrait);return;}
+            if(now!=portrait)return;
+            int declared=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+            try{declared=activity.getPackageManager().getActivityInfo(activity.getComponentName(),0).screenOrientation;}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+            if(declared!=now)activity.setRequestedOrientation(declared);
+        }catch(RuntimeException e){android.util.Log.w("DotLauncher","Orientation not applied",e);}
     }
     /**
      * After a successful scan: a Home key whose activity went but whose package now has exactly one launchable activity
@@ -199,7 +224,7 @@ final class HomeGridScreen extends Ui {
     void render(){
         lastKey=Integer.MIN_VALUE;
         if(frame==null||strip==null)return;
-        if(migrationPending&&activity.initialized&&activity.dockInitialized){grid=migrate();save();layoutSignature="";}
+        // model() also adds the favorites of a migration that waited for the first scan.
         HomeGrid g=model();
         // A drag that ended while Dot was paused never sent its end to us.
         if(dragging&&activity.activeDockDrag==null){dragging=false;if(dimmed!=null){dimmed.setAlpha(1f);dimmed=null;}clearHighlight();if(!editing&&compact())save();}
@@ -797,9 +822,11 @@ final class HomeGridScreen extends Ui {
         HomePages.IconCell cell=new HomePages.IconCell(activity,activity.showLabels,52,(icon,width)->{ViewGroup.LayoutParams p=t.icon.getLayoutParams();p.width=icon;p.height=icon;});
         cell.addView(t.view,new FrameLayout.LayoutParams(MATCH,MATCH));return cell;
     }
+    /** Edit mode moves and arranges; an app tap there does nothing, so Home never stays in edit mode behind an app. */
+    private void open(App a,View source){if(!editing())activity.launch(a,source);}
     private View appCell(App a,HomeGrid.Item item){
         Tile t=activity.appIcons.createTile(true);activity.appIcons.bindTile(t,a);
-        press(t.view,()->activity.launch(a,t.view));
+        press(t.view,()->open(a,t.view));
         t.view.setOnLongClickListener(v->hold(item,t.view));
         return tileCell(t);
     }
@@ -1115,7 +1142,7 @@ final class HomeGridScreen extends Ui {
             if(i>=list.size()){row.addView(new View(activity),new LinearLayout.LayoutParams(0,MATCH,1));continue;}
             App a=list.get(i);Tile t=activity.appIcons.createTile(true);activity.appIcons.bindTile(t,a);
             // A long press on a recent app holds the whole block (its Hold), like any other spot of it.
-            press(t.view,()->activity.launch(a,t.view));t.view.setLongClickable(false);
+            press(t.view,()->open(a,t.view));t.view.setLongClickable(false);
             row.addView(tileCell(t),new LinearLayout.LayoutParams(0,MATCH,1));
         }
         return blockCell(item,row);
