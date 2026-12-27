@@ -33,6 +33,29 @@ public final class LookDefaultsTest {
             check((Decor.resolve(-1,p)==Decor.COSMIC)==(p==LauncherPalette.KOSMOS),"decorations as before on "+p);
             check((WallpaperPolicy.backdrop(-1,false,p)==WallpaperPolicy.BACKDROP_SKY)==(p==LauncherPalette.KOSMOS),"sky as before on "+p);
         }
+        int photo=WallpaperPolicy.BACKDROP_PHOTO,sky=WallpaperPolicy.BACKDROP_SKY,theme=WallpaperPolicy.BACKDROP_THEME;
+        // What each Latar shows: Foto saya's photo once loaded; until then, or without a photo, a space palette's sky.
+        for(int p=0;p<palettes;p++){
+            boolean space=LauncherPalette.cosmic(p);
+            for(boolean loaded:new boolean[]{false,true}){
+                check(WallpaperPolicy.shown(sky,loaded,p)==sky&&WallpaperPolicy.shown(theme,loaded,p)==theme,"Langit and Warna tema show themselves "+p);
+                check(WallpaperPolicy.shown(photo,loaded,p)==(loaded?photo:space?sky:theme),"Foto saya shows "+(loaded?"its photo":"the derived look")+" on "+p);
+            }
+            // A restored or undone Foto saya without a photo file shows what the palette shows without a photo.
+            check(WallpaperPolicy.shown(photo,false,p)==WallpaperPolicy.backdrop(-1,false,p),"Foto saya without a photo on "+p);
+        }
+        // Transparency: Home over any image; the Drawer over the sky, or the photo with Tampilkan di Drawer.
+        for(int shown:new int[]{theme,sky,photo})for(boolean drawer:new boolean[]{false,true})for(boolean inDrawer:new boolean[]{false,true})
+            check(WallpaperPolicy.throughLayers(shown,drawer,inDrawer)==(shown!=theme&&(!drawer||shown==sky||inDrawer)),"layers over "+shown+" drawer "+drawer+" in drawer "+inDrawer);
+        // Upgrade: without backdrop_mode, palettes 0 to 4 show what phase 4 showed at every moment, a photo still decoding
+        // included: the photo once loaded, else the Kosmos sky; Home over either, the Drawer over the sky or with the option.
+        for(int p=LauncherPalette.MIDNIGHT;p<=LauncherPalette.KOSMOS;p++)for(boolean saved:new boolean[]{false,true})for(boolean loaded:new boolean[]{false,true}){
+            if(loaded&&!saved)continue;
+            int old=loaded?photo:p==LauncherPalette.KOSMOS?sky:theme,now=WallpaperPolicy.shown(WallpaperPolicy.backdrop(-1,saved,p),loaded,p);
+            check(now==old,"backdrop as in phase 4 on "+p+" photo saved "+saved+" loaded "+loaded);
+            for(boolean drawer:new boolean[]{false,true})for(boolean inDrawer:new boolean[]{false,true})
+                check(WallpaperPolicy.throughLayers(now,drawer,inDrawer)==(old!=theme&&(!drawer||inDrawer||!loaded)),"transparency as in phase 4 on "+p+" drawer "+drawer);
+        }
         check(MotionStyle.sanitize(-1)==MotionStyle.STANDARD,"Gaya gerak absent is Standar");
         check(ClockStyle.resolve(-1,false,LauncherPalette.cosmic(LauncherPalette.KOSMOS))==ClockStyle.ORBIT&&ClockStyle.resolve(-1,true,LauncherPalette.cosmic(LauncherPalette.MONO))==ClockStyle.DOTS&&ClockStyle.resolve(-1,false,LauncherPalette.cosmic(LauncherPalette.MIDNIGHT))==ClockStyle.CLASSIC,"clock without a saved choice as before");
 
@@ -48,6 +71,8 @@ public final class LookDefaultsTest {
         String main=read("app/src/main/java/id/dot/launcher/MainActivity.java"),home=read("app/src/main/java/id/dot/launcher/HomeScreen.java");
         check(main.contains("savedBackdrop=prefs.getInt(\"backdrop_mode\",-1)")&&main.contains("savedDecor=prefs.getInt(\"decor\",-1)")&&main.contains("motionStyle=MotionStyle.sanitize(prefs.getInt(\"motion_style\",-1))"),"absent prefs are read as absent");
         check(home.contains("LauncherPalette.cosmic(activity.themeMode)"),"the clock default passes the cosmic palette");
+        String walls=read("app/src/main/java/id/dot/launcher/Wallpapers.java");
+        check(walls.contains("WallpaperPolicy.shown(activity.backdropMode(),activity.wallpaperBitmap!=null,activity.themeMode)")&&walls.contains("WallpaperPolicy.throughLayers(shown(),isDrawer,activity.wallpaperInDrawer)"),"the backdrop and the transparency follow WallpaperPolicy");
         System.out.println("LookDefaults: "+n+" checks passed");
     }
 }

@@ -38,9 +38,8 @@ final class Wallpapers extends Ui {
     }
     /** Home shows the backdrop through it; the Drawer too for the sky, and for the photo with Tampilkan di Drawer. */
     boolean transparentLayers(boolean isDrawer){
-        if(activity.rendersSettings)return false;
-        Bitmap shown=backdropBitmap();
-        return shown!=null&&(!isDrawer||shown!=activity.wallpaperBitmap||activity.wallpaperInDrawer);
+        if(activity.rendersSettings||!WallpaperPolicy.throughLayers(shown(),isDrawer,activity.wallpaperInDrawer))return false;
+        return backdropBitmap()!=null;
     }
     /** The one generated sky and its blur; skyKey says which palette and size it shows (-1: none). */
     private Bitmap spaceSky,spaceBlur;
@@ -48,10 +47,12 @@ final class Wallpapers extends Ui {
     /** The sky being painted on the loader thread (-1: none), and a sky that could not be painted, so it is not retried. */
     private long pendingSky=-1,failedSky=-1;
     private static long skyKey(int palette,int width,int height){return (long)palette<<48|(long)width<<24|height;}
-    /** The backdrop shown now: Foto saya's photo once it is loaded, Langit's sky, or none for Warna tema. */
+    /** What the backdrop shows now (WallpaperPolicy.shown): Foto saya's photo once it is loaded, else a space palette's sky or the theme colour. */
+    private int shown(){return WallpaperPolicy.shown(activity.backdropMode(),activity.wallpaperBitmap!=null,activity.themeMode);}
+    /** The backdrop shown now: the loaded photo, the sky (Langit, or Foto saya on a space palette until its photo is loaded), or none. */
     private Bitmap backdropBitmap(){
-        int mode=activity.backdropMode();
-        return mode==WallpaperPolicy.BACKDROP_PHOTO?activity.wallpaperBitmap:mode==WallpaperPolicy.BACKDROP_SKY?sky():null;
+        int shown=shown();
+        return shown==WallpaperPolicy.BACKDROP_PHOTO?activity.wallpaperBitmap:shown==WallpaperPolicy.BACKDROP_SKY?sky():null;
     }
     /** Latar shows a photo or a sky now, so glass has something to blur. */
     boolean showsBackdrop(){return backdropBitmap()!=null;}
@@ -102,9 +103,9 @@ final class Wallpapers extends Ui {
     }
     /** No sky is kept or painted while Langit is not the backdrop; choosing it again may retry one that failed. */
     private void releaseSky(){spaceSky=null;spaceBlur=null;skyKey=-1;pendingSky=-1;failedSky=-1;}
-    /** After a change of palette or Latar: the sky starts painting now if Langit needs a new one, and the host is repainted. */
+    /** After a change of palette or Latar: the sky starts painting now if it shows and needs a new one, and the host is repainted. */
     void lookChanged(){
-        if(activity.backdropMode()==WallpaperPolicy.BACKDROP_SKY)sky();else releaseSky();
+        if(shown()==WallpaperPolicy.BACKDROP_SKY)sky();else releaseSky();
         applyBackdrop(activity.root);
     }
     java.io.File photoFile(){return new java.io.File(activity.getFilesDir(),"wallpaper.jpg");}

@@ -15,6 +15,19 @@ final class WallpaperPolicy {
         if(saved>=BACKDROP_THEME&&saved<=BACKDROP_PHOTO)return saved;
         return photoSaved?BACKDROP_PHOTO:LauncherPalette.cosmic(palette)?BACKDROP_SKY:BACKDROP_THEME;
     }
+    /**
+     * What a Latar mode shows, as a Latar value. Foto saya shows its photo once it is loaded; while it is not (still
+     * decoding, missing or undecodable) a space palette shows its sky and the others the theme colour, as Dot showed
+     * before the setting existed.
+     */
+    static int shown(int mode,boolean photoLoaded,int palette){
+        if(mode==BACKDROP_PHOTO)return photoLoaded?BACKDROP_PHOTO:LauncherPalette.cosmic(palette)?BACKDROP_SKY:BACKDROP_THEME;
+        return mode==BACKDROP_SKY?BACKDROP_SKY:BACKDROP_THEME;
+    }
+    /** Whether a screen shows the backdrop (shown) through it: Home any image; the Drawer the sky, and the photo with Tampilkan di Drawer. */
+    static boolean throughLayers(int shown,boolean drawer,boolean photoInDrawer){
+        return shown!=BACKDROP_THEME&&(!drawer||shown!=BACKDROP_PHOTO||photoInDrawer);
+    }
     /** The backdrop is drawn slightly enlarged so it can shift without showing an edge. */
     static final float PARALLAX_ZOOM=1.06f,PARALLAX_FACTOR=.25f;
     static float parallaxLimit(int heightPx,float zoom){return Math.max(0,heightPx*(zoom-1)/2f);}
