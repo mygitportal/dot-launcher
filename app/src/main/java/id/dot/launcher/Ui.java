@@ -74,7 +74,7 @@ class Ui {
         DotDialog(){super(activity,dialogStyle(activity.themeMode));}
         @Override public AlertDialog create(){AlertDialog d=super.create();d.setOnShowListener(x->{styleDialog(d);activity.endBackPreview();});return d;}
     }
-    static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos}[LauncherPalette.sanitize(theme)];}
+    static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos,R.style.DotDialog_Nebula,R.style.DotDialog_Mars}[LauncherPalette.sanitize(theme)];}
     final AlertDialog.Builder dialog(){return new DotDialog();}
     private void styleDialog(AlertDialog d){
         Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(card(),R_LG),dp(16)));

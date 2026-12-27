@@ -40,7 +40,7 @@ final class Wallpapers extends Ui {
         if(activity.themeMode!=LauncherPalette.KOSMOS)return null;
         if(spaceSky==null)try{
             android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();
-            spaceSky=SpaceBackdrop.create(Math.min(m.widthPixels,m.heightPixels),Math.max(m.widthPixels,m.heightPixels),m.density,LauncherPalette.get(LauncherPalette.KOSMOS).surface);
+            spaceSky=SpaceBackdrop.create(Math.min(m.widthPixels,m.heightPixels),Math.max(m.widthPixels,m.heightPixels),m.density,SkyStyle.forPalette(LauncherPalette.KOSMOS),LauncherPalette.get(LauncherPalette.KOSMOS).surface);
             spaceBlur=blurredCopy(spaceSky);
         }catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Space backdrop unavailable",e);}
         return spaceSky;

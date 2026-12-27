@@ -133,7 +133,7 @@ public final class WallpaperColorsTest {
         }
         LauncherPalette custom=LauncherPalette.custom(1,2,3,4,5,6,7);
         check(custom.surface==1&&custom.card==2&&custom.panel==3&&custom.stroke==4&&custom.primary==5&&custom.secondary==6&&custom.accent==7,"custom keeps the field order");
-        check(LauncherPalette.THEMES.length==5&&LauncherPalette.get(0).surface==0xFF10131C&&LauncherPalette.get(LauncherPalette.KOSMOS).accent==0xFF7CC4FF,"built-in themes untouched");
+        check(LauncherPalette.THEMES.length==7&&LauncherPalette.get(0).surface==0xFF10131C&&LauncherPalette.get(LauncherPalette.KOSMOS).accent==0xFF7CC4FF,"built-in themes untouched");
         Random rnd=new Random(3);boolean same=true;
         for(int i=0;i<2000;i++){int a=rnd.nextInt()|0xFF000000,b=rnd.nextInt()|0xFF000000;same&=Math.abs(WallpaperColors.contrast(a,b)-contrast(a,b))<1e-9;}
         check(same&&Math.abs(WallpaperColors.contrast(0xFF000000,0xFFFFFFFF)-21)<1e-9&&WallpaperColors.contrast(0xFF336699,0xFF336699)==1,"contrast matches WCAG");

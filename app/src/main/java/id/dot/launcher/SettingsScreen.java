@@ -48,7 +48,7 @@ final class SettingsScreen extends Ui {
             TextView mark=text("",28,WHITE,true);mark.setText(word);banner.addView(mark);gap(banner,8);
             String version=versionName(activity);
             banner.addView(text((version.isEmpty()?"":"Versi "+version+" · ")+"Native Android · Offline",13,MUTE,false));gap(banner,4);
-            banner.addView(text((activity.appsLoaded?activity.apps.size()+" aplikasi":"Memuat aplikasi…")+" · Tema "+(new String[]{"Midnight","Forest","Dot Mono","AMOLED","Kosmos"}[LauncherPalette.sanitize(activity.themeMode)]),13,MUTE,false));
+            banner.addView(text((activity.appsLoaded?activity.apps.size()+" aplikasi":"Memuat aplikasi…")+" · Tema "+LauncherPalette.NAMES[LauncherPalette.sanitize(activity.themeMode)],13,MUTE,false));
             body.addView(banner,lp(MATCH,WRAP));gap(body,20);
             int[] icons={0,R.drawable.ic_home,R.drawable.ic_apps,R.drawable.ic_palette,R.drawable.ic_layers,R.drawable.ic_tune,R.drawable.ic_clock};
             LinearLayout hub=vertical();hub.setBackground(rounded(card(),R_LG));hub.setPadding(dp(8),dp(6),dp(8),dp(6));
@@ -112,7 +112,7 @@ final class SettingsScreen extends Ui {
             settingRow(cats,"Reset kategori manual","Kembali ke kategori otomatis",()->dialog().setTitle("Reset kategori manual?").setMessage("Aplikasi dan favorit tetap ada.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{activity.categoryOverrides.clear();activity.saveCategories();activity.drawerDataDirty=true;toast("Kategori direset");}).show());
         }else if(activity.settingsPage==3){
             LinearLayout themes=settingsCard(body,"TEMA");
-            String[] names={"Midnight","Forest","Dot Mono · Nothing-inspired","AMOLED · Pure Black","Kosmos · Biru angkasa"};
+            String[] names=LauncherPalette.NAMES;
             for(int i=0;i<names.length;i++){
                 final int value=i;LauncherPalette preview=LauncherPalette.get(i);LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
                 // Swatch previews the real palette: surface, a card stripe and the accent dot.
