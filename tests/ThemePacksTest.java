@@ -86,7 +86,9 @@ public final class ThemePacksTest {
             check(ThemePacks.parseUndo(bad)==null,"unreadable snapshot: "+bad);
         check(BackupRules.type("pack_undo")==0,"the snapshot is never backed up");
         for(int i=0;i<ThemePacks.KEYS.length;i++)check(BackupRules.type(ThemePacks.KEYS[i])==(i==ThemePacks.GLASS?'b':'i'),"a backup carries "+ThemePacks.KEYS[i]+" with its type");
-        check(read("app/src/main/java/id/dot/launcher/BackupFiles.java").contains("editor.remove(\"pack_undo\");"),"a restore drops the snapshot");
+        String backupCode=read("app/src/main/java/id/dot/launcher/BackupFiles.java");
+        check(backupCode.contains("editor.remove(\"pack_undo\");"),"a restore drops the snapshot");
+        check(backupCode.contains("for(String key:BackupRules.lookKeysToRemove(inFile))editor.remove(key);")&&backupCode.contains("inFile.add(key);"),"a restore removes the look keys the file lacks");
 
         // Applying writes exactly the seven keys and the snapshot, never the photo; undo removes keys that were absent.
         String ui=read("app/src/main/java/id/dot/launcher/ThemePackSettings.java");

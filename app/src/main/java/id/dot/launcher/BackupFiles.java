@@ -71,13 +71,16 @@ final class BackupFiles extends Ui {
     }
     private void restoreBackup(JSONObject values){
         SharedPreferences.Editor editor=activity.prefs.edit();
-        Iterator<String> keys=values.keys();
+        Iterator<String> keys=values.keys();HashSet<String> inFile=new HashSet<>();
         while(keys.hasNext()){
-            String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);
+            String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);inFile.add(key);
             if(type=='b')editor.putBoolean(key,(Boolean)value);
             else if(type=='i')editor.putInt(key,(Integer)value);
             else if(type=='s'){String text=BackupRules.restoreValue(key,(String)value);if(text!=null)editor.putString(key,text);}
         }
+        // A look key missing from the file was derived when the backup was made (a pack writes all seven): it goes, so
+        // the derived default brings that look back. Other missing keys keep their current values.
+        for(String key:BackupRules.lookKeysToRemove(inFile))editor.remove(key);
         // The restored grid has no widgets; the current grid's widget ids would otherwise stay bound with nothing showing them.
         if(values.has("home_grid"))activity.gridHome.releaseWidgetsForRestore();
         // A pack's undo snapshot describes the look before the restore; undoing it now would mix the two.

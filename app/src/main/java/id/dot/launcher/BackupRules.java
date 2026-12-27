@@ -41,6 +41,16 @@ final class BackupRules {
         grid.dropEmptyPages();
         return grid.serialize();
     }
+    /**
+     * The look keys a restore removes: those of the seven a theme pack sets (ThemePacks.KEYS) that the file does not
+     * contain. For them absent means derived, so removing them brings back the look the backup was made with. Any other
+     * key the file lacks keeps its current value.
+     */
+    static java.util.List<String> lookKeysToRemove(java.util.Set<String> inFile){
+        java.util.ArrayList<String> absent=new java.util.ArrayList<>();
+        for(String key:ThemePacks.KEYS)if(!inFile.contains(key))absent.add(key);
+        return absent;
+    }
     /** 'b', 'i' or 's'; 0 for keys that must not be exported or restored. */
     static char type(String key){
         if(key==null||key.isEmpty()||key.indexOf(' ')>=0)return 0;
