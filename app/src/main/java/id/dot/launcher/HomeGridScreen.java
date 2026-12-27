@@ -371,8 +371,9 @@ final class HomeGridScreen extends Ui {
         if(!activity.motionEnabled()||!activity.visible||distance<1){strip.animate().cancel();finishSettle(target);return;}
         settling=true;settleTarget=target;
         ViewPropertyAnimator motion=spring(strip,.86f,400,Math.min(12f,Math.abs(velocityX)/Math.max(1f,distance))).translationX(to).withEndAction(()->{if(settling&&settleTarget==target)finishSettle(target);});
-        // Every page settle: a swipe, a flip while dragging, TalkBack's scroll, and a swipe that springs back to its page.
-        activity.diagnostics.transition(TransitionStats.PAGE,motion.getDuration());motion.start();
+        // A swipe, a flip while dragging or TalkBack's scroll that lands on another page is PAGE; a swipe that springs back
+        // to the page it started on is SETTLE, like a Drawer tab or a vertical swipe that falls short.
+        activity.diagnostics.transition(target!=page?TransitionStats.PAGE:TransitionStats.SETTLE,motion.getDuration());motion.start();
     }
     private void finishSettle(int target){
         settling=false;settleTarget=-1;swiping=false;lastKey=Integer.MIN_VALUE;
