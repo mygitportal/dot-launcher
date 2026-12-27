@@ -1,0 +1,459 @@
+package id.dot.launcher;
+
+import android.appwidget.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import id.dot.launcher.AppIcons.Tile;
+import id.dot.launcher.HomePages.Cell;
+import id.dot.launcher.HomePages.Page;
+
+/**
+ * Free-placement Home (pref home_layout = GRID): loads, migrates and saves the grid, builds the pages and their dots
+ * between the fixed Home chrome, swipes between pages and renders apps, folders, widgets, the clock and recents.
+ * Only the current page is attached, except while a swipe shows its neighbour.
+ */
+final class HomeGridScreen extends Ui {
+    static final int KLASIK=0,GRID=1;
+    HomeGridScreen(MainActivity activity){super(activity);}
+
+    private HomeGrid grid;private boolean migrationPending;
+    /** Current page; restored from the saved instance state. */
+    int page;
+    private FrameLayout frame,strip;private HomePages.Dots dots;
+    private final Page[] pages=new Page[HomeGrid.MAX_PAGES];
+    private String layoutSignature="";
+    private final HashMap<Integer,AppWidgetHostView> widgetViews=new HashMap<>();
+    private final HashMap<Integer,Long> widgetSizes=new HashMap<>();
+    private final int[] at=new int[2],childAt=new int[2];
+    private boolean swiping,settling;private int settleTarget=-1;private float swipeBase;
+
+    boolean active(){return activity.homeLayout==GRID&&!activity.startupFailed;}
+    static int sanitize(int layout){return layout==KLASIK?KLASIK:GRID;}
+
+    /** The grid, read from home_grid or migrated once from the Klasik Home. Klasik preferences are only read. */
+    HomeGrid model(){
+        if(grid!=null)return grid;
+        HomeGrid saved=null;
+        try{saved=HomeGrid.parse(activity.prefs.getString("home_grid",null));}catch(ClassCastException ignored){}
+        if(saved==null){
+            grid=migrate();
+            // A fresh install has no favorites until the first scan seeds them; migrate again then.
+            migrationPending=!activity.initialized||!activity.dockInitialized;
+            if(!migrationPending)save();
+        }else{
+            grid=saved;boolean changed=grid.dropEmptyPages()>0;
+            changed|=grid.removeApps(activity.hidden::contains)>0;
+            if(changed)save();
+        }
+        page=Math.max(0,Math.min(grid.pages()-1,page));
+        return grid;
+    }
+    /** Today's Home as a grid: favorites not hidden and not in the Dock (Klasik hid those too), clock, widget and recents. */
+    private HomeGrid migrate(){
+        ArrayList<String> favorites=new ArrayList<>();
+        for(String key:activity.favorites)if(!activity.hidden.contains(key)&&!activity.homeDock.containsApp(key))favorites.add(key);
+        return HomeGrid.fromLegacy(favorites,activity.showClock,activity.widgetId,activity.widgetHeight,activity.showRecents,4,6);
+    }
+    void save(){
+        if(grid==null)return;
+        migrationPending=false;activity.prefs.edit().putString("home_grid",grid.serialize()).apply();
+    }
+    /** Forgets the loaded grid so it is read again, for example after the layout setting changed. */
+    void reload(){grid=null;migrationPending=false;}
+    /** Switches between Klasik and the grid. Neither layout's data is changed, so switching back restores it. */
+    void setLayout(int layout){
+        int next=sanitize(layout);if(next==activity.homeLayout)return;
+        activity.homeLayout=next;activity.prefs.edit().putInt("home_layout",next).apply();
+        // A widget id may be shown by both layouts; the next view created for it is the one that receives updates.
+        activity.widgets.forgetView();widgetViews.clear();widgetSizes.clear();
+        if(next==GRID)model();
+        activity.invalidateHome();
+    }
+
+    // Settings: Home & Dock, card TATA LETAK HOME.
+    void settingsRows(LinearLayout card){
+        gap(card,6);
+        LinearLayout track=segmentTrack();
+        styleSegment(segment(track,"Grid bebas",()->{setLayout(GRID);activity.settingsScreen.redisplaySettings();}),active());
+        styleSegment(segment(track,"Klasik",()->{setLayout(KLASIK);activity.settingsScreen.redisplaySettings();}),!active());
+        card.addView(track,lp(MATCH,48));gap(card,8);
+        if(active()){
+            HomeGrid g=model();
+            settingRow(card,"Ukuran grid",g.columns()+" kolom · "+g.rows()+" baris · "+g.pages()+" halaman",this::showSizeDialog);
+        }
+        card.addView(text(active()?"Susun aplikasi, folder, widget, jam dan Terakhir dibuka bebas di beberapa halaman. Geser ke samping untuk pindah halaman.":"Tampilan lama: jam, widget, Pintasan dan Terakhir dibuka. Beralih tidak menghapus susunan Grid bebas.",12,MUTE,false));
+    }
+    private void showSizeDialog(){
+        HomeGrid g=model();final int[] choice={g.columns(),g.rows()};
+        LinearLayout body=vertical();body.setPadding(dp(24),dp(8),dp(24),0);
+        body.addView(text("Kolom",14,MUTE,true));gap(body,8);
+        LinearLayout cols=segmentTrack(),rows=segmentTrack();
+        final TextView[] colViews=new TextView[HomeGrid.MAX_COLUMNS-HomeGrid.MIN_COLUMNS+1],rowViews=new TextView[HomeGrid.MAX_ROWS-HomeGrid.MIN_ROWS+1];
+        final Runnable restyle=()->{for(int i=0;i<colViews.length;i++)styleSegment(colViews[i],choice[0]==HomeGrid.MIN_COLUMNS+i);for(int i=0;i<rowViews.length;i++)styleSegment(rowViews[i],choice[1]==HomeGrid.MIN_ROWS+i);};
+        for(int i=0;i<colViews.length;i++){final int c=HomeGrid.MIN_COLUMNS+i;colViews[i]=segment(cols,String.valueOf(c),()->{choice[0]=c;restyle.run();});colViews[i].setContentDescription(c+" kolom");}
+        for(int i=0;i<rowViews.length;i++){final int r=HomeGrid.MIN_ROWS+i;rowViews[i]=segment(rows,String.valueOf(r),()->{choice[1]=r;restyle.run();});rowViews[i].setContentDescription(r+" baris");}
+        restyle.run();
+        body.addView(cols,lp(MATCH,48));gap(body,16);body.addView(text("Baris",14,MUTE,true));gap(body,8);body.addView(rows,lp(MATCH,48));gap(body,12);
+        body.addView(text("Item tetap berurutan; yang tidak muat pindah ke tempat kosong berikutnya.",12,MUTE,false));
+        dialog().setTitle("Ukuran grid").setView(body).setNegativeButton("Batal",null).setPositiveButton("Terapkan",(d,w)->applySize(choice[0],choice[1])).show();
+    }
+    private void applySize(int columns,int rows){
+        HomeGrid g=model();
+        if(columns==g.columns()&&rows==g.rows())return;
+        if(!g.setSize(columns,rows)){toast("Tidak muat: item akan melebihi "+HomeGrid.MAX_PAGES+" halaman. Pilih ukuran lebih besar.");return;}
+        save();activity.invalidateHome();toast("Grid "+columns+" kolom · "+rows+" baris");
+        if(activity.settingsOpen)activity.settingsScreen.redisplaySettings();
+    }
+
+    /** Adds the pages and their dots to Home between the banner and the swipe hint or Dock. */
+    void build(LinearLayout homeContent){
+        HomeGrid g=model();
+        boolean edgeToEdge=!activity.dockVertical;int side=edgeToEdge?dp(16):0;
+        frame=new FrameLayout(activity);strip=new FrameLayout(activity);frame.addView(strip,new FrameLayout.LayoutParams(MATCH,MATCH));
+        frame.setClipChildren(true);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(MATCH,0,1);
+        if(edgeToEdge){
+            // Pages slide across the whole screen; the cells keep the screen's 16 dp side padding.
+            params.leftMargin=-side;params.rightMargin=-side;homeContent.setClipChildren(false);activity.screen.setClipToPadding(false);activity.screen.setClipChildren(false);
+        }
+        homeContent.addView(frame,params);
+        dots=new HomePages.Dots(activity,accent(),secondary(),activity.getResources().getDisplayMetrics().density);
+        dots.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        dots.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+            @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
+                super.onInitializeAccessibilityNodeInfo(host,info);
+                if(grid!=null&&page<grid.pages()-1)info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+                if(page>0)info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+            }
+            @Override public boolean performAccessibilityAction(View host,int action,Bundle args){
+                if(action==android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD){showPage(page+1,true);return true;}
+                if(action==android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD){showPage(page-1,true);return true;}
+                return super.performAccessibilityAction(host,action,args);
+            }
+        });
+        homeContent.addView(dots,lp(MATCH,18));
+        frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)placePages();});
+        layoutSignature="";page=Math.max(0,Math.min(g.pages()-1,page));
+        for(int i=0;i<pages.length;i++)pages[i]=null;
+    }
+    /** Drops the page views; Home builds new ones. Widget views are kept and moved to the new pages. */
+    void invalidate(){
+        if(strip!=null)strip.animate().cancel();
+        for(int i=0;i<pages.length;i++)if(pages[i]!=null){activity.appIcons.releaseTileRequests(pages[i]);pages[i]=null;}
+        frame=null;strip=null;dots=null;layoutSignature="";swiping=false;settling=false;settleTarget=-1;
+    }
+    /** Called on every Home render; cheap when nothing changed. */
+    void render(){
+        if(frame==null||strip==null)return;
+        if(migrationPending&&activity.initialized&&activity.dockInitialized){grid=migrate();save();layoutSignature="";}
+        HomeGrid g=model();
+        String layout=g.columns()+"x"+g.rows()+"|"+activity.iconGeneration+"|"+activity.showLabels+"|"+activity.themeMode+"|"+activity.monoIcons;
+        if(!layout.equals(layoutSignature)){layoutSignature=layout;dropPages();}
+        page=Math.max(0,Math.min(g.pages()-1,page));
+        if(!swiping&&!settling)attachOnly(page);
+        for(int i=0;i<strip.getChildCount();i++){View v=strip.getChildAt(i);if(v instanceof Page)fill((Page)v);}
+        updateDots();
+    }
+    private void dropPages(){
+        if(strip!=null)strip.removeAllViews();
+        for(int i=0;i<pages.length;i++)if(pages[i]!=null){activity.appIcons.releaseTileRequests(pages[i]);pages[i]=null;}
+    }
+    private Page pageView(int index){
+        Page v=pages[index];
+        if(v==null||v.columns!=grid.columns()||v.rows!=grid.rows()){
+            v=new Page(activity,index,grid.columns(),grid.rows(),accent(),secondary(),activity.getResources().getDisplayMetrics().density);
+            if(!activity.dockVertical)v.setPadding(dp(16),0,dp(16),0);
+            pages[index]=v;
+        }
+        return v;
+    }
+    /** Attaches the page if needed, placed relative to the current page. */
+    private Page attach(int index){
+        Page v=pageView(index);
+        if(v.getParent()!=strip){
+            if(v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);
+            strip.addView(v,new FrameLayout.LayoutParams(MATCH,MATCH));fill(v);
+            if(activity.visible)activity.appIcons.resumeVisibleIcons(v);
+        }
+        v.setTranslationX((index-page)*(float)strip.getWidth());
+        return v;
+    }
+    /** Keeps only this page attached; detached pages stop their icon loads. */
+    private void attachOnly(int index){
+        for(int i=strip.getChildCount()-1;i>=0;i--){
+            View v=strip.getChildAt(i);
+            if(!(v instanceof Page)||((Page)v).index!=index){strip.removeViewAt(i);activity.appIcons.releaseTileRequests(v);}
+        }
+        attach(index).setTranslationX(0);
+    }
+    private void placePages(){
+        if(strip==null)return;
+        float width=strip.getWidth();
+        for(int i=0;i<strip.getChildCount();i++){View v=strip.getChildAt(i);if(v instanceof Page)v.setTranslationX((((Page)v).index-page)*width);}
+    }
+    private void updateDots(){
+        if(dots==null||grid==null)return;
+        int count=grid.pages();dots.set(count,page);
+        dots.setVisibility(count>1?View.VISIBLE:View.INVISIBLE);
+        String description="Halaman "+(page+1)+" dari "+count;
+        if(!description.contentEquals(dots.getContentDescription()==null?"":dots.getContentDescription()))dots.setContentDescription(description);
+    }
+    /** Changes the page, sliding with a spring unless motion is off. */
+    void showPage(int target,boolean animate){
+        if(grid==null||strip==null)return;
+        int to=Math.max(0,Math.min(grid.pages()-1,target));
+        if(to==page&&!swiping&&!settling)return;
+        if(!animate||!activity.motionEnabled()||!activity.visible||strip.getWidth()==0){strip.animate().cancel();finishSettle(to);return;}
+        beginPageDrag();swiping=false;settleTo(to,0);
+    }
+
+    // Page swipes. Gestures decides when a touch is a horizontal swipe; these methods move the pages.
+    /** Whether a touch may start a page swipe: on the grid, not on a widget, with more than one page. */
+    boolean pageSwipe(float rawX,float rawY){
+        if(!active()||frame==null||grid==null||activity.drawer||activity.settingsOpen||!frame.isAttachedToWindow()||grid.pages()<2)return false;
+        frame.getLocationOnScreen(at);
+        if(rawX<at[0]||rawY<at[1]||rawX>=at[0]+frame.getWidth()||rawY>=at[1]+frame.getHeight())return false;
+        return !onWidget(rawX,rawY);
+    }
+    /** Whether a swipe up to the drawer may start here: everywhere except on a widget. */
+    boolean swipeUpAllowed(float rawX,float rawY){return !active()||frame==null||!onWidget(rawX,rawY);}
+    private boolean onWidget(float rawX,float rawY){
+        Page v=page>=0&&page<pages.length?pages[page]:null;
+        if(v==null||!v.isAttachedToWindow())return false;
+        v.getLocationOnScreen(childAt);
+        for(int i=0;i<v.getChildCount();i++){
+            View c=v.getChildAt(i);Cell cell=(Cell)c.getLayoutParams();
+            if(cell.item==null||cell.item.kind!=HomeGrid.WIDGET)continue;
+            float x=rawX-childAt[0]-c.getLeft(),y=rawY-childAt[1]-c.getTop();
+            if(x>=0&&y>=0&&x<c.getWidth()&&y<c.getHeight())return true;
+        }
+        return false;
+    }
+    void beginPageDrag(){
+        if(strip==null||grid==null)return;
+        swipeBase=0;
+        if(settling){
+            // Catch the page mid-settle: keep it where it is on screen and continue from there.
+            strip.animate().cancel();settling=false;int target=settleTarget;settleTarget=-1;
+            swipeBase=strip.getTranslationX()+(target-page)*(float)strip.getWidth();page=target;
+            strip.setTranslationX(swipeBase);placePages();
+        }
+        swiping=true;
+        if(page>0)attach(page-1);
+        if(page<grid.pages()-1)attach(page+1);
+    }
+    void dragPages(float dx){
+        if(!swiping||strip==null||grid==null)return;
+        strip.setTranslationX(swipeBase+HomeGridLayout.dragOffset(dx,page,grid.pages(),strip.getWidth()));
+    }
+    void endPageDrag(float dx,float velocityX){
+        if(!swiping||strip==null||grid==null){swiping=false;return;}
+        swiping=false;
+        float density=activity.getResources().getDisplayMetrics().density;
+        settleTo(HomeGridLayout.settlePage(page,grid.pages(),dx+swipeBase,velocityX,strip.getWidth(),density),velocityX);
+    }
+    void cancelPageDrag(){
+        if(!swiping)return;
+        swiping=false;settleTo(page,0);
+    }
+    boolean swiping(){return swiping||settling;}
+    private void settleTo(int target,float velocityX){
+        if(strip==null)return;
+        if(grid!=null&&target!=page&&target>=0&&target<grid.pages())attach(target);
+        float to=-(target-page)*(float)strip.getWidth(),distance=Math.abs(to-strip.getTranslationX());
+        if(!activity.motionEnabled()||!activity.visible||distance<1){strip.animate().cancel();finishSettle(target);return;}
+        settling=true;settleTarget=target;
+        spring(strip,.86f,400,Math.min(12f,Math.abs(velocityX)/Math.max(1f,distance))).translationX(to).withEndAction(()->{if(settling&&settleTarget==target)finishSettle(target);}).start();
+    }
+    private void finishSettle(int target){
+        settling=false;settleTarget=-1;swiping=false;
+        if(strip==null)return;
+        page=Math.max(0,Math.min(grid==null?0:grid.pages()-1,target));
+        strip.setTranslationX(0);attachOnly(page);updateDots();
+    }
+
+    // Rendering
+    /** Brings a page's views in line with the grid: unchanged items keep their views, moved ones only relayout. */
+    private void fill(Page v){
+        if(grid==null)return;
+        List<HomeGrid.Item> items=grid.items(v.index);
+        for(int i=v.getChildCount()-1;i>=0;i--){
+            View child=v.getChildAt(i);Cell cell=(Cell)child.getLayoutParams();
+            if(!items.contains(cell.item)||!cell.signature.equals(signature(cell.item))){v.removeViewAt(i);activity.appIcons.releaseTileRequests(child);}
+        }
+        boolean moved=false;
+        for(HomeGrid.Item item:items){
+            View existing=null;
+            for(int i=0;i<v.getChildCount();i++)if(((Cell)v.getChildAt(i).getLayoutParams()).item==item){existing=v.getChildAt(i);break;}
+            if(existing==null){
+                View view=itemView(item);if(view==null)continue;
+                Cell cell=new Cell();cell.item=item;cell.signature=signature(item);place(cell,item);v.addView(view,cell);describe(view,item);
+            }else{
+                Cell cell=(Cell)existing.getLayoutParams();
+                if(cell.x!=item.x()||cell.y!=item.y()||cell.spanX!=item.spanX()||cell.spanY!=item.spanY()){place(cell,item);describe(existing,item);moved=true;}
+            }
+        }
+        if(moved)v.requestLayout();
+    }
+    private void place(Cell cell,HomeGrid.Item item){
+        cell.x=item.x();cell.y=item.y();cell.spanX=item.spanX();cell.spanY=item.spanY();cell.inset=item.resizable()?dp(4):0;
+    }
+    /** What an item's view shows; a different signature rebuilds the view. Position is not part of it. */
+    private String signature(HomeGrid.Item item){
+        if(item==null)return "";
+        StringBuilder b=new StringBuilder().append(item.kind);
+        switch(item.kind){
+            case HomeGrid.APP:appPart(b,item.key);break;
+            case HomeGrid.FOLDER:b.append(item.name());for(String key:item.apps())appPart(b,key);break;
+            case HomeGrid.WIDGET:b.append(item.widgetId);break;
+            case HomeGrid.CLOCK:b.append(activity.homeScreen.clockStyle()).append(activity.clockGlass);break;
+            default:b.append(item.spanX()).append(activity.recordHistory);for(App a:recentApps(item.spanX()))b.append('|').append(a.key()).append(a.label);
+        }
+        return b.toString();
+    }
+    private void appPart(StringBuilder b,String key){App a=visibleApp(key);b.append('|').append(key).append(':').append(a==null?"-":a.label);}
+    private App visibleApp(String key){App a=activity.find(key);return a==null||activity.hidden.contains(key)?null:a;}
+    private ArrayList<App> visibleApps(List<String> keys){ArrayList<App> list=new ArrayList<>();for(String k:keys){App a=visibleApp(k);if(a!=null)list.add(a);}return list;}
+    private ArrayList<App> recentApps(int count){
+        ArrayList<App> list=new ArrayList<>();
+        for(String key:activity.recent){if(list.size()>=count)break;App a=visibleApp(key);if(a!=null)list.add(a);}
+        return list;
+    }
+    private View itemView(HomeGrid.Item item){
+        switch(item.kind){
+            case HomeGrid.APP:{App a=visibleApp(item.key);return a==null?null:appCell(a,item);}
+            case HomeGrid.FOLDER:{ArrayList<App> members=visibleApps(item.apps());return members.isEmpty()?null:folderCell(item,members);}
+            case HomeGrid.WIDGET:return widgetCell(item);
+            case HomeGrid.CLOCK:return clockCell(item);
+            default:return recentsCell(item);
+        }
+    }
+    private View appCell(App a,HomeGrid.Item item){
+        Tile t=activity.appIcons.createTile(true);activity.appIcons.bindTile(t,a);
+        HomePages.IconCell cell=new HomePages.IconCell(activity,activity.showLabels,52,(icon,width)->{ViewGroup.LayoutParams p=t.icon.getLayoutParams();p.width=icon;p.height=icon;});
+        cell.addView(t.view,new FrameLayout.LayoutParams(MATCH,MATCH));
+        press(t.view,()->activity.launch(a,t.view));
+        t.view.setOnLongClickListener(v->{activity.appActions.appMenu(a);return true;});
+        return cell;
+    }
+    /** Drawer folder style: a plate (a planet on Kosmos) with four minis and the name below. */
+    private View folderCell(HomeGrid.Item item,ArrayList<App> members){
+        LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(2),dp(4),dp(2),dp(3));
+        LinearLayout plate=vertical();plate.setGravity(Gravity.CENTER);
+        if(kosmos()){plate.setBackground(planet(false,true));plate.setForeground(planet(true,true));}else plate.setBackground(rounded(folderPlate(),18));
+        ImageView[] minis=new ImageView[4];TextView more=null;
+        for(int row=0;row<2;row++){
+            LinearLayout pair=horizontal();pair.setGravity(Gravity.CENTER);
+            for(int col=0;col<2;col++){
+                int n=row*2+col;ImageView image=new ImageView(activity);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                if(activity.themeMode==LauncherPalette.MONO&&activity.monoIcons)image.setColorFilter(GRAYSCALE);
+                minis[n]=image;LinearLayout.LayoutParams ip=lp(20,20);ip.setMargins(dp(1),dp(1),dp(1),dp(1));
+                if(n==3&&members.size()>4){FrameLayout last=new FrameLayout(activity);last.addView(image,new FrameLayout.LayoutParams(MATCH,MATCH));more=text("+"+(members.size()-3),10,WHITE,true);more.setGravity(Gravity.CENTER);last.addView(more,new FrameLayout.LayoutParams(MATCH,MATCH));pair.addView(last,ip);}
+                else pair.addView(image,ip);
+                if(n<members.size()&&!(n==3&&members.size()>4))activity.appIcons.bindIcon(image,members.get(n));
+            }
+            plate.addView(pair,lp(WRAP,WRAP));
+        }
+        tile.addView(plate,lp(52,52));
+        TextView title=text(item.name(),12,WHITE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(1),dp(7),dp(1),0);
+        if(!activity.showLabels)title.setVisibility(View.GONE);
+        tile.addView(title,lp(MATCH,WRAP));pressScale(tile);
+        final float density=activity.getResources().getDisplayMetrics().density;
+        HomePages.IconCell cell=new HomePages.IconCell(activity,activity.showLabels,52,(icon,width)->{
+            int iconDp=Math.round(icon/density),miniDp=kosmos()?KosmosShapes.miniIcon(iconDp):Math.max(10,(iconDp-12)/2);
+            ViewGroup.LayoutParams p=plate.getLayoutParams();p.height=icon;p.width=kosmos()?dp(KosmosShapes.planetWidth(iconDp,Math.round(width/density)-4)):icon;
+            for(ImageView m:minis){View box=m.getParent() instanceof FrameLayout?(View)m.getParent():m;ViewGroup.LayoutParams mp=box.getLayoutParams();mp.width=dp(miniDp);mp.height=dp(miniDp);}
+        });
+        cell.addView(tile,new FrameLayout.LayoutParams(MATCH,MATCH));
+        return cell;
+    }
+    private View widgetCell(HomeGrid.Item item){
+        FrameLayout box=new FrameLayout(activity);
+        AppWidgetHostView view=hostView(item.widgetId);
+        if(view==null){
+            LinearLayout card=vertical();card.setGravity(Gravity.CENTER);card.setBackground(rounded(card(),R_LG));card.setPadding(dp(12),dp(8),dp(12),dp(8));
+            TextView note=text("Widget tidak tersedia",13,MUTE,false);note.setGravity(Gravity.CENTER);card.addView(note,lp(MATCH,WRAP));
+            box.addView(card,new FrameLayout.LayoutParams(MATCH,MATCH));return box;
+        }
+        ViewParent old=view.getParent();if(old instanceof ViewGroup)((ViewGroup)old).removeView(view);
+        view.setBackground(rounded(card(),R_LG));view.setClipToOutline(true);
+        box.addView(view,new FrameLayout.LayoutParams(MATCH,MATCH));
+        final int id=item.widgetId;
+        box.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)sizeWidget(id,r-l,b-t);});
+        return box;
+    }
+    private AppWidgetHostView hostView(int id){
+        if(!activity.widgetsReady)return null;
+        AppWidgetProviderInfo info;
+        try{info=activity.widgetManager.getAppWidgetInfo(id);}catch(RuntimeException e){return null;}
+        if(info==null)return null;
+        AppWidgetHostView view=widgetViews.get(id);
+        if(view==null||view.getAppWidgetId()!=id){
+            try{view=activity.widgetHost.createView(activity,id,info);}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget view unavailable",e);return null;}
+            widgetViews.put(id,view);
+        }
+        return view;
+    }
+    /** Tells the provider the widget's size in dp once it changes. */
+    private void sizeWidget(int id,int widthPx,int heightPx){
+        float density=activity.getResources().getDisplayMetrics().density;
+        int w=Math.round(widthPx/density),h=Math.round(heightPx/density);
+        if(w<=0||h<=0)return;
+        long packed=((long)w<<32)|h;Long sent=widgetSizes.get(id);
+        if(sent!=null&&sent==packed)return;
+        widgetSizes.put(id,packed);
+        activity.mainHandler.post(()->{
+            if(!activity.widgetsReady||activity.isDestroyed())return;
+            Bundle options=new Bundle();
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,w);options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,w);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,h);options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,h);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN);
+            if(Build.VERSION.SDK_INT>=31){ArrayList<android.util.SizeF> sizes=new ArrayList<>();sizes.add(new android.util.SizeF(w,h));options.putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES,sizes);}
+            try{activity.widgetManager.updateAppWidgetOptions(id,options);}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget options not updated",e);}
+        });
+    }
+    private View clockCell(HomeGrid.Item item){
+        HomePages.Fit fit=new HomePages.Fit(activity);
+        LinearLayout block=activity.homeScreen.clockBlock(activity.homeScreen.clockStyle(),false);
+        if(activity.clockGlass){fit.setPadding(dp(18),dp(16),dp(18),dp(16));fit.setBackground(activity.wallpapers.glassOrFill(fit,card(),65,true,R_LG+4));}
+        else fit.setPadding(dp(4),dp(4),dp(4),dp(4));
+        fit.addView(block,new FrameLayout.LayoutParams(MATCH,WRAP));
+        return fit;
+    }
+    /** One recent app per column of the block; a hint card when there is none yet. */
+    private View recentsCell(HomeGrid.Item item){
+        LinearLayout row=horizontal();row.setGravity(Gravity.CENTER);
+        ArrayList<App> list=recentApps(item.spanX());
+        if(list.isEmpty()){
+            TextView hint=text(activity.recordHistory?"Aplikasi yang dibuka lewat Dot muncul di sini.":"Pencatatan riwayat nonaktif. Aktifkan di Aplikasi & data.",13,MUTE,false);
+            hint.setGravity(Gravity.CENTER_VERTICAL);hint.setPadding(dp(16),dp(8),dp(16),dp(8));hint.setBackground(rounded(card(),R_MD));
+            row.addView(hint,new LinearLayout.LayoutParams(0,MATCH,1));return row;
+        }
+        for(int i=0;i<item.spanX();i++){
+            if(i>=list.size()){row.addView(new View(activity),new LinearLayout.LayoutParams(0,MATCH,1));continue;}
+            App a=list.get(i);Tile t=activity.appIcons.createTile(true);activity.appIcons.bindTile(t,a);
+            HomePages.IconCell cell=new HomePages.IconCell(activity,activity.showLabels,52,(icon,width)->{ViewGroup.LayoutParams p=t.icon.getLayoutParams();p.width=icon;p.height=icon;});
+            cell.addView(t.view,new FrameLayout.LayoutParams(MATCH,MATCH));press(t.view,()->activity.launch(a,t.view));
+            row.addView(cell,new LinearLayout.LayoutParams(0,MATCH,1));
+        }
+        return row;
+    }
+    /** Spoken position: page, row and column, counted from one. */
+    private void describe(View view,HomeGrid.Item item){
+        String name;
+        switch(item.kind){
+            case HomeGrid.APP:{App a=activity.find(item.key);name=a==null?"Aplikasi":a.label;break;}
+            case HomeGrid.FOLDER:name="Folder "+item.name()+", "+visibleApps(item.apps()).size()+" aplikasi";break;
+            case HomeGrid.WIDGET:name="Widget";break;
+            case HomeGrid.CLOCK:name="Jam dan tanggal";break;
+            default:name="Terakhir dibuka";
+        }
+        String where=", halaman "+(item.page()+1)+", baris "+(item.y()+1)+", kolom "+(item.x()+1)+(item.resizable()?", lebar "+item.spanX()+", tinggi "+item.spanY():"");
+        View target=view instanceof HomePages.IconCell&&((ViewGroup)view).getChildCount()>0?((ViewGroup)view).getChildAt(0):view;
+        target.setContentDescription(name+where);
+    }
+}

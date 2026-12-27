@@ -55,11 +55,12 @@ final class SettingsScreen extends Ui {
             body.addView(hub,lp(MATCH,WRAP));gap(body,12);
             TextView tip=text("Tip: tahan area kosong di Home untuk membuka pengaturan ini.",12,MUTE,false);tip.setPadding(dp(4),0,dp(4),0);body.addView(tip,lp(MATCH,WRAP));
         }else if(activity.settingsPage==1){
-            LinearLayout home=settingsCard(body,"AREA HOME");
-            home.addView(toggle("Tampilkan Pintasan",activity.showShortcuts,(b,v)->{activity.showShortcuts=v;activity.prefs.edit().putBoolean("show_shortcuts",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            home.addView(toggle("Tampilkan Terakhir Dibuka",activity.showRecents,(b,v)->{activity.showRecents=v;activity.prefs.edit().putBoolean("show_recents",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            activity.gridHome.settingsRows(settingsCard(body,"TATA LETAK HOME"));
+            LinearLayout home=settingsCard(body,"AREA HOME");boolean klasik=!activity.gridHome.active();
+            if(klasik)home.addView(toggle("Tampilkan Pintasan",activity.showShortcuts,(b,v)->{activity.showShortcuts=v;activity.prefs.edit().putBoolean("show_shortcuts",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            if(klasik)home.addView(toggle("Tampilkan Terakhir Dibuka",activity.showRecents,(b,v)->{activity.showRecents=v;activity.prefs.edit().putBoolean("show_recents",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             home.addView(toggle("Search bar Home",activity.homeSearchEnabled,(b,v)->{activity.homeSearchEnabled=v;activity.prefs.edit().putBoolean("home_search",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            home.addView(toggle("Nama ikon pintasan Home",activity.showLabels,(b,v)->{activity.showLabels=v;activity.prefs.edit().putBoolean("labels",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
+            if(klasik)home.addView(toggle("Nama ikon pintasan Home",activity.showLabels,(b,v)->{activity.showLabels=v;activity.prefs.edit().putBoolean("labels",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
             home.addView(text("Favorit, riwayat dan Dock terpisah. Menyembunyikan bagian Home tidak menghapus datanya.",12,MUTE,false));
             LinearLayout dockSettings=settingsCard(body,"DOCK");
             int max=DockLayout.maxSlots(activity.getResources().getConfiguration().screenWidthDp,activity.getResources().getConfiguration().smallestScreenWidthDp,activity.dockVertical);

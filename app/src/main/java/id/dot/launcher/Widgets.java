@@ -174,5 +174,7 @@ final class Widgets extends Ui {
         try{if(activity.widgetManager.getAppWidgetInfo(activity.pendingWidgetId)==null){cancelPendingWidget();toast("Widget tidak terikat.");return;}}catch(RuntimeException ex){cancelPendingWidget();toast("Widget gagal dimuat.");return;}
         activity.widgetId=activity.pendingWidgetId;activity.pendingWidgetId=-1;widgetView=null;activity.invalidateHome();activity.prefs.edit().putInt("widget_id",activity.widgetId).remove("pending_widget").apply();activity.homeScreen.showHome();
     }
+    /** The next Klasik render creates a new view, so it receives the widget's updates again. */
+    void forgetView(){widgetView=null;}
     void cancelPendingWidget(){if(activity.pendingWidgetId>=0){try{if(activity.widgetHost!=null)activity.widgetHost.deleteAppWidgetId(activity.pendingWidgetId);}catch(RuntimeException ignored){}activity.pendingWidgetId=-1;activity.prefs.edit().remove("pending_widget").apply();}}
 }
