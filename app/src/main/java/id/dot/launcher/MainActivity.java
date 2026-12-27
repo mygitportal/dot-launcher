@@ -380,16 +380,44 @@ public class MainActivity extends Activity {
     boolean smoothMotion=true;
     /** Getaran sentuh (pref haptics): Dot's own touch feedback through Ui.haptic. */
     boolean haptics=true;
+    /** How long the high refresh rate stays requested after a touch ends. Every post of relaxRefreshRate uses it. */
+    static final long RELAX_REFRESH_MS=3000;
     final Runnable relaxRefreshRate=()->applyRefreshRate(0);
-    /** Highest refresh rate of the display, or 0 when the request should not be made. */
+    /** Highest refresh rate at the current resolution, or 0 when the request should not be made. */
     float smoothRate(){
         if(!smoothMotion||!motionEnabled())return 0;
-        float best=0;for(Display.Mode mode:getWindowManager().getDefaultDisplay().getSupportedModes())best=Math.max(best,mode.getRefreshRate());
-        return best>61?best:0;
+        Display display=getWindowManager().getDefaultDisplay();
+        Display.Mode mode=displayMode(display,0);
+        if(mode!=null)return mode.getRefreshRate()>RefreshRates.MIN_HIGH_HZ?mode.getRefreshRate():0;
+        // The current mode cannot be determined: the highest rate of any mode, which applyRefreshRate asks for on its own.
+        float best=0;for(Display.Mode m:display.getSupportedModes())best=Math.max(best,m.getRefreshRate());
+        return best>RefreshRates.MIN_HIGH_HZ?best:0;
     }
-    void applyRefreshRate(float rate){
-        WindowManager.LayoutParams attrs=getWindow().getAttributes();
-        if(attrs.preferredRefreshRate!=rate){attrs.preferredRefreshRate=rate;getWindow().setAttributes(attrs);}
+    void applyRefreshRate(float rate){applyRefreshRate(getWindow(),rate);}
+    /**
+     * Asks for rate in window with the display mode of that rate at the current resolution, or with the rate alone when
+     * that mode cannot be determined; 0 withdraws the request. A window that already asks for exactly this is not updated.
+     */
+    void applyRefreshRate(Window window,float rate){
+        if(window==null)return;
+        int modeId=0;
+        if(rate>0){Display.Mode mode=displayMode(getWindowManager().getDefaultDisplay(),rate);if(mode!=null)modeId=mode.getModeId();}
+        WindowManager.LayoutParams attrs=window.getAttributes();
+        if(attrs.preferredDisplayModeId==modeId&&attrs.preferredRefreshRate==rate)return;
+        attrs.preferredDisplayModeId=modeId;attrs.preferredRefreshRate=rate;window.setAttributes(attrs);
+    }
+    /**
+     * A mode with the current mode's physical size: the fastest one (rate 0) or the one with this rate, the current mode on
+     * a tie. Null when the current mode is unknown or no such mode exists.
+     */
+    private static Display.Mode displayMode(Display display,float rate){
+        Display.Mode current=display.getMode();Display.Mode[] modes=display.getSupportedModes();
+        if(current==null||modes==null||modes.length==0)return null;
+        int n=modes.length,preferred=-1;int[] widths=new int[n],heights=new int[n];float[] rates=new float[n];
+        for(int i=0;i<n;i++){Display.Mode m=modes[i];widths[i]=m.getPhysicalWidth();heights[i]=m.getPhysicalHeight();rates[i]=m.getRefreshRate();if(m.getModeId()==current.getModeId())preferred=i;}
+        int w=current.getPhysicalWidth(),h=current.getPhysicalHeight();
+        int pick=rate>0?RefreshRates.matching(widths,heights,rates,w,h,rate,preferred):RefreshRates.fastest(widths,heights,rates,w,h,preferred);
+        return pick<0?null:modes[pick];
     }
     boolean prebuilding;
     @Override public boolean dispatchTouchEvent(MotionEvent e){return gestures.dispatchTouchEvent(e);}

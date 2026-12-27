@@ -49,7 +49,7 @@ final class Gestures extends Ui {
     boolean dispatchTouchEvent(MotionEvent e){
         final int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);float rate=activity.smoothRate();if(rate>0)activity.applyRefreshRate(rate);}
-        else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,1500);}
+        else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,MainActivity.RELAX_REFRESH_MS);}
         if(action==MotionEvent.ACTION_DOWN){
             activity.diagnostics.stopIdleTest(true);
             if(activity.activeDockDrag!=null){activity.dockBar.highlightDock(-1);activity.activeDockDrag=null;}

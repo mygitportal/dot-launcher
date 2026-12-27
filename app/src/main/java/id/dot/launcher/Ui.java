@@ -153,7 +153,7 @@ class Ui {
         d.setContentView(box);d.box=box;d.dragWith(bar);
         Window w=d.getWindow();
         if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setLayout(MATCH,height);w.setGravity(Gravity.BOTTOM);w.setDimAmount(.5f);
-            w.setWindowAnimations(activity.motionEnabled()?R.style.DotSheetFade:0);if(activity.smoothRate()>0){WindowManager.LayoutParams attrs=w.getAttributes();attrs.preferredRefreshRate=activity.smoothRate();w.setAttributes(attrs);}w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+            w.setWindowAnimations(activity.motionEnabled()?R.style.DotSheetFade:0);float rate=activity.smoothRate();if(rate>0)activity.applyRefreshRate(w,rate);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
         d.setOnDismissListener(x->{activity.appIcons.releaseTileRequests(box);if(activity.activeSheet==d)activity.activeSheet=null;});
         activity.activeSheet=d;
         // Start on the first laid-out frame: the height is known and building the window cannot eat into the motion.
