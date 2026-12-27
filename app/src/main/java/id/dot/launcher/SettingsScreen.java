@@ -68,16 +68,18 @@ final class SettingsScreen extends Ui {
             home.addView(toggle("Nama ikon Home",activity.showLabels,(b,v)->{activity.showLabels=v;activity.prefs.edit().putBoolean("labels",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
             home.addView(text("Favorit, riwayat dan Dock terpisah. Menyembunyikan bagian Home tidak menghapus datanya.",12,MUTE,false));
             LinearLayout dockSettings=settingsCard(body,"DOCK");
+            // The Dock over the backdrop; the slider and the toggles below move it in place, without a new page.
+            final DockPreview strip=activity.lookPreviews.dockStrip(dockSettings);
             int max=DockLayout.maxSlots(activity.getResources().getConfiguration().screenWidthDp,activity.getResources().getConfiguration().smallestScreenWidthDp,activity.dockVertical);
             settingRow(dockSettings,"Jumlah slot",""+activity.requestedDockSlots+" slot · "+activity.homeDock.limit()+" terlihat",()->{String[] values=new String[max-3];for(int j=0;j<values.length;j++)values[j]=(j+4)+" slot";dialog().setTitle("Jumlah slot Dock").setSingleChoiceItems(values,Math.max(0,Math.min(values.length-1,activity.requestedDockSlots-4)),(d,idx)->{activity.requestedDockSlots=idx+4;activity.prefs.edit().putInt("dock_count",activity.requestedDockSlots).apply();activity.dockBar.computeDockLayout();activity.invalidateHome();d.dismiss();redisplaySettings();}).setNegativeButton("Batal",null).show();});
             final TextView dockLevel=text("Transparansi Dock "+activity.dockTransparency+"%",15,WHITE,false);dockLevel.setPadding(0,dp(12),0,0);dockSettings.addView(dockLevel,lp(MATCH,WRAP));
-            dockSettings.addView(slider("Transparansi Dock",100,activity.dockTransparency,value->dockLevel.setText("Transparansi Dock "+value+"%"),value->{activity.dockTransparency=value;activity.prefs.edit().putInt("dock_transparency",value).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            dockSettings.addView(slider("Transparansi Dock",100,activity.dockTransparency,value->{dockLevel.setText("Transparansi Dock "+value+"%");strip.setTransparency(value);},value->{activity.dockTransparency=value;activity.prefs.edit().putInt("dock_transparency",value).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Efek kaca Dock",activity.dockGlass,(b,v)->{
                 activity.dockGlass=v;SharedPreferences.Editor edit=activity.prefs.edit().putBoolean("dock_glass",v);
                 // A fully opaque dock would hide the glass, so start from a visible level.
                 if(v&&activity.dockTransparency==0){activity.dockTransparency=55;edit.putInt("dock_transparency",activity.dockTransparency);}
                 edit.apply();activity.invalidateHome();redisplaySettings();}),lp(MATCH,WRAP));
-            dockSettings.addView(toggle("Label ikon Dock",activity.dockLabels,(b,v)->{activity.dockLabels=v;activity.prefs.edit().putBoolean("dock_labels",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            dockSettings.addView(toggle("Label ikon Dock",activity.dockLabels,(b,v)->{activity.dockLabels=v;activity.prefs.edit().putBoolean("dock_labels",v).apply();activity.invalidateHome();strip.setLabels(v);}),lp(MATCH,WRAP));
             // The grid keeps Dot in portrait, so the landscape Dock side only matters in Klasik.
             if(klasik)dockSettings.addView(toggle("Dock landscape di kiri",activity.dockLeft,(b,v)->{activity.dockLeft=v;activity.prefs.edit().putBoolean("dock_left",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Aksi kedua swipe up ikon",activity.dockSecondary,(b,v)->{activity.dockSecondary=v;activity.prefs.edit().putBoolean("dock_secondary",v).apply();}),lp(MATCH,WRAP));
@@ -91,7 +93,7 @@ final class SettingsScreen extends Ui {
                 RadioButton option=new RadioButton(activity);option.setId(View.generateViewId());option.setText(names[i]);option.setTextColor(primary());option.setTextSize(15);option.setMinHeight(dp(48));option.setTag(i);
                 option.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent(),secondary()}));access.addView(option,new RadioGroup.LayoutParams(MATCH,WRAP));if(i==activity.drawerAccess)access.check(option.getId());
             }
-            access.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice==null||!(choice.getTag() instanceof Integer))return;activity.drawerAccess=DrawerAccess.sanitize((Integer)choice.getTag());activity.prefs.edit().putInt("drawer_access",activity.drawerAccess).apply();activity.invalidateHome();});
+            access.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice==null||!(choice.getTag() instanceof Integer))return;activity.drawerAccess=DrawerAccess.sanitize((Integer)choice.getTag());activity.prefs.edit().putInt("drawer_access",activity.drawerAccess).apply();activity.invalidateHome();strip.setButton(DrawerAccess.button(activity.drawerAccess));});
             accessCard.addView(access,lp(MATCH,WRAP));settingRow(accessCard,"Buka laci sekarang","Akses cadangan dari pengaturan",()->activity.drawerScreen.openDrawerFilter(0));
         }else if(activity.settingsPage==2){
             LinearLayout tabs=settingsCard(body,"TAB DRAWER");
@@ -171,8 +173,9 @@ final class SettingsScreen extends Ui {
         gap(body,8);sc.addView(body);activity.screen.addView(sc,new LinearLayout.LayoutParams(MATCH,0,1));
         if(restoreY>0)sc.post(()->{if(activity.settingsOpen&&activity.settingsScroll==sc)sc.scrollTo(0,restoreY);});
     }
-    /** Tampilan: theme packs first, then each part of the look on its own. */
+    /** Tampilan: the look in effect, theme packs, then each part of the look on its own. */
     private void tampilan(LinearLayout body){
+        activity.lookPreviews.card(body);
         activity.themePacks.card(body,redrawing);
         LinearLayout themes=settingsCard(body,"WARNA");
         String[] names=LauncherPalette.NAMES;
@@ -184,7 +187,7 @@ final class SettingsScreen extends Ui {
             row.setSelected(activity.themeMode==i);row.setContentDescription(names[i]+(activity.themeMode==i?", dipilih":""));press(row,R_SM,()->selectTheme(value));themes.addView(row,lp(MATCH,WRAP));
         }
         photoRow(themes);
-        if(activity.themeMode==LauncherPalette.MONO)themes.addView(toggle("Ikon monokrom",activity.monoIcons,(b,v)->{activity.monoIcons=v;activity.prefs.edit().putBoolean("mono_icons",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
+        if(activity.themeMode==LauncherPalette.MONO)themes.addView(toggle("Ikon monokrom",activity.monoIcons,(b,v)->{activity.monoIcons=v;activity.prefs.edit().putBoolean("mono_icons",v).apply();activity.invalidateBoth();activity.lookPreviews.iconsChanged();}),lp(MATCH,WRAP));
         LinearLayout wall=settingsCard(body,"LATAR");
         int mode=activity.backdropMode();
         gap(wall,6);wall.addView(choices("Latar",WallpaperPolicy.BACKDROP_LABELS,WallpaperPolicy.BACKDROP_NAMES,mode,this::selectBackdrop),lp(MATCH,48));gap(wall,10);
@@ -199,7 +202,7 @@ final class SettingsScreen extends Ui {
                 bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                     boolean tracking;
                     // TalkBack and arrow keys change the value without start/stop tracking callbacks.
-                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){level.setText("Kegelapan "+value+"%");shown.setDim(value);if(activity.backdrop!=null&&activity.backdrop.bitmap()==activity.wallpaperBitmap)activity.backdrop.setDim(value);if(fromUser&&!tracking)save(value);}
+                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){level.setText("Kegelapan "+value+"%");shown.setDim(value);activity.lookPreviews.setDim(value);if(activity.backdrop!=null&&activity.backdrop.bitmap()==activity.wallpaperBitmap)activity.backdrop.setDim(value);if(fromUser&&!tracking)save(value);}
                     @Override public void onStartTrackingTouch(SeekBar b){tracking=true;}
                     @Override public void onStopTrackingTouch(SeekBar b){tracking=false;save(b.getProgress());}
                     private void save(int value){activity.wallpaperDim=WallpaperPolicy.clampDim(value);activity.prefs.edit().putInt("wallpaper_dim",activity.wallpaperDim).apply();activity.invalidateHome();}

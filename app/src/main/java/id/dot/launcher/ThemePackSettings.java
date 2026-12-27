@@ -41,12 +41,14 @@ final class ThemePackSettings extends Ui {
 
     /** A preview of pack. A Langit pack shows its small sky once painted off the main thread, the surface and two glows until then. */
     private View preview(ThemePacks.Pack pack,float density,boolean hour24){
-        PackPreview drawn=new PackPreview(pack,density,hour24);
+        PackPreview drawn=new PackPreview(Look.of(pack),density,hour24);
         View view=new View(activity);view.setBackground(drawn);
-        if(pack.backdrop==WallpaperPolicy.BACKDROP_SKY){Bitmap sky=skies.get(pack.id);if(sky!=null)drawn.setSky(sky);else paintSky(pack,density);}
-        previews.add(view);view.addOnAttachStateChangeListener(leaving);
+        if(pack.backdrop==WallpaperPolicy.BACKDROP_SKY){Bitmap sky=skies.get(pack.id);if(sky!=null)drawn.setBackdrop(sky);else paintSky(pack,density);}
+        keepTime(view);
         return view;
     }
+    /** A preview on Tampilan with a clock, the packs' or TAMPILAN SEKARANG's: the minute tick redraws it until it leaves the window. */
+    void keepTime(View preview){previews.add(preview);preview.addOnAttachStateChangeListener(leaving);}
     /** Paints pack's small sky on the loader thread at the sheet's size, kept for this Settings visit. */
     private void paintSky(ThemePacks.Pack pack,float density){
         if(!painting.add(pack.id))return;
@@ -61,7 +63,7 @@ final class ThemePackSettings extends Ui {
                     painting.remove(pack.id);
                     if(made==null)return;
                     skies.put(pack.id,made);
-                    for(View v:previews)if(v.getBackground() instanceof PackPreview&&((PackPreview)v.getBackground()).pack==pack)((PackPreview)v.getBackground()).setSky(made);
+                    for(View v:previews)if(v.getBackground() instanceof PackPreview&&((PackPreview)v.getBackground()).look.pack==pack)((PackPreview)v.getBackground()).setBackdrop(made);
                 });
             });
         }catch(java.util.concurrent.RejectedExecutionException e){painting.remove(pack.id);}

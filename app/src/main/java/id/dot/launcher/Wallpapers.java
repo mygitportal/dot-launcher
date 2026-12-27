@@ -64,6 +64,15 @@ final class Wallpapers extends Ui {
     }
     /** Latar shows a photo or a sky now, so glass has something to blur. Paints nothing: Settings asks. */
     boolean showsBackdrop(){return shown()!=WallpaperPolicy.BACKDROP_THEME;}
+    /**
+     * The image the backdrop shows now, for the Settings previews (LookPreviews): the loaded photo, or the installed sky in
+     * the colours in effect; null for the theme colour and for a sky not painted yet. Paints nothing.
+     */
+    Bitmap previewImage(){
+        int shown=shown();
+        if(shown==WallpaperPolicy.BACKDROP_PHOTO)return activity.wallpaperBitmap;
+        return shown==WallpaperPolicy.BACKDROP_SKY&&spaceSky!=null&&skies.installed()==skyKeyNow()?spaceSky:null;
+    }
     private Bitmap blurOf(Bitmap shown){return shown==null?null:shown==activity.wallpaperBitmap?wallpaperBlur:shown==spaceSky?spaceBlur:null;}
     /** The dim slider darkens the photo only. */
     private int dimOf(Bitmap shown){return shown!=null&&shown==activity.wallpaperBitmap?activity.wallpaperDim:0;}
@@ -185,7 +194,8 @@ final class Wallpapers extends Ui {
         boolean drawerChanges=activity.drawerRoot!=null&&(colors||transparent(activity.drawerRoot)!=WallpaperPolicy.throughLayers(shown(),true,activity.wallpaperInDrawer));
         if(drawerChanges&&!typing)activity.invalidateDrawer();else if(drawerChanges)activity.drawerWallpaperStale=true;
         activity.invalidateHome();
-        if(activity.settingsOpen){if(colors||settings&&(activity.settingsPage==3||activity.settingsPage==6))activity.settingsScreen.redisplaySettings();}
+        // The Settings previews take a new photo or sky in place.
+        if(activity.settingsOpen){if(colors||settings&&(activity.settingsPage==3||activity.settingsPage==6))activity.settingsScreen.redisplaySettings();activity.lookPreviews.backdropChanged();}
         else if(!activity.drawer)activity.homeScreen.showHomeContent();
         else if(drawerChanges&&!typing)activity.drawerScreen.showDrawerContent(false);
     }
@@ -316,8 +326,8 @@ final class Wallpapers extends Ui {
     }
     /** Dari foto got new colours while it is the palette: every screen is built again in them, the one showing now at once. */
     void recolor(){lookChanged();refreshWallpaperUi(false,true);}
-    /** Small blurred copy used behind glass panels. Built once per backdrop on a background thread. */
-    private static Bitmap blurredCopy(Bitmap source){
+    /** Small blurred copy used behind glass panels, and behind the Dock strip's glass. Built once per backdrop on a background thread. */
+    static Bitmap blurredCopy(Bitmap source){
         int w=Math.max(1,source.getWidth()/8),h=Math.max(1,source.getHeight()/8);
         Bitmap small=Bitmap.createScaledBitmap(source,w,h,true);int[] pixels=new int[w*h];small.getPixels(pixels,0,w,0,0,w,h);
         BoxBlur.blur(pixels,w,h,3);return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);

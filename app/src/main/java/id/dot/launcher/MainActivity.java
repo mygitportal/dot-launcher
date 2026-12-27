@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     final SettingsScreen settingsScreen=new SettingsScreen(this);
     final ThemePackSettings themePacks=new ThemePackSettings(this);
     final PhotoPalette photoPalette=new PhotoPalette(this);
+    final LookPreviews lookPreviews=new LookPreviews(this);
     final FolderSheets folderSheets=new FolderSheets(this);
     final DockBar dockBar=new DockBar(this);
     final DrawerScreen drawerScreen=new DrawerScreen(this);
@@ -272,7 +273,7 @@ public class MainActivity extends Activity {
         if(backNavigation!=null)backNavigation.screenSwitched();
         if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}if(isDrawer||rendersSettings)gridHome.leaveEdit();resetMotion(screen);resetMotion(drawerPage);
         drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);padHost(lastInsets);
-        if(!rendersSettings)themePacks.release();
+        if(!rendersSettings){themePacks.release();lookPreviews.release();}
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
         if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
             // Do not keep downloading/decoding icons for a detached surface.

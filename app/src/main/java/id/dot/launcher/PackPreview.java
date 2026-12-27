@@ -4,15 +4,20 @@ import android.graphics.*;
 import android.graphics.drawable.Drawable;
 
 /**
- * A theme pack as a mini Home, drawn without views: its backdrop (the surface colour, or a small sky for Langit), a clock
- * of the pack's clock family at the current time, one folder and a Dock with four app dots, inside a rounded clip.
- * Geometry is in units of the 96 x 168 dp card, so the sheet's larger preview is the same drawing scaled. The small sky
- * is painted off the main thread (paintSky) and handed over with setSky; until then the surface shows the sky's two
- * strongest glows. Everything is prepared in the constructor and onBoundsChange; draw allocates nothing.
+ * A look (Look) as a mini Home, drawn without views: its backdrop (the surface colour, a small sky for Langit, or a
+ * thumbnail of the photo), a clock of the look's clock family at the current time, one folder and a Dock with four app
+ * dots, inside a rounded clip. Geometry is in units of the 96 x 168 dp card, so the sheet's larger preview and Tampilan's
+ * are the same drawing scaled. A pack's small sky is painted off the main thread (paintSky), Tampilan's thumbnails too
+ * (LookPreviews), and either is handed over with setBackdrop; until then the surface shows the sky's two strongest glows.
+ * Everything is prepared in the constructor, the setters and onBoundsChange; draw allocates nothing.
  */
 final class PackPreview extends Drawable {
-    final ThemePacks.Pack pack;private final LauncherPalette p;private final float density;private final boolean hour24,cosmic,sky;
+    final Look look;private final LauncherPalette p;private final float density;private final boolean hour24,cosmic,sky;
     private final int dockFill,folderPlate,planetRing,miniColors[];
+    /** The app dots as drawn: miniColors, or their greys with Ikon monokrom. */
+    private final int[] dots;
+    /** Kegelapan over a photo thumbnail, as Home draws it; packs never show a photo. */
+    private final Paint scrim=new Paint();private boolean dimmed;
     private final Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG),line=new Paint(Paint.ANTI_ALIAS_FLAG),text=new Paint(Paint.ANTI_ALIAS_FLAG),
         image=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG),sphere=new Paint(Paint.ANTI_ALIAS_FLAG),edge=new Paint(Paint.ANTI_ALIAS_FLAG),halo=new Paint(Paint.ANTI_ALIAS_FLAG),border=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Typeface light=Typeface.create("sans-serif-light",Typeface.NORMAL),thin=Typeface.create("sans-serif-thin",Typeface.NORMAL),
@@ -28,18 +33,19 @@ final class PackPreview extends Drawable {
     /** One unit: a dp of the 96 dp wide card. */
     private float u,markWidth;
 
-    PackPreview(ThemePacks.Pack pack,float density,boolean hour24){
-        this.pack=pack;this.density=density;this.hour24=hour24;p=LauncherPalette.get(pack.palette);
-        cosmic=pack.decor==Decor.COSMIC;sky=pack.backdrop==WallpaperPolicy.BACKDROP_SKY;
-        // Over a backdrop the Dock is as translucent as the pack sets it; over the plain surface it reads as solid.
+    PackPreview(Look look,float density,boolean hour24){
+        this.look=look;this.density=density;this.hour24=hour24;p=look.colors;
+        cosmic=look.cosmic();sky=look.sky();
+        // Over a backdrop the Dock is as translucent as the look sets it; over the plain surface it reads as solid.
         int base=DockLayout.opaqueBlend(p.panel,p.surface,80);
-        dockFill=(base&0xFFFFFF)|((100-Math.max(0,Math.min(100,pack.transparency)))*255/100<<24);
+        dockFill=(base&0xFFFFFF)|((100-Math.max(0,Math.min(100,look.transparency)))*255/100<<24);
         folderPlate=DockLayout.opaqueBlend(p.accent,p.panel,14);
         planetRing=(p.accent&0xFFFFFF)|0x99000000;
         miniColors=new int[]{p.accent,DockLayout.opaqueBlend(p.accent,p.primary,45),DockLayout.opaqueBlend(p.secondary,p.panel,80),DockLayout.opaqueBlend(p.primary,p.accent,70)};
+        dots=miniColors.clone();
         line.setStyle(Paint.Style.STROKE);line.setStrokeCap(Paint.Cap.ROUND);edge.setStyle(Paint.Style.STROKE);halo.setStyle(Paint.Style.STROKE);border.setStyle(Paint.Style.STROKE);
         border.setColor(p.stroke);
-        glows=sky?SkyStyle.forPalette(pack.palette).strongest(2):new SkyStyle.Glow[0];glowPaints=new Paint[glows.length];glowAt=new float[glows.length*3];
+        glows=sky?SkyStyle.forPalette(look.palette).strongest(2):new SkyStyle.Glow[0];glowPaints=new Paint[glows.length];glowAt=new float[glows.length*3];
         for(int i=0;i<glows.length;i++){glowPaints[i]=new Paint(Paint.ANTI_ALIAS_FLAG);glowPaints[i].setDither(true);}
     }
 
@@ -50,10 +56,20 @@ final class PackPreview extends Drawable {
             return SpaceBackdrop.create(width,height,density*.45f,SkyStyle.forPalette(pack.palette),LauncherPalette.get(pack.palette).surface);
         }catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Pack preview sky unavailable",e);return null;}
     }
-    /** The painted small sky, drawn scaled into the preview from now on. */
-    void setSky(Bitmap painted){
-        if(!sky||painted==null)return;
-        backdrop=painted;source.set(0,0,painted.getWidth(),painted.getHeight());invalidateSelf();
+    /** A painted small sky or a photo thumbnail at the preview's shape, drawn scaled into it from now on; none for the theme colour. */
+    void setBackdrop(Bitmap image){
+        if(look.backdrop==WallpaperPolicy.BACKDROP_THEME||image==null)return;
+        backdrop=image;source.set(0,0,image.getWidth(),image.getHeight());invalidateSelf();
+    }
+    /** Kegelapan in percent: a photo thumbnail is dimmed as Home dims the photo. */
+    void setDim(int percent){
+        int alpha=WallpaperPolicy.alpha(percent);scrim.setColor(alpha<<24);
+        dimmed=look.backdrop==WallpaperPolicy.BACKDROP_PHOTO&&alpha>0;invalidateSelf();
+    }
+    /** Ikon monokrom: the app dots in grey, as Home shows the icons. */
+    void setGreyIcons(boolean grey){
+        for(int i=0;i<dots.length;i++)dots[i]=grey?Look.grey(miniColors[i]):miniColors[i];
+        invalidateSelf();
     }
 
     @Override protected void onBoundsChange(Rect b){
@@ -83,7 +99,7 @@ final class PackPreview extends Drawable {
     @Override public void draw(Canvas c){
         Rect b=getBounds();if(b.isEmpty()||u<=0)return;
         c.save();c.clipPath(clip);
-        if(backdrop!=null)c.drawBitmap(backdrop,source,frame,image);
+        if(backdrop!=null){c.drawBitmap(backdrop,source,frame,image);if(dimmed)c.drawRect(frame,scrim);}
         else{
             fill.setColor(p.surface);c.drawRect(frame,fill);
             for(int i=0;i<glows.length;i++)c.drawCircle(glowAt[i*3],glowAt[i*3+1],glowAt[i*3+2],glowPaints[i]);
@@ -112,7 +128,7 @@ final class PackPreview extends Drawable {
         fill.setColor((p.secondary&0xFFFFFF)|0x99000000);box.set(x,y,x+width,y+2.4f*u);c.drawRoundRect(box,1.2f*u,1.2f*u,fill);
     }
     private void clock(Canvas c,float left,float top,int count,int h24,int m,long now){
-        int style=pack.clock;
+        int style=look.clock;
         if(style==ClockStyle.ORBIT){
             float x=left+48*u,y=top+58*u,r=21*u;
             dateLine(c,x-17*u,top+26*u,34*u);
@@ -162,7 +178,7 @@ final class PackPreview extends Drawable {
         }else{fill.setColor(folderPlate);box.set(cx-r,cy-r,cx+r,cy+r);c.drawRoundRect(box,6*u,6*u,fill);}
         // Four app minis, smaller inside the planet so they stay within the sphere.
         float step=cosmic?3.6f*u:4.6f*u,dot=cosmic?2.4f*u:3f*u;
-        for(int i=0;i<4;i++){fill.setColor(miniColors[i]);c.drawCircle(cx+(i%2==0?-step:step),cy+(i<2?-step:step),dot,fill);}
+        for(int i=0;i<4;i++){fill.setColor(dots[i]);c.drawCircle(cx+(i%2==0?-step:step),cy+(i<2?-step:step),dot,fill);}
         if(cosmic){
             line.setColor((planetRing&0xFFFFFF)|0x50000000);
             c.save();c.rotate(-16,cx,cy);c.drawArc(orbit,0,180,false,line);c.restore();
@@ -172,13 +188,13 @@ final class PackPreview extends Drawable {
     private void dockBar(Canvas c){
         float radius=10*u;
         fill.setColor(dockFill);c.drawRoundRect(dock,radius,radius,fill);
-        if(pack.glass){line.setStrokeWidth(Math.max(1,density*.5f));line.setColor(0x40FFFFFF);box.set(dock);box.inset(.5f,.5f);c.drawRoundRect(box,radius,radius,line);}
+        if(look.glass){line.setStrokeWidth(Math.max(1,density*.5f));line.setColor(0x40FFFFFF);box.set(dock);box.inset(.5f,.5f);c.drawRoundRect(box,radius,radius,line);}
         if(cosmic){
             float s=edge.getStrokeWidth();
             glow.set(dock);glow.inset(s*2,s*2);c.drawRoundRect(glow,radius,radius,halo);
             glow.set(dock);glow.inset(s/2,s/2);c.drawRoundRect(glow,radius,radius,edge);
         }
-        for(int i=0;i<4;i++){fill.setColor(miniColors[i]);c.drawCircle(dock.left+dock.width()*(i+.5f)/4,dock.centerY(),4.6f*u,fill);}
+        for(int i=0;i<4;i++){fill.setColor(dots[i]);c.drawCircle(dock.left+dock.width()*(i+.5f)/4,dock.centerY(),4.6f*u,fill);}
     }
     @Override public void setAlpha(int alpha){}
     @Override public void setColorFilter(ColorFilter filter){}
