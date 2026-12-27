@@ -44,11 +44,15 @@ final class SettingsScreen extends Ui {
         if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.homeScreen.showHome();
     }
     private boolean searching(){return !new SearchIndex.Query(query).empty();}
+    /** The hub's search field while the hub shows, else null. */
+    private EditText hubField;
+    /** The hub shows and its search field has focus: new Dari foto colours wait (Wallpapers.recolorHeld). */
+    boolean hubTyping(){EditText field=hubField;return field!=null&&activity.settingsOpen&&activity.settingsPage==0&&field.hasFocus();}
     /** The hub's search field, above the part that scrolls. While it holds a query, the results replace the banner and the page list. */
     private void hubSearch(LinearLayout body,LinearLayout normal){
         SearchBox box=searchBox("Cari pengaturan");activity.screen.addView(box.shell,lp(MATCH,52));gap(activity.screen,16);
         LinearLayout results=vertical();body.addView(normal,lp(MATCH,WRAP));body.addView(results,lp(MATCH,WRAP));
-        EditText field=box.field;
+        EditText field=box.field;hubField=field;
         if(!query.isEmpty()){field.setText(query);field.setSelection(field.length());}
         showResults(results,normal);
         field.addTextChangedListener(new TextWatcher(){
@@ -154,6 +158,7 @@ final class SettingsScreen extends Ui {
     }
     private void renderSettingsPage(int page,int restoreY){
         activity.themePacks.stopClock();
+        activity.wallpapers.beforeScreen(false);hubField=null;
         activity.settingsPage=Math.max(0,Math.min(PAGE_TITLES.length-1,page));activity.rendersSettings=true;activity.setScreen(false);activity.rendersSettings=false;activity.settingsOpen=true;
         LinearLayout top=horizontal();cornerBtn(top,R.drawable.ic_back,"Kembali",this::backSettings);
         LinearLayout heading=vertical();heading.addView(text(PAGE_TITLES[activity.settingsPage],24,WHITE,true));gap(heading,4);heading.addView(text(PAGE_SUBTITLES[activity.settingsPage],13,MUTE,false));

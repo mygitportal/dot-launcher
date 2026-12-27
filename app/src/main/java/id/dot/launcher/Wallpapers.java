@@ -173,22 +173,33 @@ final class Wallpapers extends Ui {
         appliedZoom=parallaxZoom();activity.backdrop.setZoom(appliedZoom);syncParallax();
         if(activity.screenHost.getBackground()!=activity.backdrop)activity.screenHost.setBackground(activity.backdrop);
     }
-    /** The only refresh ever posted: it retries every 500 ms while a Dock drag runs. */
+    /** The only refresh ever posted: it retries every 500 ms while a Dock drag runs, or while typing holds back new colours. */
     private final Runnable deferredRefresh=()->refreshWallpaperUi(false);
     /** A drag held back a refresh that has not run yet, and whether that refresh also redraws Tampilan or Jam, or every screen in new colours. */
     private boolean refreshOwed,settingsOwed,colorsOwed;
     private void refreshWallpaperUi(boolean settings){refreshWallpaperUi(settings,false);}
+    /** Typing in the Drawer search: the Drawer shows and its field has focus. */
+    private boolean drawerTyping(){return activity.drawer&&activity.search!=null&&activity.search.hasFocus();}
+    /**
+     * What holds Dari foto's new colours back: a Dock drag, typing in the Drawer search, or the Settings hub's search
+     * field in focus. Until none does, the old colours stay in effect everywhere: the palette, the backdrop, the sky, the
+     * bars and every screen.
+     */
+    private boolean recolorHeld(){return activity.activeDockDrag!=null||drawerTyping()||activity.settingsScreen.hubTyping();}
     /**
      * Rebuilds only what shows the backdrop, and never under a drag or a search being typed. settings: Tampilan and Jam
-     * show the photo, so a new photo redraws them; a new sky does not. colors: Dari foto in use has new colours, so Home,
-     * the Drawer and any Settings page are built again in them.
+     * show the photo, so a new photo redraws them; a new sky does not. colors: Dari foto in use has new colours in its
+     * pref. They are taken here (the palette, then the backdrop, the sky and the bars through lookChanged) together with
+     * the rebuild of Home, the Drawer and any Settings page, once recolorHeld() is false: retried every 500 ms, and taken
+     * by the next screen shown (beforeScreen).
      */
     private void refreshWallpaperUi(boolean settings,boolean colors){
         activity.mainHandler.removeCallbacks(deferredRefresh);settings|=settingsOwed;colors|=colorsOwed;refreshOwed=false;settingsOwed=false;colorsOwed=false;
         if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;
-        if(activity.activeDockDrag!=null){refreshOwed=true;settingsOwed=settings;colorsOwed=colors;activity.mainHandler.postDelayed(deferredRefresh,500);return;}
+        if(activity.activeDockDrag!=null||colors&&recolorHeld()){refreshOwed=true;settingsOwed=settings;colorsOwed=colors;activity.mainHandler.postDelayed(deferredRefresh,500);return;}
+        if(colors){activity.photoPalette.load();lookChanged();}
         applyBackdrop(activity.root);
-        boolean typing=activity.drawer&&activity.search!=null&&activity.search.hasFocus();
+        boolean typing=drawerTyping();
         // The Drawer has no glass: it needs a rebuild only when it starts or stops showing the backdrop, or for new colours.
         // Nothing is painted here, as this may run under Settings: the Drawer paints a sky that is not ready when it is shown.
         boolean drawerChanges=activity.drawerRoot!=null&&(colors||transparent(activity.drawerRoot)!=WallpaperPolicy.throughLayers(shown(),true,activity.wallpaperInDrawer));
@@ -198,6 +209,16 @@ final class Wallpapers extends Ui {
         if(activity.settingsOpen){if(colors||settings&&(activity.settingsPage==3||activity.settingsPage==6))activity.settingsScreen.redisplaySettings();activity.lookPreviews.backdropChanged();}
         else if(!activity.drawer)activity.homeScreen.showHomeContent();
         else if(drawerChanges&&!typing)activity.drawerScreen.showDrawerContent(false);
+    }
+    /**
+     * Home, the Drawer or a Settings page is about to be built or shown. New colours held back only by the search field of
+     * the screen being left are taken now, so the next screen is built and drawn in them in the same step. A drag still
+     * holds them, so does typing in a Drawer that is shown again, and a Drawer prebuilt out of sight takes nothing.
+     */
+    void beforeScreen(boolean drawerNext){
+        if(!colorsOwed||activity.activeDockDrag!=null||activity.prebuilding||drawerNext&&drawerTyping())return;
+        activity.mainHandler.removeCallbacks(deferredRefresh);refreshOwed=false;settingsOwed=false;colorsOwed=false;
+        activity.photoPalette.load();lookChanged();activity.invalidateBoth();
     }
     /** onPause and onDestroy: nothing stays posted. A refresh still owed waits for the next resume. */
     void cancelDeferredRefresh(){activity.mainHandler.removeCallbacks(deferredRefresh);}
@@ -315,9 +336,11 @@ final class Wallpapers extends Ui {
                 // Decoded pixels are kept only for Foto saya; otherwise the file waits for it.
                 boolean shows=activity.backdropMode()==WallpaperPolicy.BACKDROP_PHOTO;
                 Bitmap old=activity.wallpaperBitmap;activity.wallpaperBitmap=shows?saved:null;wallpaperBlur=shows?blur:null;forget(old);
-                // Dari foto in use takes the new colours at once.
-                boolean recolor=activity.photoPalette.load();
-                lookChanged();refreshWallpaperUi(true,recolor);toast(shows?"Wallpaper dipasang":"Foto disimpan untuk Foto saya");
+                // Dari foto in use takes the new colours, and the new photo with them, in one step once nothing holds them
+                // back; with another palette the photo palette changes out of sight and the photo shows at once.
+                if(activity.photoPalette.recolors())refreshWallpaperUi(true,true);
+                else{activity.photoPalette.load();lookChanged();refreshWallpaperUi(true,false);}
+                toast(shows?"Wallpaper dipasang":"Foto disimpan untuk Foto saya");
             });
         });
     }
@@ -325,13 +348,13 @@ final class Wallpapers extends Ui {
     void photoReplaced(boolean choose){
         photoGeneration++;activity.photoSaved=photoFile().exists();
         if(choose&&activity.photoSaved)activity.savedBackdrop=WallpaperPolicy.BACKDROP_PHOTO;
-        boolean recolor=activity.photoPalette.load();
-        // The photo on screen, if any, stays until the new one is decoded.
-        loadWallpaperAsync();lookChanged();
-        if(recolor)refreshWallpaperUi(false,true);
+        // The photo on screen, if any, stays until the new one is decoded. Dari foto in use takes the new colours in one step.
+        loadWallpaperAsync();
+        if(activity.photoPalette.recolors())refreshWallpaperUi(false,true);
+        else{activity.photoPalette.load();lookChanged();}
     }
-    /** Dari foto got new colours while it is the palette: every screen is built again in them, the one showing now at once. */
-    void recolor(){lookChanged();refreshWallpaperUi(false,true);}
+    /** Dari foto got new colours in its pref while it is the palette: every screen is built again in them, now or once nothing holds them back. */
+    void recolor(){refreshWallpaperUi(false,true);}
     /** Small blurred copy used behind glass panels, and behind the Dock strip's glass. Built once per backdrop on a background thread. */
     static Bitmap blurredCopy(Bitmap source){
         int w=Math.max(1,source.getWidth()/8),h=Math.max(1,source.getHeight()/8);

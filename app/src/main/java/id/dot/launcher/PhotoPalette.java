@@ -18,6 +18,11 @@ final class PhotoPalette extends Ui {
     static void save(SharedPreferences prefs,LauncherPalette colors){prefs.edit().putString(PREF,LauncherPalette.format(colors)).apply();}
     /** Reads the pref into LauncherPalette. True when the colours on screen change: they did and Warna is Dari foto. */
     boolean load(){return LauncherPalette.usePhoto(text(activity.prefs))&&activity.themeMode==LauncherPalette.PHOTO;}
+    /**
+     * Whether load() would change the colours on screen: Warna is Dari foto and the pref holds other colours. Changes
+     * nothing, so the recolor can wait (Wallpapers.refreshWallpaperUi) with the old colours still in effect everywhere.
+     */
+    boolean recolors(){return activity.themeMode==LauncherPalette.PHOTO&&LauncherPalette.photoDiffers(text(activity.prefs));}
 
     /** The colours of image, read from a copy scaled down by WallpaperColors.sampleSize; null when that fails. Any thread. */
     static LauncherPalette of(Bitmap image,int fallbackAccent){
@@ -60,7 +65,7 @@ final class PhotoPalette extends Ui {
                 activity.runOnUiThread(()->{
                     computing=false;
                     if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;
-                    if(found!=null&&LauncherPalette.photo()==null){save(activity.prefs,found);if(load()){activity.wallpapers.recolor();return;}}
+                    if(found!=null&&LauncherPalette.photo()==null){save(activity.prefs,found);if(recolors()){activity.wallpapers.recolor();return;}load();}
                     // The row says whether Dari foto can be chosen now.
                     if(activity.settingsOpen&&activity.settingsPage==3)activity.settingsScreen.redisplaySettings();
                 });

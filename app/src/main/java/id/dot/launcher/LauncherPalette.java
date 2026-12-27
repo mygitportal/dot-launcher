@@ -44,7 +44,10 @@ final class LauncherPalette {
         photo=p;photoChanges++;return true;
     }
     /** The photo palette from its pref text: a text that does not parse, or colours that fail WallpaperColors.legible, mean none. True when the colours changed. */
-    static boolean usePhoto(String text){LauncherPalette p=parse(text);return setPhoto(p!=null&&WallpaperColors.legible(p)?p:null);}
+    static boolean usePhoto(String text){return setPhoto(readable(text));}
+    /** Whether usePhoto(text) would change the photo palette. Changes nothing. */
+    static boolean photoDiffers(String text){LauncherPalette p=readable(text),old=photo;return p==null?old!=null:!p.sameColors(old);}
+    private static LauncherPalette readable(String text){LauncherPalette p=parse(text);return p!=null&&WallpaperColors.legible(p)?p:null;}
     /** Changes whenever the colours of value change: the photo palette's change count for Dari foto, 0 for the fixed palettes. Sky keys carry it. */
     static int colorsVersion(int value){return sanitize(value)==PHOTO?photoChanges:0;}
     boolean sameColors(LauncherPalette o){

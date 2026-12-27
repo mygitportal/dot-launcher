@@ -94,6 +94,14 @@ public final class PhotoPaletteTest {
         check(!LauncherPalette.usePhoto(null)&&LauncherPalette.photo()==null,"a missing pref is none");
         LauncherPalette grey=LauncherPalette.custom(0xFF202020,0xFF242424,0xFF282828,0xFF303030,0xFF505050,0xFF404040,0xFF606060);
         check(!LauncherPalette.usePhoto(LauncherPalette.format(grey))&&LauncherPalette.photo()==null,"an unreadable palette is none");
+        // photoDiffers: what usePhoto would report, without changing anything (a recolor that waits keeps the old colours).
+        LauncherPalette dusk=WallpaperColors.palette(0xFFE0603D);
+        check(!LauncherPalette.photoDiffers(null)&&!LauncherPalette.photoDiffers("garbage")&&!LauncherPalette.photoDiffers(LauncherPalette.format(grey)),"no palette and nothing readable: no change");
+        check(LauncherPalette.photoDiffers(LauncherPalette.format(sky))&&LauncherPalette.photo()==null,"a first palette differs, and asking keeps none");
+        LauncherPalette.usePhoto(LauncherPalette.format(sky));int version=LauncherPalette.colorsVersion(LauncherPalette.PHOTO);
+        check(!LauncherPalette.photoDiffers(LauncherPalette.format(sky))&&LauncherPalette.photoDiffers(LauncherPalette.format(dusk))&&LauncherPalette.photoDiffers("garbage")&&LauncherPalette.photoDiffers(null),"the same colours do not differ; others, or none, do");
+        check(LauncherPalette.get(LauncherPalette.PHOTO).sameColors(sky)&&LauncherPalette.colorsVersion(LauncherPalette.PHOTO)==version,"asking changes neither the colours nor their version");
+        LauncherPalette.setPhoto(null);
     }
 
     private static void legibility(){
@@ -270,15 +278,28 @@ public final class PhotoPaletteTest {
         String result=set.substring(ui);
         int saving=result.indexOf("if(saved!=null&&found!=null)PhotoPalette.save(activity.prefs,found);"),destroyed=result.indexOf("if(activity.isDestroyed()){");
         check(saving>0&&saving<destroyed,"saved on the main thread with the photo, before an activity created meanwhile looks");
-        check(result.contains("boolean recolor=activity.photoPalette.load();")&&result.contains("lookChanged();refreshWallpaperUi(true,recolor);"),"Dari foto in use takes the new colours at once");
+        check(result.contains("if(activity.photoPalette.recolors())refreshWallpaperUi(true,true);\n                else{activity.photoPalette.load();lookChanged();refreshWallpaperUi(true,false);}"),"Dari foto in use takes the new colours and the photo in one step; other palettes as before");
         String replaced=method(walls,"void photoReplaced(boolean choose){");
-        check(replaced.contains("boolean recolor=activity.photoPalette.load();")&&replaced.contains("if(recolor)refreshWallpaperUi(false,true);"),"also when the pick ended in an earlier activity");
+        check(replaced.contains("if(activity.photoPalette.recolors())refreshWallpaperUi(false,true);\n        else{activity.photoPalette.load();lookChanged();}"),"also when the pick ended in an earlier activity");
+        // The recolor waits behind the refresh guards and the hub field, and then changes everything in one step.
+        String held=method(walls,"private boolean recolorHeld(){");
+        check(held.contains("activity.activeDockDrag!=null||drawerTyping()||activity.settingsScreen.hubTyping()"),"a drag, the Drawer search and the hub field hold new colours back");
+        String guarded=method(walls,"private void refreshWallpaperUi(boolean settings,boolean colors){");
+        int hold=guarded.indexOf("if(activity.activeDockDrag!=null||colors&&recolorHeld()){refreshOwed=true;settingsOwed=settings;colorsOwed=colors;activity.mainHandler.postDelayed(deferredRefresh,500);return;}");
+        int take=guarded.indexOf("if(colors){activity.photoPalette.load();lookChanged();}"),backdrop=guarded.indexOf("applyBackdrop(activity.root);");
+        check(hold>0&&take>hold&&backdrop>take,"held first; then the palette, backdrop, sky and bars, then the screens");
+        check(count(walls,"photoPalette.load()")==4&&!result.contains("lookChanged();refreshWallpaperUi(true,true)"),"no recolor path takes the colours or the backdrop before the guards");
+        String before=method(walls,"void beforeScreen(boolean drawerNext){");
+        check(before.contains("if(!colorsOwed||activity.activeDockDrag!=null||activity.prebuilding||drawerNext&&drawerTyping())return;")&&before.contains("activity.photoPalette.load();lookChanged();activity.invalidateBoth();"),"the next screen takes held colours unless a drag or the typing Drawer still holds them");
+        check(method(read("app/src/main/java/id/dot/launcher/HomeScreen.java"),"void showHomeContent(){").contains("activity.wallpapers.beforeScreen(false);")
+            &&method(read("app/src/main/java/id/dot/launcher/DrawerScreen.java"),"void showDrawerContent(boolean keyboard){").contains("activity.wallpapers.beforeScreen(true);")
+            &&method(read("app/src/main/java/id/dot/launcher/SettingsScreen.java"),"private void renderSettingsPage(int page,int restoreY){").contains("activity.wallpapers.beforeScreen(false);"),"Home, the Drawer and Settings pages check before they are built");
         String remove=method(walls,"void removeWallpaper(){");
         check(!remove.contains("photo_palette")&&!remove.contains("PhotoPalette")&&!remove.contains("setPhoto"),"removing the photo keeps its palette");
         String refresh=method(walls,"private void refreshWallpaperUi(boolean settings,boolean colors){");
         check(refresh.contains("colorsOwed=colors;")&&refresh.contains("colors|=colorsOwed;"),"a drag holds the new colours back, not away");
         check(refresh.contains("activity.drawerRoot!=null&&(colors||")&&refresh.contains("if(colors||settings&&(activity.settingsPage==3||activity.settingsPage==6))activity.settingsScreen.redisplaySettings();"),"new colours rebuild the Drawer and any Settings page");
-        check(walls.contains("void recolor(){lookChanged();refreshWallpaperUi(false,true);}"),"recolor rebuilds what shows");
+        check(walls.contains("void recolor(){refreshWallpaperUi(false,true);}"),"recolor rebuilds what shows, through the guards");
         // Sky keys carry the colours, and a head start paints the colours read with its key.
         check(walls.contains("SkyRequests.key(activity.themeMode,LauncherPalette.colorsVersion(activity.themeMode),")&&count(walls,"SkyRequests.key(palette,LauncherPalette.colorsVersion(palette),width,height)")==2&&!walls.contains("SkyRequests.key(palette,width,height)"),"every sky key carries the colours version");
         String head=method(walls,"private void requestSky(){");
@@ -289,7 +310,7 @@ public final class PhotoPaletteTest {
         check(file.contains("bounds.inJustDecodeBounds=true;")&&file.contains("small.inSampleSize=WallpaperColors.sampleSize(bounds.outWidth,bounds.outHeight);")&&count(file,"decodeFile(")==2&&file.contains("decodeFile(file.getPath(),small)"),"the saved photo is decoded small, never at full size");
         String ensure=method(photo,"void ensure(){");
         check(ensure.contains("if(computing||tried||!activity.photoSaved||LauncherPalette.photo()!=null)return;")&&ensure.contains("activity.documents.execute("),"computed once, off the main thread, only for a saved photo without a palette");
-        check(ensure.contains("if(found!=null&&LauncherPalette.photo()==null){save(activity.prefs,found);if(load()){activity.wallpapers.recolor();return;}}"),"a newer photo's palette wins; Dari foto in use is recoloured");
+        check(ensure.contains("if(found!=null&&LauncherPalette.photo()==null){save(activity.prefs,found);if(recolors()){activity.wallpapers.recolor();return;}load();}"),"a newer photo's palette wins; Dari foto in use is recoloured through the guards");
         check(photo.contains("return LauncherPalette.usePhoto(text(activity.prefs))&&activity.themeMode==LauncherPalette.PHOTO;"),"load reports a change on screen only for Dari foto");
 
         String main=read("app/src/main/java/id/dot/launcher/MainActivity.java");
