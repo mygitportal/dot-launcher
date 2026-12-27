@@ -18,6 +18,8 @@ import android.widget.*;
 public class SetupActivity extends Activity {
     private static final int INK=0xFF10131C;
     private LauncherPalette p;private int theme;
+    /** The photo_palette text the colours were read with: Dari foto follows it. */
+    private String photo;
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private GradientDrawable rounded(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
     private TextView label(String s,int size,int color,boolean bold){
@@ -36,10 +38,15 @@ public class SetupActivity extends Activity {
         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,-2,1);wp.leftMargin=dp(14);row.addView(words,wp);col.addView(row);
     }
     private static int savedTheme(SharedPreferences prefs){return LauncherPalette.migrate(prefs.getInt("theme_mode",-1),prefs.getBoolean("alternate_theme",false));}
-    @Override protected void onResume(){super.onResume();if(savedTheme(getSharedPreferences("dot_home",MODE_PRIVATE))!=theme)recreate();}
+    @Override protected void onResume(){
+        super.onResume();SharedPreferences prefs=getSharedPreferences("dot_home",MODE_PRIVATE);
+        if(savedTheme(prefs)!=theme||theme==LauncherPalette.PHOTO&&!java.util.Objects.equals(PhotoPalette.text(prefs),photo))recreate();
+    }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         SharedPreferences prefs=getSharedPreferences("dot_home",MODE_PRIVATE);
+        // Dari foto's colours live in their pref: read before any colour is.
+        photo=PhotoPalette.text(prefs);LauncherPalette.usePhoto(photo);
         theme=savedTheme(prefs);p=LauncherPalette.get(theme);
         getWindow().setBackgroundDrawable(new ColorDrawable(p.surface));getWindow().setStatusBarColor(p.surface);getWindow().setNavigationBarColor(p.surface);
         ScrollView sc=new ScrollView(this);LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setPadding(dp(24),dp(40),dp(24),dp(24));col.setBackgroundColor(p.surface);sc.setFillViewport(true);sc.addView(col);setContentView(sc);

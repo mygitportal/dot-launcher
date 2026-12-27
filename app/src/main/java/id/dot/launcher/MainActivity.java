@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     final AppCatalog catalog=new AppCatalog(this);
     final SettingsScreen settingsScreen=new SettingsScreen(this);
     final ThemePackSettings themePacks=new ThemePackSettings(this);
+    final PhotoPalette photoPalette=new PhotoPalette(this);
     final FolderSheets folderSheets=new FolderSheets(this);
     final DockBar dockBar=new DockBar(this);
     final DrawerScreen drawerScreen=new DrawerScreen(this);
@@ -428,9 +429,10 @@ public class MainActivity extends Activity {
     int decor(){return Decor.resolve(savedDecor,themeMode);}
     /**
      * The look a theme pack sets, from the preferences: theme_mode, clock_style, backdrop_mode, decor, dock_glass,
-     * dock_transparency and motion_style. Read at start and again after an undo.
+     * dock_transparency and motion_style, and Dari foto's colours (photo_palette). Read at start and again after an undo.
      */
     void readLook(){
+        LauncherPalette.usePhoto(PhotoPalette.text(prefs));
         themeMode=LauncherPalette.migrate(prefs.getInt("theme_mode",-1),prefs.getBoolean("alternate_theme",false));
         savedClockStyle=prefs.getInt("clock_style",-1);
         savedBackdrop=prefs.getInt("backdrop_mode",-1);savedDecor=prefs.getInt("decor",-1);

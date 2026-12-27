@@ -1,10 +1,20 @@
 package id.dot.launcher;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.util.*;
 
 /** Dari foto: the palette value, the photo palette's pref text, which palettes are readable enough, and the dialog style it borrows. */
 public final class PhotoPaletteTest {
     private static int n;
     private static void check(boolean b,String desc){if(!b)throw new AssertionError(desc);n++;}
+    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    /** The text of the method that starts with head, up to the next method at the same indent. */
+    private static String method(String code,String head){
+        int a=code.indexOf(head);check(a>=0,"found "+head);
+        int b=code.indexOf("\n    }",a);check(b>a,"end of "+head);
+        return code.substring(a,b);
+    }
+    private static int count(String code,String what){return code.split(java.util.regex.Pattern.quote(what),-1).length-1;}
     // Independent of WallpaperColors and LauncherPalette: WCAG 2 contrast and hue, as in the other tests.
     private static double channel(int c){double f=c/255.0;return f<=.04045?f/12.92:Math.pow((f+.055)/1.055,2.4);}
     private static double lum(int c){return .2126*channel((c>>16)&255)+.7152*channel((c>>8)&255)+.0722*channel(c&255);}
@@ -23,12 +33,16 @@ public final class PhotoPaletteTest {
         for(int text:new int[]{p.primary,p.secondary})for(int bg:new int[]{p.surface,p.card,p.panel})if(contrast(text,bg)<4.5)return false;
         return contrast(p.accent,p.surface)>=4.5&&contrast(p.accent,p.card)>=4.5&&contrast(0xFF10131C,p.accent)>=4.5&&contrast(p.accent,p.panel)>=3;
     }
-    public static void main(String[] args){
+    public static void main(String[] args)throws Exception{
         model();
         text();
         legibility();
         sampling();
         dialogs();
+        skies();
+        backup();
+        packs();
+        wiring();
         System.out.println("PhotoPalette: "+n+" checks passed");
     }
 
@@ -147,6 +161,149 @@ public final class PhotoPaletteTest {
         int[][] named={{0xFFE53935,LauncherPalette.MONO},{0xFFF57C00,LauncherPalette.MARS},{0xFF43A047,LauncherPalette.FOREST},{0xFF3D8FE0,LauncherPalette.AMOLED},{0xFFA040E0,LauncherPalette.NEBULA},{0xFF5C6BC0,LauncherPalette.MIDNIGHT}};
         for(int[] c:named){LauncherPalette.setPhoto(WallpaperColors.palette(c[0]));check(LauncherPalette.dialogTheme(photo)==c[1],"photo "+Integer.toHexString(c[0])+" borrows style "+c[1]+", got "+LauncherPalette.dialogTheme(photo));}
         LauncherPalette.setPhoto(null);
+    }
+    /** Dari foto's sky is the quiet sky in the photo palette's colours; its key changes with them, so a new photo means a new sky. */
+    private static void skies(){
+        int photo=LauncherPalette.PHOTO;LauncherPalette.setPhoto(null);
+        SkyStyle none=SkyStyle.forPalette(photo);LauncherPalette midnight=LauncherPalette.THEMES[LauncherPalette.MIDNIGHT];
+        check(none!=null&&none==SkyStyle.forPalette(photo),"one sky while the colours stay");
+        check(none.glows.length==2&&(none.glows[0].color&0xFFFFFF)==(midnight.accent&0xFFFFFF)&&(none.glows[1].color&0xFFFFFF)==(midnight.secondary&0xFFFFFF),"no photo palette: glows in Midnight's colours");
+        check(!none.orbits()&&none.dotColor==0&&none.limb==null&&none.glows[0].round()&&none.glows[1].round(),"a quiet sky, not a cosmic one");
+        LauncherPalette sky=WallpaperColors.palette(0xFF2E9E6B);
+        LauncherPalette.setPhoto(sky);
+        SkyStyle green=SkyStyle.forPalette(photo);
+        check(green!=none&&green==SkyStyle.forPalette(photo),"new colours, a new sky, then the same one");
+        check((green.glows[0].color&0xFFFFFF)==(sky.accent&0xFFFFFF)&&(green.glows[1].color&0xFFFFFF)==(sky.secondary&0xFFFFFF)&&green.starColor==(sky.primary&0xFFFFFF)&&green.haloColor==(sky.accent&0xFFFFFF),"glows and stars from the photo palette");
+        check(!LauncherPalette.setPhoto(LauncherPalette.parse(LauncherPalette.format(sky)))&&SkyStyle.forPalette(photo)==green,"the same colours read again keep the sky");
+        for(int i=0;i<LauncherPalette.THEMES.length;i++)check(SkyStyle.forPalette(i)!=green,"the fixed palettes keep their own skies "+i);
+        check(SkyStyle.forPalette(LauncherPalette.KOSMOS)==SkyStyle.KOSMOS&&SkyStyle.forPalette(99)==SkyStyle.forPalette(LauncherPalette.MIDNIGHT),"Kosmos and invalid values as before");
+
+        // Keys: a fixed palette's key is what it always was; Dari foto's carries the colours version.
+        int w=1280,h=2772;
+        for(int p=0;p<LauncherPalette.THEMES.length;p++){
+            long key=SkyRequests.key(p,LauncherPalette.colorsVersion(p),w,h);
+            check(key==SkyRequests.key(p,w,h)&&key==((long)p<<48|(long)w<<24|h),"fixed key unchanged "+p);
+        }
+        for(int version:new int[]{0,1,2,77,127,128,129,-1,Integer.MAX_VALUE}){
+            long key=SkyRequests.key(photo,version,w,h);
+            check(key>=0&&key!=SkyRequests.NONE&&SkyRequests.palette(key)==photo,"palette read back with colours "+version);
+        }
+        check(SkyRequests.key(photo,1,w,h)!=SkyRequests.key(photo,2,w,h)&&SkyRequests.key(photo,1,w,h)!=SkyRequests.key(photo,1,w,h+1),"colours and size both count");
+        long before=SkyRequests.key(photo,LauncherPalette.colorsVersion(photo),w,h);
+        SkyRequests s=new SkyRequests();
+        check(s.show(before)==SkyRequests.PAINT,"first paint");s.painted(before,true);
+        check(s.show(before)==SkyRequests.SHOW,"then shown");
+        LauncherPalette.setPhoto(WallpaperColors.palette(0xFFD04F8A));
+        long after=SkyRequests.key(photo,LauncherPalette.colorsVersion(photo),w,h);
+        check(after!=before&&s.show(after)==SkyRequests.PAINT,"new photo colours: the sky is painted again");
+        s.painted(after,false);
+        LauncherPalette.setPhoto(WallpaperColors.palette(0xFF8AD04F));
+        long third=SkyRequests.key(photo,LauncherPalette.colorsVersion(photo),w,h);
+        check(s.show(third)==SkyRequests.PAINT,"a failure in older colours does not block the new ones");
+        int head=s.headStart(third);
+        check(head!=0&&!s.landed(head,third,true,SkyRequests.key(photo,LauncherPalette.colorsVersion(photo)+1,w,h),true),"a head start in colours no longer in effect is dropped");
+        LauncherPalette.setPhoto(null);
+    }
+
+    private static void backup(){
+        check(BackupRules.type("photo_palette")=='s'&&BackupRules.shape("photo_palette")==0,"backed up as plain text");
+        for(LauncherPalette p:LauncherPalette.THEMES)check(BackupRules.readable("photo_palette",LauncherPalette.format(p)),"a readable palette restores");
+        Random rnd=new Random(23);
+        for(int i=0;i<500;i++){String t=LauncherPalette.format(WallpaperColors.palette(rnd.nextInt()));check(BackupRules.readable("photo_palette",t)&&BackupRules.restoreValue("photo_palette",t).equals(t),"a photo palette restores as it is");}
+        String good=LauncherPalette.format(LauncherPalette.THEMES[0]);
+        String grey=LauncherPalette.format(LauncherPalette.custom(0xFF202020,0xFF242424,0xFF282828,0xFF303030,0xFF505050,0xFF404040,0xFF606060));
+        String light=LauncherPalette.format(LauncherPalette.custom(0xFFF5F5F5,0xFFFFFFFF,0xFFEEEEEE,0xFFDDDDDD,0xFF101010,0xFF303030,0xFF8899AA));
+        for(String bad:new String[]{"","garbage","[]",good.replace("#FFB7CCFF","#80B7CCFF"),good.substring(0,good.length()-10),grey,light,good.replace("#FFA6B1C6","#FF20283A")})
+            check(!BackupRules.readable("photo_palette",bad),"a backup with this photo palette is rejected: "+bad);
+        check(BackupRules.readable("icon_pack","garbage")&&BackupRules.readable("favorites","[]"),"other text settings are unaffected");
+        check(!BackupRules.lookKeysToRemove(new HashSet<String>()).contains("photo_palette"),"a file without it keeps the current palette, as for the photo");
+    }
+
+    private static int number(Map<String,Object> prefs,String key,int absent){Object v=prefs.get(key);return v instanceof Integer?(Integer)v:absent;}
+    private static int[] look(Map<String,Object> prefs){
+        int palette=LauncherPalette.migrate(number(prefs,"theme_mode",-1),false);
+        return new int[]{palette,ClockStyle.resolve(number(prefs,"clock_style",-1),palette==LauncherPalette.MONO,LauncherPalette.cosmic(palette)),
+            WallpaperPolicy.backdrop(number(prefs,"backdrop_mode",-1),true,palette),Decor.resolve(number(prefs,"decor",-1),palette),
+            Boolean.TRUE.equals(prefs.get("dock_glass"))?1:0,Math.max(0,Math.min(100,number(prefs,"dock_transparency",0))),MotionStyle.sanitize(number(prefs,"motion_style",-1))};
+    }
+    private static ThemePacks.Pack active(Map<String,Object> prefs){int[] v=look(prefs);return ThemePacks.match(v[0],v[1],v[2],v[3],v[4]==1,v[5],v[6]);}
+    /** ThemePackSettings.apply and undo on raw prefs. */
+    private static void apply(Map<String,Object> prefs,ThemePacks.Pack pack){
+        Object[] before=new Object[ThemePacks.KEYS.length],values=pack.values();
+        for(int i=0;i<before.length;i++)before[i]=prefs.get(ThemePacks.KEYS[i]);
+        prefs.put("pack_undo",ThemePacks.undoAfterApply(pack,active(prefs),(String)prefs.get("pack_undo"),before));
+        for(int i=0;i<values.length;i++)prefs.put(ThemePacks.KEYS[i],values[i]);
+    }
+    private static void undo(Map<String,Object> prefs){
+        ThemePacks.Undo snapshot=ThemePacks.parseUndo((String)prefs.remove("pack_undo"));
+        check(snapshot!=null,"a snapshot to undo");
+        for(int i=0;i<ThemePacks.KEYS.length;i++){if(snapshot.values[i]==null)prefs.remove(ThemePacks.KEYS[i]);else prefs.put(ThemePacks.KEYS[i],snapshot.values[i]);}
+    }
+    /** No pack uses Dari foto, so it is Kustom; packs apply over it and undo returns to it with the photo palette untouched. */
+    private static void packs(){
+        for(ThemePacks.Pack p:ThemePacks.PACKS){
+            check(p.palette!=LauncherPalette.PHOTO,"no pack uses Dari foto "+p.id);
+            check(ThemePacks.match(LauncherPalette.PHOTO,p.clock,p.backdrop,p.decor,p.glass,p.transparency,p.motion)==null,"Dari foto with "+p.id+"'s other values is Kustom");
+        }
+        Map<String,Object> prefs=new HashMap<>();
+        String palette=LauncherPalette.format(WallpaperColors.palette(0xFF3D7BE0));
+        prefs.put("theme_mode",LauncherPalette.PHOTO);prefs.put("photo_palette",palette);prefs.put("backdrop_mode",WallpaperPolicy.BACKDROP_PHOTO);
+        int[] mine=look(prefs);
+        check(mine[0]==LauncherPalette.PHOTO&&active(prefs)==null,"Dari foto reads back and is Kustom");
+        apply(prefs,ThemePacks.byId("nebula"));apply(prefs,ThemePacks.byId("mars"));
+        check(active(prefs)==ThemePacks.byId("mars"),"a pack over Dari foto");
+        check(ThemePacks.parseUndo((String)prefs.get("pack_undo")).values[0].equals(LauncherPalette.PHOTO),"the snapshot keeps Dari foto");
+        undo(prefs);
+        check(Arrays.equals(look(prefs),mine)&&palette.equals(prefs.get("photo_palette")),"undo returns to Dari foto, its palette untouched");
+    }
+
+    /** Source checks of the wiring; run from the repository root. */
+    private static void wiring()throws Exception{
+        String walls=read("app/src/main/java/id/dot/launcher/Wallpapers.java");
+        String set=method(walls,"void setWallpaper(Uri uri){");
+        int work=set.indexOf("activity.documents.execute("),ui=set.indexOf("activity.runOnUiThread(");
+        check(work>0&&ui>work&&set.substring(0,work).contains("final int fallback=accent();"),"the fallback accent is the one in use when the pick ends");
+        check(set.substring(work,ui).contains("colors=PhotoPalette.of(cropped,fallback);"),"a new photo's colours are computed on the documents thread from the cropped photo");
+        String result=set.substring(ui);
+        int saving=result.indexOf("if(saved!=null&&found!=null)PhotoPalette.save(activity.prefs,found);"),destroyed=result.indexOf("if(activity.isDestroyed()){");
+        check(saving>0&&saving<destroyed,"saved on the main thread with the photo, before an activity created meanwhile looks");
+        check(result.contains("boolean recolor=activity.photoPalette.load();")&&result.contains("lookChanged();refreshWallpaperUi(true,recolor);"),"Dari foto in use takes the new colours at once");
+        String replaced=method(walls,"void photoReplaced(boolean choose){");
+        check(replaced.contains("boolean recolor=activity.photoPalette.load();")&&replaced.contains("if(recolor)refreshWallpaperUi(false,true);"),"also when the pick ended in an earlier activity");
+        String remove=method(walls,"void removeWallpaper(){");
+        check(!remove.contains("photo_palette")&&!remove.contains("PhotoPalette")&&!remove.contains("setPhoto"),"removing the photo keeps its palette");
+        String refresh=method(walls,"private void refreshWallpaperUi(boolean settings,boolean colors){");
+        check(refresh.contains("colorsOwed=colors;")&&refresh.contains("colors|=colorsOwed;"),"a drag holds the new colours back, not away");
+        check(refresh.contains("activity.drawerRoot!=null&&(colors||")&&refresh.contains("if(colors||settings&&(activity.settingsPage==3||activity.settingsPage==6))activity.settingsScreen.redisplaySettings();"),"new colours rebuild the Drawer and any Settings page");
+        check(walls.contains("void recolor(){lookChanged();refreshWallpaperUi(false,true);}"),"recolor rebuilds what shows");
+        // Sky keys carry the colours, and a head start paints the colours read with its key.
+        check(walls.contains("SkyRequests.key(activity.themeMode,LauncherPalette.colorsVersion(activity.themeMode),")&&count(walls,"SkyRequests.key(palette,LauncherPalette.colorsVersion(palette),width,height)")==2&&!walls.contains("SkyRequests.key(palette,width,height)"),"every sky key carries the colours version");
+        String head=method(walls,"private void requestSky(){");
+        check(head.indexOf("final SkyStyle style=SkyStyle.forPalette(palette);")>0&&head.indexOf("final SkyStyle style=SkyStyle.forPalette(palette);")<head.indexOf("activity.loader.execute(")&&head.contains("paintSky(width,height,density,style,surface)"),"the head start's colours are read on the main thread");
+
+        String photo=read("app/src/main/java/id/dot/launcher/PhotoPalette.java");
+        String file=method(photo,"static LauncherPalette fromFile(java.io.File file,int fallbackAccent){");
+        check(file.contains("bounds.inJustDecodeBounds=true;")&&file.contains("small.inSampleSize=WallpaperColors.sampleSize(bounds.outWidth,bounds.outHeight);")&&count(file,"decodeFile(")==2&&file.contains("decodeFile(file.getPath(),small)"),"the saved photo is decoded small, never at full size");
+        String ensure=method(photo,"void ensure(){");
+        check(ensure.contains("if(computing||tried||!activity.photoSaved||LauncherPalette.photo()!=null)return;")&&ensure.contains("activity.documents.execute("),"computed once, off the main thread, only for a saved photo without a palette");
+        check(ensure.contains("if(found!=null&&LauncherPalette.photo()==null){save(activity.prefs,found);if(load()){activity.wallpapers.recolor();return;}}"),"a newer photo's palette wins; Dari foto in use is recoloured");
+        check(photo.contains("return LauncherPalette.usePhoto(text(activity.prefs))&&activity.themeMode==LauncherPalette.PHOTO;"),"load reports a change on screen only for Dari foto");
+
+        String main=read("app/src/main/java/id/dot/launcher/MainActivity.java");
+        check(method(main,"void readLook(){").contains("LauncherPalette.usePhoto(PhotoPalette.text(prefs));"),"the palette is read with the look at start");
+        String setup=read("app/src/main/java/id/dot/launcher/SetupActivity.java");
+        int use=setup.indexOf("LauncherPalette.usePhoto(photo);"),get=setup.indexOf("p=LauncherPalette.get(theme);");
+        check(use>0&&use<get,"Setup reads the photo palette before its colours");
+        check(setup.contains("theme==LauncherPalette.PHOTO&&!java.util.Objects.equals(PhotoPalette.text(prefs),photo)"),"Setup follows new photo colours on resume");
+
+        String settings=read("app/src/main/java/id/dot/launcher/SettingsScreen.java");
+        String row=method(settings,"private void photoRow(LinearLayout themes){");
+        check(row.contains("activity.photoPalette.ensure();")&&row.contains("\"Menghitung warna…\"")&&row.contains("\"Pilih foto di Latar dulu\""),"the row computes a missing palette and says why it is disabled");
+        check(row.contains("if(colors!=null)press(row,R_SM,()->selectTheme(value));")&&row.contains("row.setEnabled(false);"),"selectable only with a palette");
+        String page=method(settings,"private void tampilan(LinearLayout body){");
+        check(page.indexOf("photoRow(themes);")>page.indexOf("settingsCard(body,\"WARNA\")")&&page.indexOf("photoRow(themes);")<page.indexOf("settingsCard(body,\"LATAR\")"),"Dari foto ends the WARNA card");
+        String backups=read("app/src/main/java/id/dot/launcher/BackupFiles.java");
+        check(backups.contains("if(type=='s'&&!BackupRules.readable(key,(String)value))return false;"),"the backup check reads every text setting, the photo palette included");
     }
     /** Test-side HSL to RGB channels. */
     private static int[] hsl(double h,double s,double l){

@@ -178,15 +178,12 @@ final class SettingsScreen extends Ui {
         String[] names=LauncherPalette.NAMES;
         for(int i=0;i<LauncherPalette.THEMES.length;i++){
             final int value=i;LauncherPalette preview=LauncherPalette.get(i);LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
-            // Swatch previews the real palette: surface, a card stripe and the accent dot.
-            FrameLayout swatch=new FrameLayout(activity);GradientDrawable base=rounded(preview.surface,R_SM);base.setStroke(dp(1),preview.stroke);swatch.setBackground(base);
-            View stripe=new View(activity);stripe.setBackground(rounded(preview.card,4));FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(dp(26),dp(8),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);sp.bottomMargin=dp(7);swatch.addView(stripe,sp);
-            View dot=new View(activity);GradientDrawable dotShape=new GradientDrawable();dotShape.setShape(GradientDrawable.OVAL);dotShape.setColor(preview.accent);dot.setBackground(dotShape);FrameLayout.LayoutParams dpp=new FrameLayout.LayoutParams(dp(12),dp(12),Gravity.TOP|Gravity.CENTER_HORIZONTAL);dpp.topMargin=dp(8);swatch.addView(dot,dpp);
-            row.addView(swatch,lp(44,44));
+            row.addView(swatch(preview),lp(44,44));
             TextView name=text(names[i],15,WHITE,activity.themeMode==i);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);row.addView(name,np);
             ImageView check=icon(R.drawable.ic_check,accent());check.setVisibility(activity.themeMode==i?View.VISIBLE:View.INVISIBLE);row.addView(check,lp(22,22));
             row.setSelected(activity.themeMode==i);row.setContentDescription(names[i]+(activity.themeMode==i?", dipilih":""));press(row,R_SM,()->selectTheme(value));themes.addView(row,lp(MATCH,WRAP));
         }
+        photoRow(themes);
         if(activity.themeMode==LauncherPalette.MONO)themes.addView(toggle("Ikon monokrom",activity.monoIcons,(b,v)->{activity.monoIcons=v;activity.prefs.edit().putBoolean("mono_icons",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
         LinearLayout wall=settingsCard(body,"LATAR");
         int mode=activity.backdropMode();
@@ -215,7 +212,7 @@ final class SettingsScreen extends Ui {
             wall.addView(text("Berlaku di Home. Wallpaper sistem dan live wallpaper tidak dipakai. Naikkan kegelapan jika teks sulit dibaca.",12,MUTE,false));
         }else{
             String kept=activity.photoSaved?" Foto Anda tetap tersimpan untuk Foto saya.":"";
-            wall.addView(text(mode==WallpaperPolicy.BACKDROP_SKY?"Langit "+LauncherPalette.NAMES[activity.themeMode]+" digambar sekali, tanpa animasi, di Home dan Drawer."+kept:"Home dan Drawer memakai warna dasar tema."+kept,12,MUTE,false));
+            wall.addView(text(mode==WallpaperPolicy.BACKDROP_SKY?"Langit "+(activity.themeMode==LauncherPalette.PHOTO?"dengan warna dari foto":LauncherPalette.NAMES[activity.themeMode])+" digambar sekali, tanpa animasi, di Home dan Drawer."+kept:"Home dan Drawer memakai warna dasar tema."+kept,12,MUTE,false));
         }
         LinearLayout decor=settingsCard(body,"HIASAN");
         gap(decor,6);decor.addView(choices("Hiasan",Decor.NAMES,activity.decor(),this::selectDecor),lp(MATCH,48));gap(decor,10);
@@ -235,6 +232,35 @@ final class SettingsScreen extends Ui {
         motions.addView(toggle("Kurangi animasi launcher",activity.reduceMotion,(b,v)->{activity.reduceMotion=v;activity.prefs.edit().putBoolean("reduce_motion",v).apply();if(v)activity.resetMotion(activity.screen);activity.invalidateBoth();activity.wallpapers.refreshParallaxZoom();}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
         motions.addView(toggle("Getaran sentuh",activity.haptics,(b,v)->{activity.haptics=v;activity.prefs.edit().putBoolean("haptics",v).apply();}),lp(MATCH,WRAP));
         motions.addView(text("Mengikuti setelan getaran Android.",12,MUTE,false));
+    }
+    /** A WARNA swatch previews the real palette: surface, a card stripe and the accent dot. */
+    private FrameLayout swatch(LauncherPalette preview){
+        FrameLayout swatch=new FrameLayout(activity);GradientDrawable base=rounded(preview.surface,R_SM);base.setStroke(dp(1),preview.stroke);swatch.setBackground(base);
+        View stripe=new View(activity);stripe.setBackground(rounded(preview.card,4));FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(dp(26),dp(8),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);sp.bottomMargin=dp(7);swatch.addView(stripe,sp);
+        View dot=new View(activity);GradientDrawable dotShape=new GradientDrawable();dotShape.setShape(GradientDrawable.OVAL);dotShape.setColor(preview.accent);dot.setBackground(dotShape);FrameLayout.LayoutParams dpp=new FrameLayout.LayoutParams(dp(12),dp(12),Gravity.TOP|Gravity.CENTER_HORIZONTAL);dpp.topMargin=dp(8);swatch.addView(dot,dpp);
+        return swatch;
+    }
+    /**
+     * WARNA's Dari foto row: the photo palette's swatch, selectable once there is one. Without one the row is disabled and
+     * says why, and a photo saved before photo palettes existed gets its colours computed now.
+     */
+    private void photoRow(LinearLayout themes){
+        activity.photoPalette.ensure();
+        final int value=LauncherPalette.PHOTO;LauncherPalette colors=LauncherPalette.photo();boolean on=activity.themeMode==value;
+        String name=LauncherPalette.NAMES[value],note=colors!=null?null:activity.photoPalette.computing()?"Menghitung warna…":"Pilih foto di Latar dulu";
+        LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
+        View swatch;
+        if(colors!=null)swatch=swatch(colors);
+        else{swatch=new View(activity);GradientDrawable empty=rounded(card(),R_SM);empty.setStroke(dp(1),secondary(),dp(4),dp(3));swatch.setBackground(empty);}
+        row.addView(swatch,lp(44,44));
+        TextView title=text(name,15,WHITE,on);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);
+        if(note==null)row.addView(title,np);
+        else{LinearLayout words=vertical();words.addView(title);gap(words,4);TextView small=text(note,13,MUTE,false);small.setMaxLines(2);words.addView(small);row.addView(words,np);}
+        ImageView check=icon(R.drawable.ic_check,accent());check.setVisibility(on?View.VISIBLE:View.INVISIBLE);row.addView(check,lp(22,22));
+        row.setSelected(on);row.setContentDescription(name+(on?", dipilih":"")+(note==null?"":". "+note));
+        if(colors!=null)press(row,R_SM,()->selectTheme(value));
+        else{row.setEnabled(false);swatch.setAlpha(.5f);title.setAlpha(.5f);}
+        themes.addView(row,lp(MATCH,WRAP));
     }
     /** A segmented choice of names; each segment says what it chooses for TalkBack. */
     private LinearLayout choices(String what,String[] names,int selected,java.util.function.IntConsumer choose){return choices(what,names,names,selected,choose);}

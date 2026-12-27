@@ -6,7 +6,7 @@ final class BackupRules {
     static final int VERSION=1,MAX_BYTES=256*1024;
     private static final String BOOLEANS=" extra_saver show_clock drawer_labels record_history labels show_shortcuts show_recents mono_icons reduce_motion home_search drawer_search fav_initialized dock_labels dock_left dock_secondary smooth_motion alternate_theme wallpaper_drawer dock_glass clock_glass parallax haptics ";
     private static final String INTEGERS=" drawer_icon_mode theme_mode drawer_access drawer_tabs selected_category columns dock_count widget_height clock_style wallpaper_dim dock_transparency home_layout decor backdrop_mode motion_style ";
-    private static final String STRINGS=" category_overrides favorites recent hidden dock_swipe_actions dock_slots dock_folders icon_pack drawer_folders home_grid ";
+    private static final String STRINGS=" category_overrides favorites recent hidden dock_swipe_actions dock_slots dock_folders icon_pack drawer_folders home_grid photo_palette ";
     static final int MAX_DEPTH=8;
     /** Opening bracket a stored JSON setting must start with, or 0 for plain text such as a package name. */
     static char shape(String key){
@@ -27,8 +27,15 @@ final class BackupRules {
         }
         return !quoted;
     }
-    /** A text setting that is not JSON but must still read back: the grid Home has to parse. */
-    static boolean readable(String key,String value){return !"home_grid".equals(key)||HomeGrid.parse(value)!=null;}
+    /**
+     * A text setting that is not JSON but must still read back: the grid Home has to parse, and Dari foto's palette must
+     * be seven opaque colours that meet every contrast rule (WallpaperColors.legible).
+     */
+    static boolean readable(String key,String value){
+        if("home_grid".equals(key))return HomeGrid.parse(value)!=null;
+        if("photo_palette".equals(key))return WallpaperColors.legible(LauncherPalette.parse(value));
+        return true;
+    }
     /**
      * The value a restore writes for a text setting; null when it is unusable. Widget ids belong to the device and the
      * moment of the backup, and widgets are not backed up, so the grid Home comes back without its widgets.
