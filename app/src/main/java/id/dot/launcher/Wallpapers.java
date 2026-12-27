@@ -52,11 +52,22 @@ final class Wallpapers extends Ui {
         if(activity.screenHost==null)return;
         boolean see=attached!=null&&attached.getBackground() instanceof ColorDrawable&&((ColorDrawable)attached.getBackground()).getAlpha()==0;
         Bitmap image=see?backdropBitmap():null;
-        if(image!=null){
-            if(activity.backdrop==null||activity.backdrop.bitmap()!=image)activity.backdrop=new WallpaperDrawable(image,backdropDim());
-            appliedZoom=parallaxZoom();activity.backdrop.setZoom(appliedZoom);syncParallax();
-            if(activity.screenHost.getBackground()!=activity.backdrop)activity.screenHost.setBackground(activity.backdrop);
-        }else activity.screenHost.setBackgroundColor(surface());
+        if(image!=null)showBackdrop(image);
+        else activity.screenHost.setBackgroundColor(surface());
+    }
+    /**
+     * Predictive back: the host shows the backdrop of the screen Back goes to (Home, or a Drawer with the wallpaper)
+     * behind the shrinking card. False when that screen is opaque or there is no backdrop. applyBackdrop restores the host.
+     */
+    boolean previewBackdrop(boolean drawerTarget){
+        if(activity.screenHost==null||!transparentLayers(drawerTarget))return false;
+        Bitmap image=backdropBitmap();if(image==null)return false;
+        showBackdrop(image);return true;
+    }
+    private void showBackdrop(Bitmap image){
+        if(activity.backdrop==null||activity.backdrop.bitmap()!=image)activity.backdrop=new WallpaperDrawable(image,backdropDim());
+        appliedZoom=parallaxZoom();activity.backdrop.setZoom(appliedZoom);syncParallax();
+        if(activity.screenHost.getBackground()!=activity.backdrop)activity.screenHost.setBackground(activity.backdrop);
     }
     /** The only refresh ever posted: it retries every 500 ms while a Dock drag runs. */
     private final Runnable deferredRefresh=this::refreshWallpaperUi;

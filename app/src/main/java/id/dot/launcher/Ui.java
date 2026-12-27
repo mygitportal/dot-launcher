@@ -72,7 +72,7 @@ class Ui {
     /** AlertDialog tinted with the active palette instead of the stock Material grey. */
     private final class DotDialog extends AlertDialog.Builder {
         DotDialog(){super(activity,dialogStyle(activity.themeMode));}
-        @Override public AlertDialog create(){AlertDialog d=super.create();d.setOnShowListener(x->styleDialog(d));return d;}
+        @Override public AlertDialog create(){AlertDialog d=super.create();d.setOnShowListener(x->{styleDialog(d);activity.endBackPreview();});return d;}
     }
     static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos}[LauncherPalette.sanitize(theme)];}
     final AlertDialog.Builder dialog(){return new DotDialog();}
@@ -107,6 +107,7 @@ class Ui {
     final class SheetDialog extends Dialog {
         View box;boolean closing,popup;float originX,originY;Runnable onClose;
         SheetDialog(){super(activity);}
+        @Override protected void onStart(){super.onStart();activity.endBackPreview();}
         @Override public void cancel(){
             if(closing)return;
             if(box==null||!isShowing()||!activity.motionEnabled()){super.cancel();return;}
