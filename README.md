@@ -239,4 +239,8 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - **Ukur kelancaran**: menampilkan refresh terukur dari jarak vsync, anggaran frame, mode layar, dan hasil per transisi (buka drawer, kembali ke Home, swipe batal, ganti tab, ganti halaman Home, panel, folder, gestur kembali).
 - **Paket tema** (Pengaturan → Tampilan → Paket tema): satu ketukan mengganti warna, jam, latar, Dock, hiasan dan gaya gerak, dengan pratinjau dan tombol kembalikan. Paket: Kosmos, **Nebula** (ungu-merah muda, jam fase bulan) dan **Mars** (hitam-putih dengan aksen merah, jam tebal), serta Midnight, Forest, Dot Mono dan AMOLED. Foto wallpaper tidak dihapus saat memakai paket.
 - **Latar**: Warna tema, Langit (digambar sendiri untuk setiap warna) atau Foto saya. **Hiasan**: Polos atau Kosmik (folder planet, Dock bercahaya, slot bintang, A–Z rasi bintang). **Gaya gerak**: Lembut, Standar atau Cepat. Tampilan lama tidak berubah sampai paket atau setelan baru dipilih.
+- **Warna dari foto** (Tampilan → Warna → Dari foto): warna Dot dihitung offline dari foto wallpaper Anda, dengan kontras teks tetap terjaga; ikut berubah saat foto diganti.
+- **Pratinjau langsung**: kartu "Tampilan sekarang" di Tampilan dan strip Dock di Home & Dock yang langsung berubah saat slider transparansi digeser.
+- **Cari pengaturan**: kolom pencarian di halaman utama Pengaturan, toleran salah ketik dan sinonim ("wallpaper", "getar", "mode gelap"); hasil membuka halaman dan menyorot setelannya. Setelan yang tidak tersedia di mode saat ini diberi keterangan.
+- Ukuran teks dan jarak di Pengaturan diseragamkan: label switch dan beberapa label 15 sp menjadi 16 sp.
 - Belum diuji di POCO F7.
