@@ -8,12 +8,15 @@ final class FrameStats {
     private int count,missed,over8,over16,over33,overflow;
     private final long[] layout=new long[4096],draw=new long[4096],gpu=new long[4096];
     private int layoutN,drawN,gpuN,deadlineN,deadlineMiss,firstDraw;
-    /** Deadlines of the frames counted in deadlineN, and the gaps between consecutive frames' vsyncs, for Refresh terukur. */
+    /**
+     * The gaps between consecutive frames' vsyncs under MAX_VSYNC_GAP, for Refresh terukur, and the deadlines of the frames
+     * counted in deadlineN, for the frame budget.
+     */
     private final long[] deadlines=new long[4096],vsyncGaps=new long[4096];
-    private int fastDeadlines,gapN;private long lastVsync=-1;
+    private int fastGaps,gapN;private long lastVsync=-1;
     private boolean finished;
-    /** A deadline of 10 ms or less belongs to a refresh rate of 100 Hz or more. */
-    static final long FAST_DEADLINE=10_000_000L;
+    /** A vsync gap of 10 ms or less belongs to a refresh rate of 100 Hz or more. */
+    static final long FAST_GAP=10_000_000L;
     /** A vsync gap of 50 ms or more is a pause between frames, not the refresh rate. */
     static final long MAX_VSYNC_GAP=50_000_000L;
     /** The report's missed-deadline rule, also used per transition: not the first draw, has a deadline, took at least that long. */
@@ -40,14 +43,13 @@ final class FrameStats {
         else if(deadline>0){
             if(deadlineN<deadlines.length)deadlines[deadlineN]=deadline;
             deadlineN++;if(missedDeadline(total,deadline,false))deadlineMiss++;
-            if(deadline<=FAST_DEADLINE)fastDeadlines++;
         }
         if(layoutNs>=0&&layoutN<layout.length)layout[layoutN++]=layoutNs;
         if(drawNs>=0&&drawN<draw.length)draw[drawN++]=drawNs;
         if(gpuNs>=0&&gpuN<gpu.length)gpu[gpuN++]=gpuNs;
         if(vsync>0){
             long gap=vsync-lastVsync;
-            if(lastVsync>0&&gap>0&&gap<MAX_VSYNC_GAP&&gapN<vsyncGaps.length)vsyncGaps[gapN++]=gap;
+            if(lastVsync>0&&gap>0&&gap<MAX_VSYNC_GAP&&gapN<vsyncGaps.length){vsyncGaps[gapN++]=gap;if(gap<=FAST_GAP)fastGaps++;}
             lastVsync=vsync;
         }
     }
@@ -67,22 +69,23 @@ final class FrameStats {
     private static long median(long[] values,int n){long[] sorted=Arrays.copyOf(values,n);Arrays.sort(sorted);return sorted[Math.max(0,(int)Math.ceil(n*.50)-1)];}
     /** Whole hertz for a frame interval in nanoseconds. */
     static long hz(long intervalNanos){return intervalNanos>0?Math.round(1e9/intervalNanos):0;}
-    /** Milliseconds with one decimal and a decimal comma, as the new report lines write them: 8,3. */
-    static String ms(long nanos){return String.format(Locale.US,"%.1f",nanos/1e6).replace('.',',');}
+    /** Milliseconds with one decimal and a decimal point (Locale.US), like the rest of the report: 8.3. */
+    static String ms(long nanos){return String.format(Locale.US,"%.1f",nanos/1e6);}
     /**
-     * Refresh terukur. With deadlines (FrameMetrics.DEADLINE, Android 12+): from their median, with the share of frames
-     * whose deadline is that of 100 Hz or more and the median vsync gap as a cross-check. Without: from the median gap
-     * between consecutive frames' VSYNC_TIMESTAMP values under 50 ms. Frames counted as in Deadline terlewat.
+     * Refresh terukur: from the median gap between consecutive frames' VSYNC_TIMESTAMP values under 50 ms, the frame
+     * interval Dot got, with the share of gaps of 10 ms or less (Frame ≥100 Hz). With deadlines (FrameMetrics.DEADLINE,
+     * Android 12+) their median follows as the frame budget in milliseconds. DEADLINE is the work duration SurfaceFlinger
+     * gives the app, often longer than a refresh period (about 20 ms on many Qualcomm builds), so it is no refresh rate.
      */
     synchronized String refreshSummary(){
+        StringBuilder s=new StringBuilder("Refresh terukur: ");
+        if(gapN>0){
+            long gap=median(vsyncGaps,gapN);
+            s.append(hz(gap)).append(" Hz (jarak vsync median ").append(ms(gap)).append(" ms)\nFrame ≥100 Hz: ")
+                    .append(Math.round(100.0*fastGaps/gapN)).append("% (").append(fastGaps).append('/').append(gapN).append(')');
+        }else s.append("belum ada data. Scroll atau pindah layar selama pengukuran.");
         int samples=Math.min(deadlineN,deadlines.length);
-        long gap=gapN>0?median(vsyncGaps,gapN):-1;
-        if(samples>0){
-            long d=median(deadlines,samples);
-            String s="Refresh terukur: "+hz(d)+" Hz (deadline median "+ms(d)+" ms)\nFrame dengan deadline ≥100 Hz: "+Math.round(100.0*fastDeadlines/deadlineN)+"% ("+fastDeadlines+"/"+deadlineN+")";
-            return gap>0?s+"\nJarak vsync median: "+ms(gap)+" ms ("+hz(gap)+" Hz)":s;
-        }
-        if(gap>0)return "Refresh terukur: "+hz(gap)+" Hz (jarak vsync median "+ms(gap)+" ms)";
-        return "Refresh terukur: belum ada data. Scroll atau pindah layar selama pengukuran.";
+        if(samples>0)s.append("\nAnggaran frame (deadline) median: ").append(ms(median(deadlines,samples))).append(" ms");
+        return s.toString();
     }
 }

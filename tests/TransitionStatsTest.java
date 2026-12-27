@@ -69,7 +69,7 @@ public final class TransitionStatsTest {
         t.frame(-5,50*MS,true);                            // no vsync
         String l=line(t.summary(),"Buka drawer");
         check(l!=null&&number(l,": ")==1&&number(l,"· ")==inside,"frames inside the window: "+l);
-        check(l.contains("deadline terlewat 1 ")&&l.contains("terburuk 7,0 ms")&&l.contains("jeda frame pertama 0,0 ms (median)"),"missed, worst and delay: "+l);
+        check(l.contains("deadline terlewat 1 ")&&l.contains("terburuk 7.0 ms")&&l.contains("jeda frame pertama 0.0 ms (median)"),"missed, worst and delay: "+l);
 
         // A negative duration is an empty animation: only the frame interval remains.
         TransitionStats zero=new TransitionStats(FRAME);zero.begin(TransitionStats.TAB,T0,-100*MS);
@@ -98,10 +98,10 @@ public final class TransitionStatsTest {
         t.frame(T0+65*MS,12*MS,true);                             // drawer and both tabs
         t.frame(T0+120*MS,9*MS,false);                            // first tab only
         String s=t.summary(),drawer=line(s,"Buka drawer"),tab=line(s,"Ganti tab");
-        check(drawer.contains("1 transisi · 2 frame · deadline terlewat 1 · terburuk 12,0 ms"),"drawer: "+drawer);
-        check(tab.contains("2 transisi · 3 frame · deadline terlewat 2 · terburuk 12,0 ms"),"tabs count the shared frame twice: "+tab);
+        check(drawer.contains("1 transisi · 2 frame · deadline terlewat 1 · terburuk 12.0 ms"),"drawer: "+drawer);
+        check(tab.contains("2 transisi · 3 frame · deadline terlewat 2 · terburuk 12.0 ms"),"tabs count the shared frame twice: "+tab);
         // Tab delays: 15 ms and 5 ms; the median of two is the lower, as FrameStats' P50.
-        check(tab.contains("jeda frame pertama 5,0 ms (median)"),"tab delay: "+tab);
+        check(tab.contains("jeda frame pertama 5.0 ms (median)"),"tab delay: "+tab);
         check(line(s,"Panel")==null&&line(s,"Kembali ke Home")==null,"kinds that did not occur are not listed");
         check(s.indexOf("Buka drawer")<s.indexOf("Ganti tab"),"kind order");
     }
@@ -113,14 +113,14 @@ public final class TransitionStatsTest {
         // A sheet that drew nothing in its window: counted as a transition, not in the median.
         t.begin(TransitionStats.SHEET,T0+9000*MS,320*MS);
         String l=line(t.summary(),"Panel");
-        check(l.contains("4 transisi · 6 frame")&&l.contains("terburuk 8,0 ms"),"sheets: "+l);
-        check(l.contains("jeda frame pertama 4,0 ms (median)"),"median of 2, 4 and 9 ms, earliest frame even when it came later: "+l);
+        check(l.contains("4 transisi · 6 frame")&&l.contains("terburuk 8.0 ms"),"sheets: "+l);
+        check(l.contains("jeda frame pertama 4.0 ms (median)"),"median of 2, 4 and 9 ms, earliest frame even when it came later: "+l);
         TransitionStats even=new TransitionStats(FRAME);
         for(int i=0;i<4;i++){long start=T0+i*1000*MS;even.begin(TransitionStats.FOLDER,start,300*MS);even.frame(start+(i+1)*2*MS,5*MS,false);}
-        check(line(even.summary(),"Folder").contains("jeda frame pertama 4,0 ms (median)"),"median of 2, 4, 6 and 8 ms is the lower middle");
+        check(line(even.summary(),"Folder").contains("jeda frame pertama 4.0 ms (median)"),"median of 2, 4, 6 and 8 ms is the lower middle");
         TransitionStats none=new TransitionStats(FRAME);none.begin(TransitionStats.PAGE,T0,400*MS);none.frame(T0-1,5*MS,false);
         check(line(none.summary(),"Ganti halaman Home").endsWith("0 frame · deadline terlewat 0 · terburuk - · jeda frame pertama -"),"no frame: no worst, no delay");
-        check(FrameStats.ms(8_333_333L).equals("8,3")&&FrameStats.ms(16_666_667L).equals("16,7")&&FrameStats.ms(0).equals("0,0")&&FrameStats.ms(123_456_789L).equals("123,5"),"decimal comma");
+        check(FrameStats.ms(8_333_333L).equals("8.3")&&FrameStats.ms(16_666_667L).equals("16.7")&&FrameStats.ms(0).equals("0.0")&&FrameStats.ms(123_456_789L).equals("123.5"),"decimal point, as the rest of the report");
     }
 
     /** Missed deadlines per transition follow the rule of Deadline terlewat in FrameStats. */
@@ -139,7 +139,7 @@ public final class TransitionStatsTest {
         }
         String report=frames.summary(),l=line(t.summary(),"Kembali ke Home");
         long missed=number(report,"Deadline terlewat: ");
-        check(missed==3&&l.contains("7 frame · deadline terlewat "+missed+" ")&&l.contains("terburuk 30,0 ms"),"same count as FrameStats: "+report+" / "+l);
+        check(missed==3&&l.contains("7 frame · deadline terlewat "+missed+" ")&&l.contains("terburuk 30.0 ms"),"same count as FrameStats: "+report+" / "+l);
     }
 
     private static void bounded(){
@@ -159,7 +159,7 @@ public final class TransitionStatsTest {
         String fixed=t.summary();
         t.begin(TransitionStats.SETTLE,T0+FRAME,165*MS);t.begin(TransitionStats.TAB,T0,100*MS);
         t.frame(T0+2*FRAME,30*MS,true);t.frame(T0+FRAME/2,1*MS,false);t.finish();
-        check(fixed.equals(t.summary())&&line(fixed,"Swipe batal").contains("1 transisi · 1 frame · deadline terlewat 0 · terburuk 6,0 ms · jeda frame pertama 8,3 ms"),"nothing changes after finish: "+fixed);
+        check(fixed.equals(t.summary())&&line(fixed,"Swipe batal").contains("1 transisi · 1 frame · deadline terlewat 0 · terburuk 6.0 ms · jeda frame pertama 8.3 ms"),"nothing changes after finish: "+fixed);
         check(t.transitions()==1,"no begin after finish");
     }
 
