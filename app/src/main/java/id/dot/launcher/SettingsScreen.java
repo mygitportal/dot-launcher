@@ -18,23 +18,21 @@ final class SettingsScreen extends Ui {
         if(activity.themeMode==theme)return;activity.themeMode=LauncherPalette.sanitize(theme);
         activity.prefs.edit().putInt("theme_mode",activity.themeMode).apply();activity.lookChanged();redisplaySettings();
     }
+    /** "Paket Kosmos" while a pack matches the look, else the palette: "Tema Midnight". */
+    private String bannerLook(){ThemePacks.Pack pack=activity.themePacks.active();return pack!=null?"Paket "+pack.name:"Tema "+LauncherPalette.NAMES[LauncherPalette.sanitize(activity.themeMode)];}
     /** The installed versionName, or an empty label when the system cannot report it. Also used by SetupActivity. */
     static String versionName(Context context){
         try{String name=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;return name==null?"":name;}
         catch(PackageManager.NameNotFoundException|RuntimeException unavailable){return "";}
     }
     private static final String[] PAGE_TITLES={"Pengaturan","Home & Dock","App Drawer","Tampilan","Aplikasi & data","Sistem & performa","Jam"};
-    private static final String[] PAGE_SUBTITLES={"Personalisasi launcher","Pintasan, search, dock dan cara membuka drawer","Tab, kategori, grid dan search","Tema, ikon dan gerakan","Widget, aplikasi tersembunyi, riwayat","Kompatibilitas, pengukuran dan diagnostik","Model jam dan tanggal di Home"};
+    private static final String[] PAGE_SUBTITLES={"Personalisasi launcher","Pintasan, search, dock dan cara membuka drawer","Tab, kategori, grid dan search","Paket tema, warna, latar dan gerakan","Widget, aplikasi tersembunyi, riwayat","Kompatibilitas, pengukuran dan diagnostik","Model jam dan tanggal di Home"};
     void showOptions(){
         activity.settingsFromDrawer=activity.drawer;if(activity.dockEdit){activity.dockEdit=false;activity.lastDockRender="";}hideKeyboard();renderSettingsPage(0,0);
     }
     void backSettings(){
         if(activity.settingsPage!=0){renderSettingsPage(0,0);return;}
         if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.homeScreen.showHome();
-    }
-    private LinearLayout settingsCard(LinearLayout body,String section){
-        if(section!=null&&!section.isEmpty()){TextView t=sectionTitle(section);t.setPadding(dp(4),0,0,0);body.addView(t);gap(body,8);}
-        LinearLayout group=vertical();group.setPadding(dp(16),dp(8),dp(16),dp(12));group.setBackground(rounded(card(),R_LG));body.addView(group,lp(MATCH,WRAP));gap(body,20);return group;
     }
     private void renderSettingsPage(int page,int restoreY){
         activity.settingsPage=Math.max(0,Math.min(PAGE_TITLES.length-1,page));activity.rendersSettings=true;activity.setScreen(false);activity.rendersSettings=false;activity.settingsOpen=true;
@@ -48,7 +46,7 @@ final class SettingsScreen extends Ui {
             TextView mark=text("",28,WHITE,true);mark.setText(word);banner.addView(mark);gap(banner,8);
             String version=versionName(activity);
             banner.addView(text((version.isEmpty()?"":"Versi "+version+" · ")+"Native Android · Offline",13,MUTE,false));gap(banner,4);
-            banner.addView(text((activity.appsLoaded?activity.apps.size()+" aplikasi":"Memuat aplikasi…")+" · Tema "+LauncherPalette.NAMES[LauncherPalette.sanitize(activity.themeMode)],13,MUTE,false));
+            banner.addView(text((activity.appsLoaded?activity.apps.size()+" aplikasi":"Memuat aplikasi…")+" · "+bannerLook(),13,MUTE,false));
             body.addView(banner,lp(MATCH,WRAP));gap(body,20);
             int[] icons={0,R.drawable.ic_home,R.drawable.ic_apps,R.drawable.ic_palette,R.drawable.ic_layers,R.drawable.ic_tune,R.drawable.ic_clock};
             LinearLayout hub=vertical();hub.setBackground(rounded(card(),R_LG));hub.setPadding(dp(8),dp(6),dp(8),dp(6));
@@ -111,54 +109,7 @@ final class SettingsScreen extends Ui {
             cats.addView(text("Kategori otomatis menggunakan metadata Android. Untuk menyesuaikan, tahan ikon aplikasi lalu pilih Ubah kategori. Aplikasi tanpa kategori masuk Lainnya.",13,MUTE,false));gap(cats,8);
             settingRow(cats,"Reset kategori manual","Kembali ke kategori otomatis",()->dialog().setTitle("Reset kategori manual?").setMessage("Aplikasi dan favorit tetap ada.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{activity.categoryOverrides.clear();activity.saveCategories();activity.drawerDataDirty=true;toast("Kategori direset");}).show());
         }else if(activity.settingsPage==3){
-            LinearLayout themes=settingsCard(body,"TEMA");
-            String[] names=LauncherPalette.NAMES;
-            for(int i=0;i<names.length;i++){
-                final int value=i;LauncherPalette preview=LauncherPalette.get(i);LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
-                // Swatch previews the real palette: surface, a card stripe and the accent dot.
-                FrameLayout swatch=new FrameLayout(activity);GradientDrawable base=rounded(preview.surface,R_SM);base.setStroke(dp(1),preview.stroke);swatch.setBackground(base);
-                View stripe=new View(activity);stripe.setBackground(rounded(preview.card,4));FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(dp(26),dp(8),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);sp.bottomMargin=dp(7);swatch.addView(stripe,sp);
-                View dot=new View(activity);GradientDrawable dotShape=new GradientDrawable();dotShape.setShape(GradientDrawable.OVAL);dotShape.setColor(preview.accent);dot.setBackground(dotShape);FrameLayout.LayoutParams dpp=new FrameLayout.LayoutParams(dp(12),dp(12),Gravity.TOP|Gravity.CENTER_HORIZONTAL);dpp.topMargin=dp(8);swatch.addView(dot,dpp);
-                row.addView(swatch,lp(44,44));
-                TextView name=text(names[i],15,WHITE,activity.themeMode==i);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);row.addView(name,np);
-                ImageView check=icon(R.drawable.ic_check,accent());check.setVisibility(activity.themeMode==i?View.VISIBLE:View.INVISIBLE);row.addView(check,lp(22,22));
-                row.setSelected(activity.themeMode==i);row.setContentDescription(names[i]+(activity.themeMode==i?", dipilih":""));press(row,R_SM,()->selectTheme(value));themes.addView(row,lp(MATCH,WRAP));
-            }
-            if(activity.themeMode==LauncherPalette.MONO)themes.addView(toggle("Ikon monokrom",activity.monoIcons,(b,v)->{activity.monoIcons=v;activity.prefs.edit().putBoolean("mono_icons",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
-            LinearLayout wall=settingsCard(body,"WALLPAPER");
-            if(activity.wallpaperBitmap!=null){
-                View preview=new View(activity);final WallpaperDrawable shown=new WallpaperDrawable(activity.wallpaperBitmap,activity.wallpaperDim);preview.setBackground(shown);
-                preview.setOutlineProvider(new ViewOutlineProvider(){@Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(R_MD));}});preview.setClipToOutline(true);
-                preview.setContentDescription("Pratinjau wallpaper");LinearLayout.LayoutParams previewParams=lp(100,220);previewParams.gravity=Gravity.CENTER_HORIZONTAL;previewParams.topMargin=dp(8);wall.addView(preview,previewParams);gap(wall,12);
-                final TextView level=text("Kegelapan "+activity.wallpaperDim+"%",15,WHITE,false);wall.addView(level,lp(MATCH,WRAP));gap(wall,4);
-                SeekBar bar=new SeekBar(activity);bar.setMax(WallpaperPolicy.MAX_DIM);bar.setProgress(activity.wallpaperDim);bar.setContentDescription("Kegelapan wallpaper");bar.setMinimumHeight(dp(48));
-                bar.setProgressTintList(ColorStateList.valueOf(accent()));bar.setThumbTintList(ColorStateList.valueOf(accent()));bar.setProgressBackgroundTintList(ColorStateList.valueOf(palette().stroke));
-                bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-                    boolean tracking;
-                    // TalkBack and arrow keys change the value without start/stop tracking callbacks.
-                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){level.setText("Kegelapan "+value+"%");shown.setDim(value);if(activity.backdrop!=null&&activity.backdrop.bitmap()==activity.wallpaperBitmap)activity.backdrop.setDim(value);if(fromUser&&!tracking)save(value);}
-                    @Override public void onStartTrackingTouch(SeekBar b){tracking=true;}
-                    @Override public void onStopTrackingTouch(SeekBar b){tracking=false;save(b.getProgress());}
-                    private void save(int value){activity.wallpaperDim=WallpaperPolicy.clampDim(value);activity.prefs.edit().putInt("wallpaper_dim",activity.wallpaperDim).apply();activity.invalidateHome();}
-                });
-                wall.addView(bar,lp(MATCH,WRAP));
-                wall.addView(toggle("Tampilkan di Drawer",activity.wallpaperInDrawer,(b,v)->{activity.wallpaperInDrawer=v;activity.prefs.edit().putBoolean("wallpaper_drawer",v).apply();activity.invalidateDrawer();}),lp(MATCH,WRAP));
-            }
-            settingRow(wall,activity.wallpaperBitmap==null?"Pilih gambar":"Ganti gambar","Dari galeri; disalin ke penyimpanan Dot saja",activity.wallpapers::pickWallpaper);
-            if(activity.wallpaperBitmap!=null)settingRow(wall,"Hapus wallpaper","Kembali ke warna tema",activity.wallpapers::removeWallpaper);
-            wall.addView(text("Berlaku di Home. Wallpaper sistem dan live wallpaper tidak dipakai. Naikkan kegelapan jika teks sulit dibaca.",12,MUTE,false));
-            LinearLayout packs=settingsCard(body,"ICON PACK");
-            IconPack active=activity.iconPack;String activeName="Ikon bawaan aplikasi";
-            if(active!=null){try{activeName=activity.getPackageManager().getApplicationLabel(activity.getPackageManager().getApplicationInfo(active.pkg,0)).toString();}catch(PackageManager.NameNotFoundException e){activeName="Tidak terpasang · memakai ikon bawaan";}}
-            settingRow(packs,"Pilih icon pack",activeName,this::chooseIconPack);
-            LinearLayout motions=settingsCard(body,"GERAKAN");
-            motions.addView(toggle("Gerakan halus (refresh tinggi)",activity.smoothMotion,(b,v)->{activity.smoothMotion=v;activity.prefs.edit().putBoolean("smooth_motion",v).apply();if(!v)activity.applyRefreshRate(0);}),lp(MATCH,WRAP));
-            motions.addView(text("Meminta refresh rate tertinggi pada resolusi layar saat ini selama layar disentuh hingga 3 detik sesudahnya, dan selama panel terbuka. Nonaktif otomatis saat hemat baterai atau animasi dikurangi. Sistem bisa mengabaikan permintaan ini.",12,MUTE,false));
-            motions.addView(toggle("Parallax latar",activity.parallaxEnabled,(b,v)->{activity.parallaxEnabled=v;activity.prefs.edit().putBoolean("parallax",v).apply();activity.wallpapers.refreshParallaxZoom();}),lp(MATCH,WRAP));
-            motions.addView(text("Wallpaper atau langit Kosmos ikut bergeser pelan saat layar digeser. Gambar diperbesar 6% agar tepinya tidak terlihat; tidak diperbesar saat animasi dikurangi atau hemat baterai.",12,MUTE,false));
-            motions.addView(toggle("Kurangi animasi launcher",activity.reduceMotion,(b,v)->{activity.reduceMotion=v;activity.prefs.edit().putBoolean("reduce_motion",v).apply();if(v)activity.resetMotion(activity.screen);activity.invalidateBoth();activity.wallpapers.refreshParallaxZoom();}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
-            motions.addView(toggle("Getaran sentuh",activity.haptics,(b,v)->{activity.haptics=v;activity.prefs.edit().putBoolean("haptics",v).apply();}),lp(MATCH,WRAP));
-            motions.addView(text("Mengikuti setelan getaran Android.",12,MUTE,false));
+            tampilan(body);
         }else if(activity.settingsPage==4){
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
             if(activity.gridHome.active())settingRow(appsCard,"Widget Home","Tambah widget; ubah ukuran atau hapus di mode edit Home",activity.gridHome::pickWidget);
@@ -219,8 +170,97 @@ final class SettingsScreen extends Ui {
         gap(body,8);sc.addView(body);activity.screen.addView(sc,new LinearLayout.LayoutParams(MATCH,0,1));
         if(restoreY>0)sc.post(()->{if(activity.settingsOpen&&activity.settingsScroll==sc)sc.scrollTo(0,restoreY);});
     }
+    /** Tampilan: theme packs first, then each part of the look on its own. */
+    private void tampilan(LinearLayout body){
+        activity.themePacks.card(body,redrawing);
+        LinearLayout themes=settingsCard(body,"WARNA");
+        String[] names=LauncherPalette.NAMES;
+        for(int i=0;i<names.length;i++){
+            final int value=i;LauncherPalette preview=LauncherPalette.get(i);LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
+            // Swatch previews the real palette: surface, a card stripe and the accent dot.
+            FrameLayout swatch=new FrameLayout(activity);GradientDrawable base=rounded(preview.surface,R_SM);base.setStroke(dp(1),preview.stroke);swatch.setBackground(base);
+            View stripe=new View(activity);stripe.setBackground(rounded(preview.card,4));FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(dp(26),dp(8),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);sp.bottomMargin=dp(7);swatch.addView(stripe,sp);
+            View dot=new View(activity);GradientDrawable dotShape=new GradientDrawable();dotShape.setShape(GradientDrawable.OVAL);dotShape.setColor(preview.accent);dot.setBackground(dotShape);FrameLayout.LayoutParams dpp=new FrameLayout.LayoutParams(dp(12),dp(12),Gravity.TOP|Gravity.CENTER_HORIZONTAL);dpp.topMargin=dp(8);swatch.addView(dot,dpp);
+            row.addView(swatch,lp(44,44));
+            TextView name=text(names[i],15,WHITE,activity.themeMode==i);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);row.addView(name,np);
+            ImageView check=icon(R.drawable.ic_check,accent());check.setVisibility(activity.themeMode==i?View.VISIBLE:View.INVISIBLE);row.addView(check,lp(22,22));
+            row.setSelected(activity.themeMode==i);row.setContentDescription(names[i]+(activity.themeMode==i?", dipilih":""));press(row,R_SM,()->selectTheme(value));themes.addView(row,lp(MATCH,WRAP));
+        }
+        if(activity.themeMode==LauncherPalette.MONO)themes.addView(toggle("Ikon monokrom",activity.monoIcons,(b,v)->{activity.monoIcons=v;activity.prefs.edit().putBoolean("mono_icons",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
+        LinearLayout wall=settingsCard(body,"LATAR");
+        int mode=activity.backdropMode();
+        gap(wall,6);wall.addView(choices("Latar",WallpaperPolicy.BACKDROP_NAMES,mode,this::selectBackdrop),lp(MATCH,48));gap(wall,10);
+        if(mode==WallpaperPolicy.BACKDROP_PHOTO){
+            if(activity.wallpaperBitmap!=null){
+                View preview=new View(activity);final WallpaperDrawable shown=new WallpaperDrawable(activity.wallpaperBitmap,activity.wallpaperDim);preview.setBackground(shown);
+                preview.setOutlineProvider(new ViewOutlineProvider(){@Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(R_MD));}});preview.setClipToOutline(true);
+                preview.setContentDescription("Pratinjau wallpaper");LinearLayout.LayoutParams previewParams=lp(100,220);previewParams.gravity=Gravity.CENTER_HORIZONTAL;previewParams.topMargin=dp(8);wall.addView(preview,previewParams);gap(wall,12);
+                final TextView level=text("Kegelapan "+activity.wallpaperDim+"%",15,WHITE,false);wall.addView(level,lp(MATCH,WRAP));gap(wall,4);
+                SeekBar bar=new SeekBar(activity);bar.setMax(WallpaperPolicy.MAX_DIM);bar.setProgress(activity.wallpaperDim);bar.setContentDescription("Kegelapan wallpaper");bar.setMinimumHeight(dp(48));
+                bar.setProgressTintList(ColorStateList.valueOf(accent()));bar.setThumbTintList(ColorStateList.valueOf(accent()));bar.setProgressBackgroundTintList(ColorStateList.valueOf(palette().stroke));
+                bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                    boolean tracking;
+                    // TalkBack and arrow keys change the value without start/stop tracking callbacks.
+                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){level.setText("Kegelapan "+value+"%");shown.setDim(value);if(activity.backdrop!=null&&activity.backdrop.bitmap()==activity.wallpaperBitmap)activity.backdrop.setDim(value);if(fromUser&&!tracking)save(value);}
+                    @Override public void onStartTrackingTouch(SeekBar b){tracking=true;}
+                    @Override public void onStopTrackingTouch(SeekBar b){tracking=false;save(b.getProgress());}
+                    private void save(int value){activity.wallpaperDim=WallpaperPolicy.clampDim(value);activity.prefs.edit().putInt("wallpaper_dim",activity.wallpaperDim).apply();activity.invalidateHome();}
+                });
+                wall.addView(bar,lp(MATCH,WRAP));
+                wall.addView(toggle("Tampilkan di Drawer",activity.wallpaperInDrawer,(b,v)->{activity.wallpaperInDrawer=v;activity.prefs.edit().putBoolean("wallpaper_drawer",v).apply();activity.invalidateDrawer();}),lp(MATCH,WRAP));
+            }
+            settingRow(wall,activity.photoSaved?"Ganti gambar":"Pilih gambar","Dari galeri; disalin ke penyimpanan Dot saja",activity.wallpapers::pickWallpaper);
+            if(activity.photoSaved)settingRow(wall,"Hapus wallpaper",WallpaperPolicy.backdrop(-1,false,activity.themeMode)==WallpaperPolicy.BACKDROP_SKY?"Kembali ke langit":"Kembali ke warna tema",activity.wallpapers::removeWallpaper);
+            wall.addView(text("Berlaku di Home. Wallpaper sistem dan live wallpaper tidak dipakai. Naikkan kegelapan jika teks sulit dibaca.",12,MUTE,false));
+        }else{
+            String kept=activity.photoSaved?" Foto Anda tetap tersimpan untuk Foto saya.":"";
+            wall.addView(text(mode==WallpaperPolicy.BACKDROP_SKY?"Langit "+LauncherPalette.NAMES[activity.themeMode]+" digambar sekali, tanpa animasi, di Home dan Drawer."+kept:"Home dan Drawer memakai warna dasar tema."+kept,12,MUTE,false));
+        }
+        LinearLayout decor=settingsCard(body,"HIASAN");
+        gap(decor,6);decor.addView(choices("Hiasan",Decor.NAMES,activity.decor(),this::selectDecor),lp(MATCH,48));gap(decor,10);
+        decor.addView(text("Folder planet, Dock bercahaya, slot bintang dan A–Z rasi bintang.",12,MUTE,false));
+        LinearLayout packs=settingsCard(body,"ICON PACK");
+        IconPack active=activity.iconPack;String activeName="Ikon bawaan aplikasi";
+        if(active!=null){try{activeName=activity.getPackageManager().getApplicationLabel(activity.getPackageManager().getApplicationInfo(active.pkg,0)).toString();}catch(PackageManager.NameNotFoundException e){activeName="Tidak terpasang · memakai ikon bawaan";}}
+        settingRow(packs,"Pilih icon pack",activeName,this::chooseIconPack);
+        LinearLayout motions=settingsCard(body,"GERAKAN");
+        gap(motions,6);motions.addView(text("Gaya gerak",16,WHITE,true));gap(motions,10);
+        motions.addView(choices("Gaya gerak",MotionStyle.NAMES,activity.motionStyle,this::selectMotion),lp(MATCH,48));gap(motions,8);
+        motions.addView(text("Lembut terasa lebih pelan dan mengayun, Cepat lebih sigap. Berlaku untuk perpindahan layar, panel, folder dan Dock.",12,MUTE,false));
+        motions.addView(toggle("Gerakan halus (refresh tinggi)",activity.smoothMotion,(b,v)->{activity.smoothMotion=v;activity.prefs.edit().putBoolean("smooth_motion",v).apply();if(!v)activity.applyRefreshRate(0);}),lp(MATCH,WRAP));
+        motions.addView(text("Meminta refresh rate tertinggi pada resolusi layar saat ini selama layar disentuh hingga 3 detik sesudahnya, dan selama panel terbuka. Nonaktif otomatis saat hemat baterai atau animasi dikurangi. Sistem bisa mengabaikan permintaan ini.",12,MUTE,false));
+        motions.addView(toggle("Parallax latar",activity.parallaxEnabled,(b,v)->{activity.parallaxEnabled=v;activity.prefs.edit().putBoolean("parallax",v).apply();activity.wallpapers.refreshParallaxZoom();}),lp(MATCH,WRAP));
+        motions.addView(text("Foto atau langit ikut bergeser pelan saat layar digeser. Gambar diperbesar 6% agar tepinya tidak terlihat; tidak diperbesar saat animasi dikurangi atau hemat baterai.",12,MUTE,false));
+        motions.addView(toggle("Kurangi animasi launcher",activity.reduceMotion,(b,v)->{activity.reduceMotion=v;activity.prefs.edit().putBoolean("reduce_motion",v).apply();if(v)activity.resetMotion(activity.screen);activity.invalidateBoth();activity.wallpapers.refreshParallaxZoom();}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
+        motions.addView(toggle("Getaran sentuh",activity.haptics,(b,v)->{activity.haptics=v;activity.prefs.edit().putBoolean("haptics",v).apply();}),lp(MATCH,WRAP));
+        motions.addView(text("Mengikuti setelan getaran Android.",12,MUTE,false));
+    }
+    /** A segmented choice of names; each segment says what it chooses for TalkBack. */
+    private LinearLayout choices(String what,String[] names,int selected,java.util.function.IntConsumer choose){
+        LinearLayout track=segmentTrack();
+        for(int i=0;i<names.length;i++){final int value=i;TextView choice=segment(track,names[i],()->choose.accept(value));styleSegment(choice,selected==i);choice.setContentDescription(what+" "+names[i]);}
+        return track;
+    }
+    /** Foto saya without a photo opens the picker; the photo, once saved, sets Foto saya. */
+    private void selectBackdrop(int mode){
+        if(mode==activity.backdropMode())return;
+        if(mode==WallpaperPolicy.BACKDROP_PHOTO&&!activity.photoSaved){activity.wallpapers.pickWallpaper();return;}
+        activity.savedBackdrop=mode;activity.prefs.edit().putInt("backdrop_mode",mode).apply();activity.lookChanged();redisplaySettings();
+    }
+    private void selectDecor(int decor){
+        if(decor==activity.decor())return;
+        activity.savedDecor=decor;activity.prefs.edit().putInt("decor",decor).apply();activity.lookChanged();redisplaySettings();
+    }
+    /** Springs read the style when they start; pressScale keeps the lengths of the views it was given, so those are rebuilt. */
+    private void selectMotion(int style){
+        if(style==activity.motionStyle)return;
+        activity.motionStyle=MotionStyle.sanitize(style);activity.prefs.edit().putInt("motion_style",activity.motionStyle).apply();activity.invalidateBoth();redisplaySettings();
+    }
+    /** True while redisplaySettings draws the page again in place. */
+    private boolean redrawing;
     void redisplaySettings(){
-        int y=activity.settingsScroll==null?0:activity.settingsScroll.getScrollY();renderSettingsPage(activity.settingsPage,y);
+        int y=activity.settingsScroll==null?0:activity.settingsScroll.getScrollY();
+        redrawing=true;try{renderSettingsPage(activity.settingsPage,y);}finally{redrawing=false;}
     }
     private void chooseIconPack(){
         LinkedHashMap<String,String> installed=IconPack.installed(activity.getPackageManager());

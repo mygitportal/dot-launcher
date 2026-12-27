@@ -246,6 +246,11 @@ class Ui {
     }
     /** The feedback of a taken long press: on v, or on screenHost when the press took v off the screen (a screen switch, a closed popup). */
     final void longPressFeedback(View v){haptic(v!=null&&v.isAttachedToWindow()?v:activity.screenHost,Haptics.LONG_PRESS);}
+    /** A settings section: its title, then a card the rows go into. */
+    final LinearLayout settingsCard(LinearLayout body,String section){
+        if(section!=null&&!section.isEmpty()){TextView t=sectionTitle(section);t.setPadding(dp(4),0,0,0);body.addView(t);gap(body,8);}
+        LinearLayout group=vertical();group.setPadding(dp(16),dp(8),dp(16),dp(12));group.setBackground(rounded(card(),R_LG));body.addView(group,lp(MATCH,WRAP));gap(body,20);return group;
+    }
     final void settingRow(LinearLayout container,String title,String subtitle,Runnable action){
         LinearLayout row=horizontal();row.setPadding(0,dp(12),0,dp(12));row.setMinimumHeight(dp(56));LinearLayout words=vertical();words.addView(text(title,16,WHITE,false));gap(words,4);TextView small=text(subtitle,13,MUTE,false);small.setMaxLines(2);words.addView(small);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.rightMargin=dp(8);row.addView(words,wp);row.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));row.setContentDescription(title+". "+subtitle);press(row,R_SM,action);container.addView(row,lp(MATCH,WRAP));
     }

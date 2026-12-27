@@ -7,7 +7,8 @@ import android.widget.TextClock;
 
 /** Original 5x7 dot glyphs. TextClock supplies time, locale, accessibility and lifecycle. */
 final class DotMatrixClock extends TextClock {
-    private static final int[][] DIGITS={
+    /** 5x7 glyphs, one row per entry with the leftmost dot in bit 4. PackPreview draws the same digits. */
+    static final int[][] DIGITS={
         {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},
         {30,1,1,14,1,1,30},{2,6,10,18,31,2,2},{31,16,16,30,1,1,30},
         {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},
