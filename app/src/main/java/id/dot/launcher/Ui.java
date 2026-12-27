@@ -201,7 +201,26 @@ class Ui {
         int[][] states={new int[]{android.R.attr.state_checked},new int[]{}};
         sw.setThumbTintList(new ColorStateList(states,new int[]{accent(),secondary()}));
         sw.setTrackTintList(new ColorStateList(states,new int[]{DockLayout.opaqueBlend(accent(),card(),45),palette().stroke}));sw.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
-        sw.setOnCheckedChangeListener(listener);return sw;
+        // The state above is set before the listener, so building or rebuilding a page never vibrates. A listener that refuses
+        // the change sets the switch back from inside its own call; that nested change and the refused one stay silent.
+        final boolean[] inside={false};
+        sw.setOnCheckedChangeListener((b,on)->{
+            if(inside[0]){listener.onCheckedChanged(b,on);return;}
+            inside[0]=true;
+            try{listener.onCheckedChanged(b,on);}finally{inside[0]=false;}
+            // Feedback follows the new setting, so turning Getaran sentuh on is felt. A listener may have rebuilt the page.
+            if(b.isChecked()==on)haptic(b.isAttachedToWindow()?b:activity.screenHost,on?Haptics.TOGGLE_ON:Haptics.TOGGLE_OFF);
+        });
+        return sw;
+    }
+    /**
+     * Touch feedback for a Haptics event on v. Nothing when Getaran sentuh is off, v is null or the event has no constant on
+     * this Android. Android's own touch-feedback setting still applies: FLAG_IGNORE_GLOBAL_SETTING is never passed.
+     */
+    final void haptic(View v,int event){
+        if(v==null||!activity.haptics)return;
+        int constant=Haptics.constant(event,android.os.Build.VERSION.SDK_INT);
+        if(constant!=Haptics.NONE)v.performHapticFeedback(constant);
     }
     final void settingRow(LinearLayout container,String title,String subtitle,Runnable action){
         LinearLayout row=horizontal();row.setPadding(0,dp(12),0,dp(12));row.setMinimumHeight(dp(56));LinearLayout words=vertical();words.addView(text(title,16,WHITE,false));gap(words,4);TextView small=text(subtitle,13,MUTE,false);small.setMaxLines(2);words.addView(small);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.rightMargin=dp(8);row.addView(words,wp);row.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));row.setContentDescription(title+". "+subtitle);press(row,R_SM,action);container.addView(row,lp(MATCH,WRAP));

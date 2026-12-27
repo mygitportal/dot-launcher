@@ -41,9 +41,10 @@ final class HomePages {
             if(!show&&!marks)return;
             marks=show;mark=drawable;markSize=size;used=occupied==null?new boolean[0]:occupied;invalidate();
         }
-        void setHighlight(int x,int y,int spanX,int spanY,int kind){
-            if(hx==x&&hy==y&&hsx==spanX&&hsy==spanY&&style==kind)return;
-            hx=x;hy=y;hsx=spanX;hsy=spanY;style=kind;invalidate();
+        /** False when this footprint was already shown. */
+        boolean setHighlight(int x,int y,int spanX,int spanY,int kind){
+            if(hx==x&&hy==y&&hsx==spanX&&hsy==spanY&&style==kind)return false;
+            hx=x;hy=y;hsx=spanX;hsy=spanY;style=kind;invalidate();return true;
         }
         void clearHighlight(){if(hx>=0){hx=-1;invalidate();}}
         @Override protected void onMeasure(int widthSpec,int heightSpec){
@@ -134,10 +135,11 @@ final class HomePages {
      * and lists inside keep working, and after the long press the widget gets a cancel.
      */
     static final class Hold extends FrameLayout {
+        /** Runs when the long press fires. This timer is not the framework's, so onHold gives the long-press feedback (Ui.haptic). */
         Runnable onHold;
         private boolean fired,editing;private float downX,downY;private final int slop;
         private View[] overlays=new View[0];private Drawable outline;
-        private final Runnable fire=()->{fired=true;performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);if(onHold!=null)onHold.run();};
+        private final Runnable fire=()->{fired=true;if(onHold!=null)onHold.run();};
         Hold(Context context){super(context);slop=ViewConfiguration.get(context).getScaledTouchSlop();}
         /** Controls shown in edit mode (resize handles, menu) with an outline; a touch that starts on one is no long press. */
         void setOverlays(Drawable frame,View... views){outline=frame;overlays=views;applyEditing();}

@@ -158,6 +158,8 @@ final class SettingsScreen extends Ui {
             motions.addView(toggle("Parallax latar",activity.parallaxEnabled,(b,v)->{activity.parallaxEnabled=v;activity.prefs.edit().putBoolean("parallax",v).apply();activity.wallpapers.refreshParallaxZoom();}),lp(MATCH,WRAP));
             motions.addView(text("Wallpaper atau langit Kosmos ikut bergeser pelan saat layar digeser. Gambar diperbesar 6% agar tepinya tidak terlihat; tidak diperbesar saat animasi dikurangi atau hemat baterai.",12,MUTE,false));
             motions.addView(toggle("Kurangi animasi launcher",activity.reduceMotion,(b,v)->{activity.reduceMotion=v;activity.prefs.edit().putBoolean("reduce_motion",v).apply();if(v)activity.resetMotion(activity.screen);activity.invalidateBoth();activity.wallpapers.refreshParallaxZoom();}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
+            motions.addView(toggle("Getaran sentuh",activity.haptics,(b,v)->{activity.haptics=v;activity.prefs.edit().putBoolean("haptics",v).apply();}),lp(MATCH,WRAP));
+            motions.addView(text("Mengikuti setelan getaran Android.",12,MUTE,false));
         }else if(activity.settingsPage==4){
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
             if(activity.gridHome.active())settingRow(appsCard,"Widget Home","Tambah widget; ubah ukuran atau hapus di mode edit Home",activity.gridHome::pickWidget);
