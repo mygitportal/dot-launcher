@@ -190,7 +190,7 @@ final class SettingsScreen extends Ui {
         if(activity.themeMode==LauncherPalette.MONO)themes.addView(toggle("Ikon monokrom",activity.monoIcons,(b,v)->{activity.monoIcons=v;activity.prefs.edit().putBoolean("mono_icons",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
         LinearLayout wall=settingsCard(body,"LATAR");
         int mode=activity.backdropMode();
-        gap(wall,6);wall.addView(choices("Latar",WallpaperPolicy.BACKDROP_NAMES,mode,this::selectBackdrop),lp(MATCH,48));gap(wall,10);
+        gap(wall,6);wall.addView(choices("Latar",WallpaperPolicy.BACKDROP_LABELS,WallpaperPolicy.BACKDROP_NAMES,mode,this::selectBackdrop),lp(MATCH,48));gap(wall,10);
         if(mode==WallpaperPolicy.BACKDROP_PHOTO){
             if(activity.wallpaperBitmap!=null){
                 View preview=new View(activity);final WallpaperDrawable shown=new WallpaperDrawable(activity.wallpaperBitmap,activity.wallpaperDim);preview.setBackground(shown);
@@ -237,9 +237,11 @@ final class SettingsScreen extends Ui {
         motions.addView(text("Mengikuti setelan getaran Android.",12,MUTE,false));
     }
     /** A segmented choice of names; each segment says what it chooses for TalkBack. */
-    private LinearLayout choices(String what,String[] names,int selected,java.util.function.IntConsumer choose){
+    private LinearLayout choices(String what,String[] names,int selected,java.util.function.IntConsumer choose){return choices(what,names,names,selected,choose);}
+    /** The same with shorter labels on the segments; TalkBack reads the full names. */
+    private LinearLayout choices(String what,String[] labels,String[] names,int selected,java.util.function.IntConsumer choose){
         LinearLayout track=segmentTrack();
-        for(int i=0;i<names.length;i++){final int value=i;TextView choice=segment(track,names[i],()->choose.accept(value));styleSegment(choice,selected==i);choice.setContentDescription(what+" "+names[i]);}
+        for(int i=0;i<names.length;i++){final int value=i;TextView choice=segment(track,labels[i],()->choose.accept(value));styleSegment(choice,selected==i);choice.setContentDescription(what+" "+names[i]);}
         return track;
     }
     /** Foto saya without a photo opens the picker; the photo, once saved, sets Foto saya unless another Latar is chosen meanwhile. */

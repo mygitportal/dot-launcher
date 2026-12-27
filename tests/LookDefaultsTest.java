@@ -15,6 +15,11 @@ public final class LookDefaultsTest {
         check(Decor.PLAIN==0&&Decor.COSMIC==1&&Decor.NAMES.length==2&&Decor.NAMES[0].equals("Polos")&&Decor.NAMES[1].equals("Kosmik"),"Hiasan values and names");
         check(WallpaperPolicy.BACKDROP_THEME==0&&WallpaperPolicy.BACKDROP_SKY==1&&WallpaperPolicy.BACKDROP_PHOTO==2,"Latar values");
         check(java.util.Arrays.equals(WallpaperPolicy.BACKDROP_NAMES,new String[]{"Warna tema","Langit","Foto saya"}),"Latar names");
+        // The segments show short labels so three fit at font scale 1.5; TalkBack and the pack summary keep the names.
+        check(java.util.Arrays.equals(WallpaperPolicy.BACKDROP_LABELS,new String[]{"Warna","Langit","Foto"}),"Latar segment labels");
+        for(int i=0;i<WallpaperPolicy.BACKDROP_NAMES.length;i++)check(WallpaperPolicy.BACKDROP_NAMES[i].startsWith(WallpaperPolicy.BACKDROP_LABELS[i]),"the spoken name starts with the label "+i);
+        String settingsCode=read("app/src/main/java/id/dot/launcher/SettingsScreen.java");
+        check(settingsCode.contains("choices(\"Latar\",WallpaperPolicy.BACKDROP_LABELS,WallpaperPolicy.BACKDROP_NAMES,mode,this::selectBackdrop)")&&settingsCode.contains("choice.setContentDescription(what+\" \"+names[i]);"),"Latar segments show the labels and speak the names");
 
         for(int p=0;p<palettes;p++){
             boolean space=LauncherPalette.cosmic(p);

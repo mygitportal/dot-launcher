@@ -114,7 +114,7 @@ final class ThemePackSettings extends Ui {
         });
         scroll.setOnScrollChangeListener((v,x,y,ox,oy)->rowScroll=x);
         startClock();
-        if(active==null){TextView custom=text("Kustom · tema, jam atau latar sudah diubah",13,MUTE,false);custom.setPadding(dp(2),dp(6),dp(2),dp(4));group.addView(custom,lp(MATCH,WRAP));}
+        if(active==null){TextView custom=text("Kustom · tidak sama persis dengan paket mana pun",13,MUTE,false);custom.setPadding(dp(2),dp(6),dp(2),dp(4));group.addView(custom,lp(MATCH,WRAP));}
         ThemePacks.Undo undo=snapshot();
         if(undo!=null)settingRow(group,"Kembalikan tampilan sebelumnya","Warna, jam, latar, Dock, hiasan dan gerak seperti sebelumnya",this::undo);
     }

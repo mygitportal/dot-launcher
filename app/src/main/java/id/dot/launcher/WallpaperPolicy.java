@@ -7,6 +7,8 @@ final class WallpaperPolicy {
     /** Latar (pref backdrop_mode): the theme colour, the generated sky or the picked photo. Stored, so only append. */
     static final int BACKDROP_THEME=0,BACKDROP_SKY=1,BACKDROP_PHOTO=2;
     static final String[] BACKDROP_NAMES={"Warna tema","Langit","Foto saya"};
+    /** The Latar segments: short enough for three to fit at large font scales. TalkBack still reads BACKDROP_NAMES. */
+    static final String[] BACKDROP_LABELS={"Warna","Langit","Foto"};
     /**
      * Without a saved choice: the photo when one was picked, else the sky on a space palette, else the theme colour.
      * That is what Dot showed before the setting existed.

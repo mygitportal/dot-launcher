@@ -146,7 +146,7 @@ public final class ThemePacksTest {
         check(written.equals(expected),"apply writes "+written);
         check(!ui.contains("delete(")&&!ui.contains("removeWallpaper"),"a pack keeps the photo file");
         check(ui.contains("if(value==null)edit.remove(key)")&&ui.contains("remove(\"pack_undo\")"),"undo removes absent keys and the snapshot");
-        check(ui.contains("\"Foto wallpaper Anda tidak dihapus.\"")&&ui.contains("\"Kustom · tema, jam atau latar sudah diubah\"")&&ui.contains("settingRow(group,\"Kembalikan tampilan sebelumnya\",")&&ui.contains("\", dipakai\""),"sheet and card texts");
+        check(ui.contains("\"Foto wallpaper Anda tidak dihapus.\"")&&ui.contains("\"Kustom · tidak sama persis dengan paket mana pun\"")&&!ui.contains("sudah diubah")&&ui.contains("settingRow(group,\"Kembalikan tampilan sebelumnya\",")&&ui.contains("\", dipakai\""),"sheet and card texts");
         check(ui.contains("ThemePacks.undoAfterApply(pack,active(),kept instanceof String?(String)kept:null,before)"),"apply keeps a snapshot of the user's own look");
 
         // Tampilan: PAKET TEMA first, then WARNA, LATAR, HIASAN, ICON PACK and GERAKAN; the old titles are gone.
