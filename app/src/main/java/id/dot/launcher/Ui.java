@@ -106,8 +106,15 @@ class Ui {
     /** Bottom sheet that springs in, follows a downward drag on its top bar and slides out on close. */
     final class SheetDialog extends Dialog {
         View box;boolean closing,popup;float originX,originY;Runnable onClose;
+        /** API 34+: this sheet's predictive back, registered while it is started. */
+        private BackNavigation.Sheet back;
         SheetDialog(){super(activity);}
-        @Override protected void onStart(){super.onStart();activity.endBackPreview();}
+        @Override protected void onStart(){
+            super.onStart();activity.endBackPreview();
+            // After super.onStart(): Dialog registers its own default there, and this one must sit above it.
+            if(android.os.Build.VERSION.SDK_INT>=34&&back==null)try{back=new BackNavigation.Sheet(activity,this);}catch(RuntimeException e){android.util.Log.w("DotLauncher","Sheet back unavailable",e);}
+        }
+        @Override protected void onStop(){if(back!=null){back.unregister();back=null;}super.onStop();}
         @Override public void cancel(){
             if(closing)return;
             if(box==null||!isShowing()||!activity.motionEnabled()){super.cancel();return;}

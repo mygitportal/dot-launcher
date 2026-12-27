@@ -15,8 +15,9 @@ import android.window.OnBackInvokedDispatcher;
  * Back on API 33+, where the manifest opts in to OnBackInvokedCallback and the platform no longer calls onBackPressed or
  * sends KEYCODE_BACK. One callback on the activity's dispatcher runs MainActivity.handleBack. On API 34+ it is an
  * OnBackAnimationCallback: leaving Settings or the Drawer, activity.root follows the gesture as a shrinking, rounded card
- * over the screen it goes back to, and a commit swaps the card for a short entrance of that screen. MainActivity
- * creates this class on API 33+ only; the API 33 and 34 types appear nowhere else, and the API 34 ones only in Api34.
+ * over the screen it goes back to, and a commit swaps the card for a short entrance of that screen. Sheets register
+ * their own callback (Sheet). MainActivity creates this class on API 33+ only and Ui creates Sheet on API 34+ only;
+ * the API 33 and 34 types appear nowhere else, and the API 34 ones only in Api34.
  */
 final class BackNavigation {
     private final MainActivity activity;
@@ -155,6 +156,70 @@ final class BackNavigation {
         ValueAnimator a=ValueAnimator.ofFloat(from,0f);a.setDuration(curve.durationMs());a.setInterpolator(curve::interpolate);return a;
     }
 
+    /**
+     * A sheet's own callback (API 34+) on the dialog's dispatcher, registered after Dialog.onStart so it is above
+     * Dialog's default. The gesture scales the sheet toward 0.9, a bottom sheet anchored at its bottom centre and a popup
+     * around its centre; a commit runs the sheet's cancel() animation from there, a cancel springs back. Only scale and
+     * pivot change, so the bar's drag and the open and close animations (translation, alpha) are never interrupted.
+     */
+    static final class Sheet {
+        private final MainActivity activity;private final Ui.SheetDialog dialog;private final OnBackInvokedCallback callback;private final float density;
+        /** active: this gesture scales the sheet; changed: scale or pivot differ from rest because of it. */
+        private boolean active,changed;private float amount;private ValueAnimator settle;
+        Sheet(MainActivity activity,Ui.SheetDialog dialog){
+            this.activity=activity;this.dialog=dialog;density=activity.getResources().getDisplayMetrics().density;
+            callback=Api34.sheet(this);
+            dialog.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
+        }
+        /** Dialog.onStop: the sheet is going away. */
+        void unregister(){
+            active=false;stop();rest();
+            try{dialog.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(callback);}catch(RuntimeException ignored){}
+        }
+        void started(){
+            stop();rest();
+            View box=dialog.box;
+            // An open or close animation that scales (the popup's) is left alone; the sheet just closes on commit.
+            active=box!=null&&dialog.isShowing()&&!dialog.closing&&activity.motionEnabled()&&box.getWidth()>0&&box.getHeight()>0&&box.getScaleX()==1f&&box.getScaleY()==1f;
+        }
+        void progressed(float progress){
+            if(!active)return;
+            if(dialog.closing||!dialog.isShowing()){active=false;return;}
+            float a=BackProgress.amount(progress);
+            if(changed||a>=BackProgress.MIN_AMOUNT)apply(a);
+        }
+        void cancelled(){
+            if(!active)return;
+            active=false;stop();
+            if(amount<=0f||dialog.closing){rest();return;}
+            final ValueAnimator spring=BackNavigation.spring(amount,.9f,500);
+            spring.addUpdateListener(x->{
+                if(settle!=x)return;
+                // A close that starts meanwhile animates from wherever the sheet is.
+                if(dialog.closing||!dialog.isShowing()){stop();return;}
+                apply(Math.max(0f,(float)x.getAnimatedValue()));
+            });
+            spring.addListener(new AnimatorListenerAdapter(){@Override public void onAnimationEnd(Animator x){if(settle==x){settle=null;rest();}}});
+            settle=spring;spring.start();
+        }
+        void invoked(){
+            active=false;stop();
+            if(dialog.isShowing()&&!dialog.closing)dialog.cancel();
+        }
+        private void apply(float a){
+            View box=dialog.box;
+            if(!changed){changed=true;if(!dialog.popup){box.setPivotX(box.getWidth()/2f);box.setPivotY(BackProgress.sheetPivotY(box.getHeight(),density));}}
+            amount=a;float s=BackProgress.scale(a);box.setScaleX(s);box.setScaleY(s);
+        }
+        private void stop(){ValueAnimator s=settle;settle=null;if(s!=null)s.cancel();}
+        /** Undoes this gesture's scale and pivot, unless the sheet is closing: its animation goes on from the current scale. */
+        private void rest(){
+            View box=dialog.box;amount=0;
+            if(!changed||box==null||dialog.closing)return;
+            changed=false;box.setScaleX(1f);box.setScaleY(1f);if(!dialog.popup)box.resetPivot();
+        }
+    }
+
     /** The API 34 callback types. Nothing here is loaded below API 34. */
     private static final class Api34 {
         private Api34(){}
@@ -164,6 +229,14 @@ final class BackNavigation {
                 @Override public void onBackProgressed(BackEvent e){back.progressed(e.getProgress(),e.getTouchY());}
                 @Override public void onBackCancelled(){back.cancelled();}
                 @Override public void onBackInvoked(){back.invoked();}
+            };
+        }
+        static OnBackInvokedCallback sheet(final Sheet sheet){
+            return new OnBackAnimationCallback(){
+                @Override public void onBackStarted(BackEvent e){sheet.started();}
+                @Override public void onBackProgressed(BackEvent e){sheet.progressed(e.getProgress());}
+                @Override public void onBackCancelled(){sheet.cancelled();}
+                @Override public void onBackInvoked(){sheet.invoked();}
             };
         }
     }
