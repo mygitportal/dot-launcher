@@ -56,9 +56,14 @@ public final class SettingsIndexTest {
         // SettingsScreen, hub: a search result row shows the label of the indexed entry it opens.
         DYNAMIC.put("result.label","search result rows");
     }
-    /** The row helpers and which argument is the title: settingRow(container,title,..), toggle(title,..), settingsCard(body,title), choices(title,..), slider(title,..). */
-    private static final String[] HELPERS={"settingRow","toggle","settingsCard","choices","slider"};
-    private static final int[] TITLE_ARG={1,0,1,0,0};
+    /**
+     * The row helpers and which argument is the title: settingRow(container,title,..), toggle(title,..),
+     * settingsCard(body,title), choices(title,..), slider(title,..), sectionTitle(title) (MODEL JAM starts with one).
+     */
+    private static final String[] HELPERS={"settingRow","toggle","settingsCard","choices","slider","sectionTitle"};
+    private static final int[] TITLE_ARG={1,0,1,0,0,0};
+    /** A bold 16 sp text over a control is a row title too (Kolom grid, Gaya gerak). */
+    private static final Pattern TITLE_TEXT=Pattern.compile("(?<![\\w.])text\\((\"(?:[^\"\\\\]|\\\\.)+\"),16,WHITE,true\\)");
     private static final Pattern LITERAL=Pattern.compile("\"(?:[^\"\\\\]|\\\\.)*\"");
     private static final Pattern TERNARY=Pattern.compile("[^\"]*\\?\\s*(\"(?:[^\"\\\\]|\\\\.)*\")\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\")");
     private static final Pattern DECLARATION=Pattern.compile("[A-Za-z_][\\w.]*(?:\\[\\])?\\s+[A-Za-z_]\\w*");
@@ -208,6 +213,7 @@ public final class SettingsIndexTest {
                     check(DYNAMIC.containsKey(arg),file+": "+HELPERS[h]+"("+arg+"...) has a title that is not a literal: index it, or add it to DYNAMIC with a comment");
                     dynamicSeen.add(arg);
                 }
+                if(rows){Matcher bold=TITLE_TEXT.matcher(code);while(bold.find())titles.add(unquote(bold.group(1)));}
                 if(rows)sources.put(file,code);
             }
         }
@@ -229,6 +235,45 @@ public final class SettingsIndexTest {
         }
         for(String title:COMPOSED.keySet())check(indexed(title),"composed title indexed: "+title);
         check(LauncherPalette.NAMES[LauncherPalette.PHOTO].equals("Dari foto"),"the Dari foto row's name");
+        // Each entry is built on its own page: its title is in the code of that page, not only somewhere in Settings.
+        String screen=sources.get("SettingsScreen.java"),packCode=sources.get("ThemePackSettings.java"),gridCode=sources.get("HomeGridScreen.java"),lookCode=sources.get("LookPreviews.java");
+        int six=screen.indexOf("}else if(activity.settingsPage==6){");
+        Map<Integer,String> pageCode=new HashMap<>();
+        pageCode.put(1,between(screen,"}else if(activity.settingsPage==1){","}else if(activity.settingsPage==2){")+member(gridCode,"void settingsRows(LinearLayout card){")+member(lookCode,"DockPreview dockStrip(LinearLayout group){"));
+        pageCode.put(2,between(screen,"}else if(activity.settingsPage==2){","}else if(activity.settingsPage==3){"));
+        pageCode.put(3,member(screen,"private void tampilan(LinearLayout body){")+member(screen,"private void fillPhotoRow(LinearLayout row){")+member(packCode,"void card(LinearLayout body,boolean redraw){")+member(lookCode,"void card(LinearLayout body){"));
+        pageCode.put(4,between(screen,"}else if(activity.settingsPage==4){","}else if(activity.settingsPage==6){"));
+        pageCode.put(6,between(screen,"}else if(activity.settingsPage==6){","\n        }else{\n"));
+        pageCode.put(5,screen.substring(screen.indexOf("\n        }else{\n",six),screen.indexOf("gap(body,8);sc.addView(body);",six)));
+        check(between(screen,"}else if(activity.settingsPage==3){","}else if(activity.settingsPage==4){").trim().equals("tampilan(body);"),"Tampilan is built by tampilan()");
+        for(SettingsIndex.Entry e:ALL){
+            if(e.kind==SettingsIndex.PAGE)continue;
+            String code=pageCode.get(e.page);
+            for(String text:allTitles(e))check(builds(code,e,text),e.title+" is built on "+SettingsIndex.PAGES[e.page]+": "+text);
+        }
+        // The mode notes: a row needing an ON_ bit is built under that mode's condition on its page, and every row built
+        // under such a condition needs the bit. Foto saya's photo loaded implies one is saved.
+        Object[][] guards={{SettingsIndex.ON_KLASIK,new String[]{"if(klasik)"}},{SettingsIndex.ON_GRID,new String[]{"if(active()){"}},
+            {SettingsIndex.ON_MONO,new String[]{"if(activity.themeMode==LauncherPalette.MONO)"}},{SettingsIndex.ON_FOTO,new String[]{"if(mode==WallpaperPolicy.BACKDROP_PHOTO){"}},
+            {SettingsIndex.ON_SAVED,new String[]{"if(activity.photoSaved)","if(activity.wallpaperBitmap!=null){"}},{SettingsIndex.ON_LOADED,new String[]{"if(activity.wallpaperBitmap!=null){"}},
+            {SettingsIndex.ON_UNDO,new String[]{"if(undo!=null)"}}};
+        int bits=0;
+        for(Object[] guard:guards){
+            int bit=(Integer)guard[0];bits|=bit;
+            List<String> regions=new ArrayList<>();
+            for(String code:pageCode.values())for(String condition:(String[])guard[1])regions.addAll(guarded(code,condition));
+            check(!regions.isEmpty(),"a condition for ON_ bit "+bit);
+            for(SettingsIndex.Entry e:ALL){
+                if((e.needs&bit)==0)continue;
+                boolean under=false;for(String region:regions)under|=builds(region,e,e.title);
+                check(under,e.title+" is built under its mode's condition, bit "+bit);
+            }
+            for(String region:regions)for(int h=0;h<HELPERS.length;h++)for(List<String> call:calls(region,HELPERS[h])){
+                if(call.size()<=TITLE_ARG[h])continue;
+                for(String title:literals(call.get(TITLE_ARG[h]))){SettingsIndex.Entry e=byTitle(title);check(e!=null&&(e.needs&bit)!=0,title+" is built under bit "+bit+" without that note");}
+            }
+        }
+        check(bits==SettingsIndex.ALL,"every ON_ bit has its condition");
         // The page names are SettingsScreen's own.
         Matcher pages=Pattern.compile("PAGE_TITLES=\\{([^}]*)\\}").matcher(sources.get("SettingsScreen.java"));
         check(pages.find(),"PAGE_TITLES found");
@@ -282,6 +327,60 @@ public final class SettingsIndexTest {
         int b=code.indexOf("\n    }",a);if(b<0)throw new AssertionError("no end of "+head);
         return code.substring(a,b);
     }
+    /** The text between the first from and the next to after it. */
+    private static String between(String code,String from,String to){
+        int a=code.indexOf(from);if(a<0)throw new AssertionError("missing "+from);
+        int b=code.indexOf(to,a+from.length());if(b<0)throw new AssertionError("missing "+to+" after "+from);
+        return code.substring(a+from.length(),b);
+    }
+    /** The member that starts with head, through its closing brace. */
+    private static String member(String code,String head){
+        int a=code.indexOf(head);if(a<0)throw new AssertionError("missing "+head);
+        int open=code.indexOf('{',a),depth=0;
+        for(int i=open;i<code.length();i++){
+            char c=code.charAt(i);
+            if(c=='"'||c=='\''){i=literalEnd(code,i);continue;}
+            if(c=='{')depth++;else if(c=='}'&&--depth==0)return code.substring(a,i+1);
+        }
+        throw new AssertionError("unclosed "+head);
+    }
+    /** What condition guards in code: the block it opens (it ends with a brace), or the one statement after it. */
+    private static List<String> guarded(String code,String condition){
+        List<String> found=new ArrayList<>();
+        for(int at=code.indexOf(condition);at>=0;at=code.indexOf(condition,at+1)){
+            int start=at+condition.length(),depth=condition.endsWith("{")?1:0;
+            for(int i=start;i<code.length();i++){
+                char c=code.charAt(i);
+                if(c=='"'||c=='\''){i=literalEnd(code,i);continue;}
+                if(c=='{'||c=='(')depth++;
+                else if(c=='}'||c==')'){if(--depth==0&&condition.endsWith("{")){found.add(code.substring(start,i));break;}}
+                else if(c==';'&&depth==0){found.add(code.substring(start,i));break;}
+            }
+        }
+        return found;
+    }
+    /** The entry's title and its other titles. */
+    private static List<String> allTitles(SettingsIndex.Entry e){List<String> t=new ArrayList<>();t.add(e.title);t.addAll(Arrays.asList(e.also));return t;}
+    /** Whether code builds text for e: as a literal, a slider's label before its value, its composed parts, or for a VIEW its description. */
+    private static boolean builds(String code,SettingsIndex.Entry e,String text){
+        if(code.contains("\""+text+"\"")||e.kind==SettingsIndex.SLIDER&&code.contains("\""+text+" \""))return true;
+        if(e.kind==SettingsIndex.VIEW)return code.contains("Look.dockDescription(");
+        if(!COMPOSED.containsKey(text))return false;
+        for(String part:COMPOSED.get(text))if(!code.contains(part))return false;
+        return true;
+    }
+    /** The string literals of an argument: one, both sides of a ternary, or none. */
+    private static List<String> literals(String arg){
+        List<String> out=new ArrayList<>();
+        if(LITERAL.matcher(arg).matches())out.add(unquote(arg));
+        else{Matcher choice=TERNARY.matcher(arg);if(choice.matches()){out.add(unquote(choice.group(1)));out.add(unquote(choice.group(2)));}}
+        return out;
+    }
+    /** The entry with this title, or one of its other titles; null when none. */
+    private static SettingsIndex.Entry byTitle(String title){
+        for(SettingsIndex.Entry e:ALL){if(e.title.equals(title))return e;for(String other:e.also)if(other.equals(title))return e;}
+        return null;
+    }
     /** code without comments, string and char literals kept. */
     private static String stripComments(String s){
         StringBuilder b=new StringBuilder(s.length());
@@ -300,10 +399,10 @@ public final class SettingsIndexTest {
         for(int j=i+1;j<s.length();j++){char c=s.charAt(j);if(c=='\\'){j++;continue;}if(c==quote||c=='\n')return j;}
         return s.length()-1;
     }
-    /** The arguments of each call to name( that is not on another object (x.name(), split at top-level commas. */
+    /** The arguments of each call to name(, also through the activity's parts (activity.ui.name(, ui.name(), split at top-level commas. */
     private static List<List<String>> calls(String code,String name){
         List<List<String>> found=new ArrayList<>();
-        Matcher m=Pattern.compile("(?<![\\w.])"+name+"\\(").matcher(code);
+        Matcher m=Pattern.compile("(?<![\\w.])(?:activity\\.\\w+\\.|ui\\.)?"+name+"\\(").matcher(code);
         while(m.find()){
             List<String> args=new ArrayList<>();StringBuilder arg=new StringBuilder();int depth=0;
             for(int i=m.end();i<code.length();i++){
