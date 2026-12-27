@@ -18,6 +18,11 @@ final class SettingsScreen extends Ui {
         if(activity.themeMode==theme)return;activity.themeMode=LauncherPalette.sanitize(theme);
         activity.prefs.edit().putInt("theme_mode",activity.themeMode).apply();activity.invalidateBoth();redisplaySettings();
     }
+    /** The installed versionName, or an empty label when the system cannot report it. Also used by SetupActivity. */
+    static String versionName(Context context){
+        try{String name=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;return name==null?"":name;}
+        catch(PackageManager.NameNotFoundException|RuntimeException unavailable){return "";}
+    }
     private static final String[] PAGE_TITLES={"Pengaturan","Home & Dock","App Drawer","Tampilan","Aplikasi & data","Sistem & performa","Jam"};
     private static final String[] PAGE_SUBTITLES={"Personalisasi launcher","Pintasan, search, dock dan cara membuka drawer","Tab, kategori, grid dan search","Tema, ikon dan gerakan","Widget, aplikasi tersembunyi, riwayat","Kompatibilitas, pengukuran dan diagnostik","Model jam dan tanggal di Home"};
     void showOptions(){
@@ -41,7 +46,8 @@ final class SettingsScreen extends Ui {
             LinearLayout banner=vertical();banner.setPadding(dp(20),dp(18),dp(20),dp(18));banner.setBackground(rounded(panel(),R_LG));
             SpannableString word=new SpannableString("dot.");word.setSpan(new android.text.style.ForegroundColorSpan(accent()),3,4,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             TextView mark=text("",28,WHITE,true);mark.setText(word);banner.addView(mark);gap(banner,8);
-            banner.addView(text("Versi 3.9 beta · Native Android · Offline",13,MUTE,false));gap(banner,4);
+            String version=versionName(activity);
+            banner.addView(text((version.isEmpty()?"":"Versi "+version+" · ")+"Native Android · Offline",13,MUTE,false));gap(banner,4);
             banner.addView(text((activity.appsLoaded?activity.apps.size()+" aplikasi":"Memuat aplikasi…")+" · Tema "+(new String[]{"Midnight","Forest","Dot Mono","AMOLED","Kosmos"}[LauncherPalette.sanitize(activity.themeMode)]),13,MUTE,false));
             body.addView(banner,lp(MATCH,WRAP));gap(body,20);
             int[] icons={0,R.drawable.ic_home,R.drawable.ic_apps,R.drawable.ic_palette,R.drawable.ic_layers,R.drawable.ic_tune,R.drawable.ic_clock};
@@ -200,7 +206,8 @@ final class SettingsScreen extends Ui {
             settingRow(perf,"Hasil pengukuran","Laporan frame time, scan dan cache",activity.diagnostics::showPerformanceReport);
             settingRow(perf,"Diagnostik katalog","Scan terakhir: "+activity.lastScanMillis+" ms · gagal beruntun: "+activity.scanFailures,()->dialog().setTitle("Katalog aplikasi").setMessage("Aplikasi: "+activity.apps.size()+"\nScan aktif: "+activity.loadingApps+"\nGagal beruntun: "+activity.scanFailures+"\nCache ikon: "+(activity.iconCache.size()/1024)+" KiB\nKatalog sebelumnya dipertahankan jika scan gagal.").setPositiveButton("Tutup",null).show());
             settingRow(perf,"Statistik buka aplikasi","Waktu dispatch ke Android, bukan cold-start aplikasi",()->dialog().setTitle("Dispatch launcher").setMessage(activity.launchStats.summary()).setPositiveButton("Tutup",null).show());
-            LinearLayout about=settingsCard(body,"TENTANG DOT");about.addView(text("Dot Launcher 3.9 beta · Native offline",15,WHITE,true));gap(about,8);
+            String version=versionName(activity);
+            LinearLayout about=settingsCard(body,"TENTANG DOT");about.addView(text("Dot Launcher "+(version.isEmpty()?"":version+" ")+"· Native offline",15,WHITE,true));gap(about,8);
             about.addView(text("Tanpa root, Accessibility service, iklan, usage access atau Internet. Panel Recents dan animasi sistem tetap dikontrol POCO / Android. Widget memerlukan persetujuan sistem.",13,MUTE,false));
         }
         gap(body,8);sc.addView(body);activity.screen.addView(sc,new LinearLayout.LayoutParams(MATCH,0,1));
