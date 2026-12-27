@@ -62,6 +62,8 @@ final class AppCatalog extends Ui {
         }
         if(missing.isEmpty())return;
         final ArrayList<String> packages=new ArrayList<>(missing.keySet());
+        // Every package event bumps iconGeneration; if one arrives before the removal, a reinstall may be in flight, so let the next scan decide.
+        final int generation=activity.iconGeneration;
         try{activity.loader.execute(()->{
             ArrayList<String> uninstalled=new ArrayList<>();
             for(String pkg:packages){
@@ -70,7 +72,8 @@ final class AppCatalog extends Ui {
                 catch(RuntimeException ignored){}
             }
             if(!uninstalled.isEmpty())activity.runOnUiThread(()->{
-                if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;
+                if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed||activity.iconGeneration!=generation)return;
+                try{
                 boolean drawerTouched=false,dockTouched=false;
                 for(String pkg:uninstalled){
                     if(activity.updatingPackages.contains(pkg))continue;
@@ -84,6 +87,7 @@ final class AppCatalog extends Ui {
                 if(dockTouched){activity.dockBar.saveDock();activity.drawerDataDirty=true;}
                 // The scan already rendered; show the removals now.
                 if((drawerTouched||dockTouched)&&activity.visible)activity.refreshVisible();
+                }catch(RuntimeException|LinkageError ex){activity.showFailure(ex);}
             });
         });}catch(RejectedExecutionException ignored){}
     }

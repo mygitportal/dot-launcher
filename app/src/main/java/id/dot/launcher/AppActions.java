@@ -99,19 +99,20 @@ final class AppActions extends Ui {
         for(int i=0;i<keys.size();i++){App app=activity.find(keys.get(i));labels[i]=app!=null?app.label:keys.get(i);checked[i]=true;}
         dialog().setTitle("Aplikasi tersembunyi").setMultiChoiceItems(labels,checked,(d,i,b)->checked[i]=b).setNegativeButton("Batal",null).setPositiveButton("Simpan",(d,w)->{for(int i=0;i<keys.size();i++)if(!checked[i])activity.hidden.remove(keys.get(i));activity.saveHidden();activity.drawerDataDirty=true;toast("Daftar tersembunyi diperbarui");}).show();
     }
+    private int shortcutRequest;
     private void showAppShortcuts(App a){
         try{
             LauncherApps service=activity.getSystemService(LauncherApps.class);
             if(service==null||!service.hasShortcutHostPermission()){toast("Jadikan Dot sebagai launcher default untuk menggunakan shortcut.");return;}
-            final int epoch=activity.workEpoch;
+            final int epoch=activity.workEpoch,request=++shortcutRequest;final View source=activity.root;
             activity.loader.execute(()->{
                 ArrayList<ShortcutInfo> items=new ArrayList<>();
                 try{
                     LauncherApps.ShortcutQuery q=new LauncherApps.ShortcutQuery().setPackage(a.component.getPackageName()).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC|LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST|LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
                     List<ShortcutInfo> result=service.getShortcuts(q,a.user);if(result!=null)for(ShortcutInfo item:result)if(item.isEnabled())items.add(item);
                 }catch(RuntimeException ignored){}
-                // Shown only if Dot is still visible and was not paused since the tap, like the widget picker.
-                activity.runOnUiThread(()->{if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed||!BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch))return;if(items.isEmpty()){toast("Aplikasi tidak menyediakan shortcut yang tersedia.");return;}
+                // Shown only for the latest request, on the same screen, while Dot is still visible and was not paused since the tap, like the widget picker.
+                activity.runOnUiThread(()->{if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed||!BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch)||request!=shortcutRequest||activity.root!=source)return;if(items.isEmpty()){toast("Aplikasi tidak menyediakan shortcut yang tersedia.");return;}
                     String[] names=new String[items.size()];for(int i=0;i<names.length;i++){CharSequence label=items.get(i).getShortLabel();names[i]=label==null?items.get(i).getId():label.toString();}
                     dialog().setTitle(a.label+" • Shortcut").setItems(names,(d,n)->{try{service.startShortcut(a.component.getPackageName(),items.get(n).getId(),null,null,a.user);activity.returnHomeOnResume=activity.drawer;}catch(RuntimeException ex){toast("Shortcut tidak bisa dibuka.");}}).show();
                 });
