@@ -44,6 +44,8 @@ final class ThemePacks {
             +" · "+dock+" · Hiasan "+lower(Decor.NAMES[p.decor])+" · Gerak "+lower(MotionStyle.NAMES[p.motion]);
     }
     private static String lower(String s){return s.toLowerCase(Locale.ROOT);}
+    /** The previews' clocks change when a minute starts: milliseconds from now until just after the next one does. */
+    static long untilNextMinute(long now){return 60_000L-Math.floorMod(now,60_000L)+20;}
 
     /** The snapshot an undo restores: the pack it was taken for and the seven raw values, null where the pref was absent. */
     static final class Undo {

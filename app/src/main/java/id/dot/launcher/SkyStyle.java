@@ -42,6 +42,14 @@ final class SkyStyle {
         this.innerOrbit=innerOrbit;this.outerOrbit=outerOrbit;this.dotColor=dotColor;this.dotRadius=dotRadius;this.dotX=dotX;this.dotY=dotY;this.onOrbit=onOrbit;this.limb=limb;
     }
     boolean orbits(){return innerOrbit!=0||outerOrbit!=0;}
+    /** Up to count round glows, the most opaque first (the earlier on a tie): a cheap stand-in while the sky is painted. */
+    Glow[] strongest(int count){
+        java.util.ArrayList<Glow> round=new java.util.ArrayList<>();
+        for(Glow g:glows)if(g.round())round.add(g);
+        // A stable sort, so equal glows keep their order.
+        java.util.Collections.sort(round,(a,b)->Integer.compare(b.color>>>24,a.color>>>24));
+        return round.subList(0,Math.max(0,Math.min(count,round.size()))).toArray(new Glow[0]);
+    }
     /** Where the dot sits in a width x height sky, in pixels. */
     float[] dot(float width,float height){return onOrbit?KosmosShapes.orbitPoint(width,height,KosmosShapes.PLANET_ANGLE):new float[]{width*dotX,height*dotY};}
 

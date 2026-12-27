@@ -78,6 +78,20 @@ public final class SkyStyleTest {
         float[] moon=mars.dot(1000,2000);check(moon[0]==1000*mars.dotX&&moon[1]==2000*mars.dotY,"moon placed by fractions");
 
         check(k.seed!=neb.seed&&k.seed!=mars.seed&&neb.seed!=mars.seed,"each space sky has its own stars");
+
+        // The stand-in while a pack preview's sky paints: the two most opaque round glows.
+        SkyStyle.Glow[] two=k.strongest(2);
+        check(two.length==2&&two[0]==k.glows[2]&&two[1]==k.glows[0],"Kosmos: the low glow, then the upper right one");
+        two=neb.strongest(2);
+        check(two.length==2&&two[0]==neb.glows[3]&&two[1]==neb.glows[0],"Nebula: the low violet cloud, then the purple one");
+        two=mars.strongest(2);
+        check(two.length==2&&two[0]==mars.glows[0]&&two[1]==mars.glows[1],"Mars: the planet's glow, then the faint one");
+        for(int i=0;i<LauncherPalette.THEMES.length;i++){
+            SkyStyle s=SkyStyle.forPalette(i);SkyStyle.Glow[] all=s.strongest(99);int round=0;
+            for(SkyStyle.Glow g:s.glows)if(g.round())round++;
+            check(all.length==round&&s.strongest(0).length==0&&s.strongest(-1).length==0,"counts "+i);
+            for(int j=0;j<all.length;j++)check(all[j].round()&&(j==0||(all[j-1].color>>>24)>=(all[j].color>>>24)),"round, most opaque first "+i);
+        }
         System.out.println("SkyStyle: "+n+" checks passed");
     }
 }

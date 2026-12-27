@@ -1,6 +1,7 @@
 package id.dot.launcher;
 
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.*;
@@ -12,8 +13,21 @@ final class ThemePackSettings extends Ui {
     ThemePackSettings(MainActivity activity){super(activity);}
     /** A card's width and the gap after it, in dp. */
     private static final int CARD=96,GAP=10;
+    /** The sheet's preview in dp. Preview skies are painted once at this size; the cards draw them scaled down. */
+    private static final int SHEET_W=132,SHEET_H=231;
     /** Where the row was scrolled, kept while Settings draws the page again; -1 starts at the pack in use. */
     private int rowScroll=-1;
+    /** The previews on Tampilan and in an open pack sheet, until they leave the window: the minute tick redraws them and a painted sky goes to them. */
+    private final java.util.ArrayList<View> previews=new java.util.ArrayList<>();
+    private final View.OnAttachStateChangeListener leaving=new View.OnAttachStateChangeListener(){
+        @Override public void onViewAttachedToWindow(View v){}
+        @Override public void onViewDetachedFromWindow(View v){previews.remove(v);}
+    };
+    /** Small skies by pack id while Settings is open, and the packs whose sky is being painted. */
+    private final java.util.HashMap<String,Bitmap> skies=new java.util.HashMap<>();
+    private final java.util.HashSet<String> painting=new java.util.HashSet<>();
+    /** Counts Settings visits (release); a sky painted for an earlier visit is not kept. The loader reads it. */
+    private volatile int visit;
 
     /** The pack whose seven values are in effect now, derived defaults included, or null for Kustom. */
     ThemePacks.Pack active(){
@@ -22,8 +36,44 @@ final class ThemePackSettings extends Ui {
     private ThemePacks.Undo snapshot(){
         try{return ThemePacks.parseUndo(activity.prefs.getString("pack_undo",null));}catch(ClassCastException e){return null;}
     }
-    /** Leaving Settings: the small skies of the previews go, and the row starts at the pack in use next time. */
-    void release(){PackPreview.releaseSkies();rowScroll=-1;}
+    /** Leaving Settings: the clock tick stops, the small skies go, and the row starts at the pack in use next time. */
+    void release(){stopClock();previews.clear();skies.clear();painting.clear();visit++;rowScroll=-1;}
+
+    /** A preview of pack. A Langit pack shows its small sky once painted off the main thread, the surface and two glows until then. */
+    private View preview(ThemePacks.Pack pack,float density,boolean hour24){
+        PackPreview drawn=new PackPreview(pack,density,hour24);
+        View view=new View(activity);view.setBackground(drawn);
+        if(pack.backdrop==WallpaperPolicy.BACKDROP_SKY){Bitmap sky=skies.get(pack.id);if(sky!=null)drawn.setSky(sky);else paintSky(pack,density);}
+        previews.add(view);view.addOnAttachStateChangeListener(leaving);
+        return view;
+    }
+    /** Paints pack's small sky on the loader thread at the sheet's size, kept for this Settings visit. */
+    private void paintSky(ThemePacks.Pack pack,float density){
+        if(!painting.add(pack.id))return;
+        final int width=dp(SHEET_W),height=dp(SHEET_H),asked=visit;
+        try{
+            activity.loader.execute(()->{
+                if(asked!=visit)return;
+                final Bitmap made=PackPreview.paintSky(pack,width,height,density);
+                activity.runOnUiThread(()->{
+                    // Settings closed meanwhile: not kept.
+                    if(asked!=visit||activity.isDestroyed())return;
+                    painting.remove(pack.id);
+                    if(made==null)return;
+                    skies.put(pack.id,made);
+                    for(View v:previews)if(v.getBackground() instanceof PackPreview&&((PackPreview)v.getBackground()).pack==pack)((PackPreview)v.getBackground()).setSky(made);
+                });
+            });
+        }catch(java.util.concurrent.RejectedExecutionException e){painting.remove(pack.id);}
+    }
+    /** Redraws the previews' clocks just after each minute starts while Tampilan shows: one Runnable, posted for the next minute only. */
+    private final Runnable minuteTick=this::tick;
+    private void tick(){for(View v:previews)v.invalidate();startClock();}
+    private void startClock(){activity.mainHandler.removeCallbacks(minuteTick);activity.mainHandler.postDelayed(minuteTick,ThemePacks.untilNextMinute(System.currentTimeMillis()));}
+    /** A Settings page is drawn (Tampilan starts the tick again), Settings closes or the activity pauses: nothing stays posted. */
+    void stopClock(){activity.mainHandler.removeCallbacks(minuteTick);}
+    /** onResume with Tampilan showing: the clocks catch up at once, then tick again. */
+    void resumeClock(){if(activity.settingsOpen&&activity.settingsPage==3&&!previews.isEmpty())tick();}
 
     /** The PAKET TEMA card. redraw: the page is drawn again in place, so the row keeps its scroll. */
     void card(LinearLayout body,boolean redraw){
@@ -37,7 +87,7 @@ final class ThemePackSettings extends Ui {
             ThemePacks.Pack pack=ThemePacks.PACKS[i];boolean on=pack==active;if(on)activeIndex=i;
             LinearLayout item=vertical();item.setGravity(Gravity.CENTER_HORIZONTAL);
             FrameLayout frame=new FrameLayout(activity);
-            View preview=new View(activity);preview.setBackground(new PackPreview(pack,density,hour24));preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            View preview=preview(pack,density,hour24);preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             frame.addView(preview,new FrameLayout.LayoutParams(MATCH,MATCH));
             if(on){
                 GradientDrawable ring=new GradientDrawable();ring.setCornerRadius(dp(14));ring.setStroke(dp(2),accent());frame.setForeground(ring);
@@ -63,6 +113,7 @@ final class ThemePackSettings extends Ui {
             }
         });
         scroll.setOnScrollChangeListener((v,x,y,ox,oy)->rowScroll=x);
+        startClock();
         if(active==null){TextView custom=text("Kustom · tema, jam atau latar sudah diubah",13,MUTE,false);custom.setPadding(dp(2),dp(6),dp(2),dp(4));group.addView(custom,lp(MATCH,WRAP));}
         ThemePacks.Undo undo=snapshot();
         if(undo!=null)settingRow(group,"Kembalikan tampilan sebelumnya","Warna, jam, latar, Dock, hiasan dan gerak seperti sebelumnya",this::undo);
@@ -72,9 +123,9 @@ final class ThemePackSettings extends Ui {
     void openSheet(ThemePacks.Pack pack){
         boolean on=pack==active();
         LinearLayout body=vertical();body.setGravity(Gravity.CENTER_HORIZONTAL);
-        View preview=new View(activity);preview.setBackground(new PackPreview(pack,activity.getResources().getDisplayMetrics().density,android.text.format.DateFormat.is24HourFormat(activity)));
+        View preview=preview(pack,activity.getResources().getDisplayMetrics().density,android.text.format.DateFormat.is24HourFormat(activity));
         preview.setContentDescription("Pratinjau paket "+pack.name);
-        LinearLayout.LayoutParams pp=lp(132,231);pp.gravity=Gravity.CENTER_HORIZONTAL;body.addView(preview,pp);gap(body,16);
+        LinearLayout.LayoutParams pp=lp(SHEET_W,SHEET_H);pp.gravity=Gravity.CENTER_HORIZONTAL;body.addView(preview,pp);gap(body,16);
         TextView name=text(pack.name,22,WHITE,true);name.setGravity(Gravity.CENTER);body.addView(name,lp(MATCH,WRAP));gap(body,6);
         TextView about=text(pack.description,14,MUTE,false);about.setGravity(Gravity.CENTER);body.addView(about,lp(MATCH,WRAP));gap(body,14);
         TextView changes=text(ThemePacks.changes(pack),13,WHITE,false);changes.setGravity(Gravity.CENTER);changes.setLineSpacing(dp(3),1f);

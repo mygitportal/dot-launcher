@@ -171,6 +171,29 @@ public final class ThemePacksTest {
         check(d>0&&e>d,"draw found");
         String draw=preview.substring(d,e);
         check(!draw.contains("new ")&&!draw.contains("String.")&&!draw.contains("Calendar")&&!draw.contains("+\"")&&!draw.contains("\"+"),"no allocations in draw");
+        // Finding 15: no sky is painted on the main thread. onBoundsChange only places the stand-in glows; the small sky
+        // is painted on the loader at the sheet's size, kept per pack for the Settings visit and handed over with setSky.
+        int bounds=preview.indexOf("@Override protected void onBoundsChange(Rect b){"),boundsEnd=preview.indexOf("\n    }",bounds);
+        check(bounds>0&&!preview.substring(bounds,boundsEnd).contains("SpaceBackdrop")&&!preview.substring(bounds,boundsEnd).contains("paintSky"),"onBoundsChange paints no sky");
+        check(!preview.contains("static final java.util.HashMap")&&preview.contains("static Bitmap paintSky(ThemePacks.Pack pack,int width,int height,float density){"),"no static sky cache in the drawable");
+        check(draw.contains("for(int i=0;i<glows.length;i++)c.drawCircle(glowAt[i*3],glowAt[i*3+1],glowAt[i*3+2],glowPaints[i]);"),"the surface and its glows until the sky is ready");
+        check(preview.contains("glows=sky?SkyStyle.forPalette(pack.palette).strongest(2):new SkyStyle.Glow[0];"),"two glows of the pack's sky, none for Warna tema packs");
+        int paint=ui.indexOf("private void paintSky(ThemePacks.Pack pack,float density){"),paintEnd=ui.indexOf("\n    }",paint);
+        String painter=ui.substring(paint,paintEnd);
+        check(paint>0&&painter.contains("activity.loader.execute(")&&painter.contains("PackPreview.paintSky(pack,width,height,density)")&&painter.contains("width=dp(SHEET_W),height=dp(SHEET_H)"),"painted on the loader at the sheet's size");
+        check(painter.contains("if(asked!=visit||activity.isDestroyed())return;")&&painter.contains("skies.put(pack.id,made);"),"kept for the visit only");
+        check(ui.contains("void release(){stopClock();previews.clear();skies.clear();painting.clear();visit++;rowScroll=-1;}"),"leaving Settings releases the skies");
+        check(ui.split("new PackPreview\\(",-1).length==2&&ui.contains("View preview=preview(pack,density,hour24);")&&ui.contains("View preview=preview(pack,activity.getResources().getDisplayMetrics().density,"),"cards and the sheet share the previews and their skies");
+        // Finding 11: one Runnable redraws the previews at each minute boundary while Tampilan shows.
+        check(ui.contains("private void startClock(){activity.mainHandler.removeCallbacks(minuteTick);activity.mainHandler.postDelayed(minuteTick,ThemePacks.untilNextMinute(System.currentTimeMillis()));}"),"one tick, posted for the next minute");
+        check(ui.contains("private void tick(){for(View v:previews)v.invalidate();startClock();}"),"the tick redraws every preview");
+        String main=read("app/src/main/java/id/dot/launcher/MainActivity.java");
+        check(main.contains("wallpapers.cancelDeferredRefresh();themePacks.stopClock();")&&main.contains("drawerScreen.prebuildDrawer();themePacks.resumeClock();"),"stopped on pause, resumed with Tampilan");
+        check(settings.contains("private void renderSettingsPage(int page,int restoreY){\n        activity.themePacks.stopClock();"),"stopped when another page is drawn");
+        for(long now:new long[]{0,1,59_999,60_000,123_456_789,1_766_838_000_000L,-1,-60_001}){
+            long wait=ThemePacks.untilNextMinute(now),next=now+wait;
+            check(wait>0&&wait<=60_020&&Math.floorMod(next,60_000L)==20,"next minute from "+now+": "+wait);
+        }
         System.out.println("ThemePacks: "+n+" checks passed");
     }
 }

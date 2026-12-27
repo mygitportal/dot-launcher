@@ -6,11 +6,12 @@ import android.graphics.drawable.Drawable;
 /**
  * A theme pack as a mini Home, drawn without views: its backdrop (the surface colour, or a small sky for Langit), a clock
  * of the pack's clock family at the current time, one folder and a Dock with four app dots, inside a rounded clip.
- * Geometry is in units of the 96 x 168 dp card, so the sheet's larger preview is the same drawing scaled. Everything is
- * prepared in the constructor and onBoundsChange; draw allocates nothing.
+ * Geometry is in units of the 96 x 168 dp card, so the sheet's larger preview is the same drawing scaled. The small sky
+ * is painted off the main thread (paintSky) and handed over with setSky; until then the surface shows the sky's two
+ * strongest glows. Everything is prepared in the constructor and onBoundsChange; draw allocates nothing.
  */
 final class PackPreview extends Drawable {
-    private final ThemePacks.Pack pack;private final LauncherPalette p;private final float density;private final boolean hour24,cosmic,sky;
+    final ThemePacks.Pack pack;private final LauncherPalette p;private final float density;private final boolean hour24,cosmic,sky;
     private final int dockFill,folderPlate,planetRing,miniColors[];
     private final Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG),line=new Paint(Paint.ANTI_ALIAS_FLAG),text=new Paint(Paint.ANTI_ALIAS_FLAG),
         image=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG),sphere=new Paint(Paint.ANTI_ALIAS_FLAG),edge=new Paint(Paint.ANTI_ALIAS_FLAG),halo=new Paint(Paint.ANTI_ALIAS_FLAG),border=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -22,6 +23,8 @@ final class PackPreview extends Drawable {
     private final char[] digits=new char[5];
     private final java.util.TimeZone zone=java.util.TimeZone.getDefault();
     private Bitmap backdrop;
+    /** The stand-in for a sky not painted yet: two glows, their paints and, per glow, centre x, centre y and radius. */
+    private final SkyStyle.Glow[] glows;private final Paint[] glowPaints;private final float[] glowAt;
     /** One unit: a dp of the 96 dp wide card. */
     private float u,markWidth;
 
@@ -36,27 +39,33 @@ final class PackPreview extends Drawable {
         miniColors=new int[]{p.accent,DockLayout.opaqueBlend(p.accent,p.primary,45),DockLayout.opaqueBlend(p.secondary,p.panel,80),DockLayout.opaqueBlend(p.primary,p.accent,70)};
         line.setStyle(Paint.Style.STROKE);line.setStrokeCap(Paint.Cap.ROUND);edge.setStyle(Paint.Style.STROKE);halo.setStyle(Paint.Style.STROKE);border.setStyle(Paint.Style.STROKE);
         border.setColor(p.stroke);
+        glows=sky?SkyStyle.forPalette(pack.palette).strongest(2):new SkyStyle.Glow[0];glowPaints=new Paint[glows.length];glowAt=new float[glows.length*3];
+        for(int i=0;i<glows.length;i++){glowPaints[i]=new Paint(Paint.ANTI_ALIAS_FLAG);glowPaints[i].setDither(true);}
     }
 
-    /** One small sky per pack while Settings is open; ThemePackSettings.release lets them go. */
-    private static final java.util.HashMap<String,Bitmap> SKIES=new java.util.HashMap<>();
-    static void releaseSkies(){SKIES.clear();}
-    private static Bitmap sky(ThemePacks.Pack pack,int width,int height,float density){
-        Bitmap kept=SKIES.get(pack.id);
-        if(kept!=null&&kept.getWidth()>=width&&kept.getHeight()>=height)return kept;
+    /** The small sky of a Langit pack at width x height px, or null when it cannot be painted. Any thread: Tampilan paints it on the loader. */
+    static Bitmap paintSky(ThemePacks.Pack pack,int width,int height,float density){
         try{
             // Stars a little larger than a true miniature, so the small sky still reads as one.
-            Bitmap made=SpaceBackdrop.create(width,height,density*.45f,SkyStyle.forPalette(pack.palette),LauncherPalette.get(pack.palette).surface);
-            SKIES.put(pack.id,made);return made;
-        }catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Pack preview sky unavailable",e);return kept;}
+            return SpaceBackdrop.create(width,height,density*.45f,SkyStyle.forPalette(pack.palette),LauncherPalette.get(pack.palette).surface);
+        }catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Pack preview sky unavailable",e);return null;}
+    }
+    /** The painted small sky, drawn scaled into the preview from now on. */
+    void setSky(Bitmap painted){
+        if(!sky||painted==null)return;
+        backdrop=painted;source.set(0,0,painted.getWidth(),painted.getHeight());invalidateSelf();
     }
 
     @Override protected void onBoundsChange(Rect b){
         if(b.isEmpty())return;
         u=b.width()/96f;frame.set(b);
         clip.reset();clip.addRoundRect(frame,14*u,14*u,Path.Direction.CW);
-        backdrop=sky?sky(pack,b.width(),b.height(),density):null;
-        if(backdrop!=null)source.set(0,0,backdrop.getWidth(),backdrop.getHeight());
+        // The stand-in glows, where the painted sky of this size has them.
+        for(int i=0;i<glows.length;i++){
+            SkyStyle.Glow g=glows[i];float x=b.left+b.width()*g.x,y=b.top+b.height()*g.y,r=Math.max(1,b.width()*g.radius);
+            glowPaints[i].setShader(new RadialGradient(x,y,r,g.color,g.color&0x00FFFFFF,Shader.TileMode.CLAMP));
+            glowAt[i*3]=x;glowAt[i*3+1]=y;glowAt[i*3+2]=r;
+        }
         border.setStrokeWidth(Math.max(1,density*.75f));
         text.setTypeface(medium);text.setTextSize(8*u);markWidth=text.measureText("dot");
         // Dock: x 8 to 88, y 138 to 158 units, with the Kosmik edge glow brightest along its top.
@@ -75,7 +84,10 @@ final class PackPreview extends Drawable {
         Rect b=getBounds();if(b.isEmpty()||u<=0)return;
         c.save();c.clipPath(clip);
         if(backdrop!=null)c.drawBitmap(backdrop,source,frame,image);
-        else{fill.setColor(p.surface);c.drawRect(frame,fill);}
+        else{
+            fill.setColor(p.surface);c.drawRect(frame,fill);
+            for(int i=0;i<glows.length;i++)c.drawCircle(glowAt[i*3],glowAt[i*3+1],glowAt[i*3+2],glowPaints[i]);
+        }
         float left=b.left,top=b.top;
         // Wordmark "dot." and the date line.
         text.setTypeface(medium);text.setTextSize(8*u);text.setTextAlign(Paint.Align.LEFT);

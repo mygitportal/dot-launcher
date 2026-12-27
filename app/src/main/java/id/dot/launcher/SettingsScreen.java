@@ -35,6 +35,7 @@ final class SettingsScreen extends Ui {
         if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.homeScreen.showHome();
     }
     private void renderSettingsPage(int page,int restoreY){
+        activity.themePacks.stopClock();
         activity.settingsPage=Math.max(0,Math.min(PAGE_TITLES.length-1,page));activity.rendersSettings=true;activity.setScreen(false);activity.rendersSettings=false;activity.settingsOpen=true;
         LinearLayout top=horizontal();cornerBtn(top,R.drawable.ic_back,"Kembali",this::backSettings);
         LinearLayout heading=vertical();heading.addView(text(PAGE_TITLES[activity.settingsPage],24,WHITE,true));gap(heading,4);heading.addView(text(PAGE_SUBTITLES[activity.settingsPage],13,MUTE,false));
