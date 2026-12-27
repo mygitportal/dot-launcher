@@ -53,7 +53,7 @@ final class SettingsScreen extends Ui {
                 item.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));item.setContentDescription(PAGE_TITLES[i]+". "+PAGE_SUBTITLES[i]);press(item,R_MD,()->renderSettingsPage(next,0));hub.addView(item,lp(MATCH,WRAP));
             }
             body.addView(hub,lp(MATCH,WRAP));gap(body,12);
-            TextView tip=text("Tip: tahan area kosong di Home untuk membuka pengaturan ini.",12,MUTE,false);tip.setPadding(dp(4),0,dp(4),0);body.addView(tip,lp(MATCH,WRAP));
+            TextView tip=text(activity.gridHome.active()?"Tip: tahan logo dot. di Home untuk membuka pengaturan ini; tahan area kosong untuk mengedit Home.":"Tip: tahan area kosong di Home untuk membuka pengaturan ini.",12,MUTE,false);tip.setPadding(dp(4),0,dp(4),0);body.addView(tip,lp(MATCH,WRAP));
         }else if(activity.settingsPage==1){
             activity.gridHome.settingsRows(settingsCard(body,"TATA LETAK HOME"));
             LinearLayout home=settingsCard(body,"AREA HOME");boolean klasik=!activity.gridHome.active();

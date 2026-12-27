@@ -117,7 +117,7 @@ final class HomeScreen extends Ui {
             else{banner.addView(note,new LinearLayout.LayoutParams(0,WRAP,1));banner.addView(choose,lp(WRAP,WRAP));}
             homeContent.addView(banner,lp(MATCH,WRAP));gap(homeContent,12);
         }
-        if(grid){activity.pins=null;activity.recentRow=null;activity.gridHome.build(homeContent);}
+        if(grid){activity.pins=null;activity.recentRow=null;activity.gridHome.build(homeContent,top);}
         else{
         // Weighted central area keeps the dock and search at thumb height, even at large font scales.
         ScrollView content=new ScrollView(activity);activity.homeScroll=content;content.setFillViewport(true);content.setVerticalScrollBarEnabled(false);LinearLayout body=vertical();

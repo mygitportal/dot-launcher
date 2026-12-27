@@ -53,7 +53,7 @@ final class Gestures extends Ui {
         if(action==MotionEvent.ACTION_DOWN){
             activity.diagnostics.stopIdleTest(true);
             if(activity.activeDockDrag!=null){activity.dockBar.highlightDock(-1);activity.activeDockDrag=null;}
-            activity.dockBar.clearHeld();activity.drawerTouchDown=activity.drawer&&!activity.settingsOpen&&activity.grid!=null;int dockAt=activity.dockBar.dockSlotAtRaw(e.getRawX(),e.getRawY());activity.homeDockTouchDown=dockAt>=0;
+            activity.dockBar.clearHeld();activity.drawerTouchDown=activity.drawer&&!activity.settingsOpen&&activity.grid!=null;int dockAt=activity.dockBar.dockSlotAtRaw(e.getRawX(),e.getRawY());activity.homeDockTouchDown=dockAt>=0;activity.homeGridTouchDown=!activity.drawer&&activity.gridHome.inGrid(e.getRawX(),e.getRawY());
             activity.dockSwipeTarget=null;if(activity.homeDockTouchDown&&activity.dockSecondary){String target=activity.dockSwipeActions.get(activity.homeDock.get(dockAt));if(target!=null&&!activity.hidden.contains(target))activity.dockSwipeTarget=activity.find(target);}
             resetGesture();activity.resetMotion(activity.screen);activity.resetMotion(activity.drawerPage);
             gestureDirection=activity.drawer?1:-1;
@@ -65,14 +65,14 @@ final class Gestures extends Ui {
             return activity.dotSuperDispatchTouchEvent(e);
         }
         if(activity.activeDockDrag!=null)return true;
-        if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null)&&action==MotionEvent.ACTION_MOVE){
+        if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null||activity.heldHomeItem!=null)&&action==MotionEvent.ACTION_MOVE){
             float dx=e.getX()-downX,dy=e.getY()-downY,slop=dp(14);
-            if(!activity.dragAttempted&&dx*dx+dy*dy>slop*slop&&activity.dockBar.startDockDrag())return true;
+            if(!activity.dragAttempted&&dx*dx+dy*dy>slop*slop&&(activity.heldHomeItem!=null?activity.homeDrag.start():activity.dockBar.startDockDrag()))return true;
             return activity.dotSuperDispatchTouchEvent(e);
         }
-        if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null)&&action==MotionEvent.ACTION_UP){
-            App app=activity.heldDrawerApp;String entry=activity.heldDockEntry;activity.dockBar.clearHeld();resetGesture();cancelChildTouch(e);
-            if(!activity.settingsOpen){if(entry!=null&&activity.homeDock.folder(entry)!=null)activity.folderSheets.folderMenu(activity.homeDock.folder(entry));else if(app!=null&&activity.find(app.key())!=null)activity.appActions.appMenu(app);}return true;
+        if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null||activity.heldHomeItem!=null)&&action==MotionEvent.ACTION_UP){
+            App app=activity.heldDrawerApp;String entry=activity.heldDockEntry;HomeGrid.Item item=activity.heldHomeItem;View source=activity.heldDrawerSource;activity.dockBar.clearHeld();resetGesture();cancelChildTouch(e);
+            if(!activity.settingsOpen){if(item!=null)activity.gridHome.itemMenu(item,source);else if(entry!=null&&activity.homeDock.folder(entry)!=null)activity.folderSheets.folderMenu(activity.homeDock.folder(entry));else if(app!=null&&activity.find(app.key())!=null)activity.appActions.appMenu(app);}return true;
         }
         if(action==MotionEvent.ACTION_POINTER_DOWN){
             activity.dockBar.clearHeld();boolean swallowed=activity.gestureDragging||activity.consumeGesture;

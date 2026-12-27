@@ -128,6 +128,29 @@ final class HomePages {
         }
     }
 
+    /**
+     * Frame around a widget that notices a long press without taking ordinary touches from the widget: taps, buttons
+     * and lists inside keep working, and after the long press the widget gets a cancel.
+     */
+    static final class Hold extends FrameLayout {
+        Runnable onHold;
+        private boolean fired;private float downX,downY;private final int slop;
+        private final Runnable fire=()->{fired=true;performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);if(onHold!=null)onHold.run();};
+        Hold(Context context){super(context);slop=ViewConfiguration.get(context).getScaledTouchSlop();}
+        private void track(MotionEvent e){
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:fired=false;downX=e.getX();downY=e.getY();removeCallbacks(fire);postDelayed(fire,ViewConfiguration.getLongPressTimeout());break;
+                case MotionEvent.ACTION_MOVE:if(Math.abs(e.getX()-downX)>slop||Math.abs(e.getY()-downY)>slop)removeCallbacks(fire);break;
+                case MotionEvent.ACTION_POINTER_DOWN:case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:removeCallbacks(fire);break;
+                default:
+            }
+        }
+        @Override public boolean onInterceptTouchEvent(MotionEvent e){track(e);return fired;}
+        /** Reached when no widget view took the touch, or once the long press has fired. */
+        @Override public boolean onTouchEvent(MotionEvent e){if(!fired)track(e);return true;}
+        @Override protected void onDetachedFromWindow(){super.onDetachedFromWindow();removeCallbacks(fire);fired=false;}
+    }
+
     /** Sizes an icon to its cell when measured: the Home tile keeps its look on every grid size. */
     interface Sizer {void size(int iconPx,int widthPx);}
     static final class IconCell extends FrameLayout {

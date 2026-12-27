@@ -90,6 +90,7 @@ final class HomeGrid {
     int pages(){return pages;}
     /** Every item in reading order: page, then row, then column of the top-left cell. */
     List<Item> items(){ArrayList<Item> list=new ArrayList<>(items);list.sort(READING);return Collections.unmodifiableList(list);}
+    boolean contains(Item item){return item!=null&&items.contains(item);}
     /** The item covering the cell, or null. */
     Item cellAt(int page,int x,int y){
         for(Item i:items)if(i.page==page&&x>=i.x&&x<i.x+i.spanX&&y>=i.y&&y<i.y+i.spanY)return i;

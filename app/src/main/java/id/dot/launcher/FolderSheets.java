@@ -63,7 +63,7 @@ final class FolderSheets extends Ui {
             ()->askFolderName("Ubah nama folder",folder.name,name->{activity.drawerFolders.rename(id,name);foldersChanged();}),
             ()->dialog().setTitle("Hapus folder "+folder.name+"?").setMessage("Aplikasinya kembali ke daftar. Tidak ada aplikasi yang dihapus.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.drawerFolders.delete(id);foldersChanged();}).show());
     }
-    private void folderActions(String name,Runnable open,Runnable edit,Runnable rename,Runnable delete){
+    void folderActions(String name,Runnable open,Runnable edit,Runnable rename,Runnable delete){
         LinearLayout body=vertical();TextView title=text(name,20,WHITE,true);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);body.addView(title,lp(MATCH,WRAP));gap(body,10);
         sheetRow(body,R.drawable.ic_folder,"Buka folder",open);
         sheetRow(body,R.drawable.ic_plus,"Atur aplikasi",edit);
@@ -72,7 +72,7 @@ final class FolderSheets extends Ui {
         sheet(name,body,false);
     }
     /** Centered folder card that grows out of the tapped icon. The title is editable in place. */
-    private void showFolderPopup(String name,ArrayList<App> members,View origin,java.util.function.Consumer<String> rename,Runnable addApps,Runnable more){
+    void showFolderPopup(String name,ArrayList<App> members,View origin,java.util.function.Consumer<String> rename,Runnable addApps,Runnable more){
         dismissSheet();
         SheetDialog d=new SheetDialog();d.popup=true;d.requestWindowFeature(Window.FEATURE_NO_TITLE);d.setTitle(name);
         LinearLayout box=vertical();box.setBackground(rounded(card(),28));box.setPadding(dp(14),dp(12),dp(14),dp(14));box.setFocusableInTouchMode(true);
@@ -125,7 +125,7 @@ final class FolderSheets extends Ui {
         d.show();
     }
     /** Searchable multi-select. With a suggested name it also asks for the folder name. */
-    private void pickApps(String heading,String verb,String suggestedName,Collection<String> preselected,int max,java.util.function.BiConsumer<String,ArrayList<String>> onDone){
+    void pickApps(String heading,String verb,String suggestedName,Collection<String> preselected,int max,java.util.function.BiConsumer<String,ArrayList<String>> onDone){
         final LinkedHashSet<String> selected=new LinkedHashSet<>(preselected);
         ArrayList<App> all=new ArrayList<>();for(App app:activity.apps)if(!activity.hidden.contains(app.key()))all.add(app);
         all.sort((x,y)->{int c=Boolean.compare(selected.contains(y.key()),selected.contains(x.key()));return c!=0?c:x.label.compareToIgnoreCase(y.label);});
@@ -199,7 +199,7 @@ final class FolderSheets extends Ui {
         }
         ScrollView scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet("Masukkan ke folder",scroll,false);
     }
-    private void askFolderName(String title,String initial,java.util.function.Consumer<String> onName){
+    void askFolderName(String title,String initial,java.util.function.Consumer<String> onName){
         EditText field=new EditText(activity);field.setSingleLine(true);field.setText(initial);field.setHint("Nama folder");field.setTextColor(primary());field.setHintTextColor(secondary());
         dialog().setTitle(title).setView(field).setNegativeButton("Batal",null).setPositiveButton("Simpan",(d,w)->onName.accept(field.getText().toString())).show();
     }

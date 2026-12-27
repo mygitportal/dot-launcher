@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     final DrawerScreen drawerScreen=new DrawerScreen(this);
     final HomeScreen homeScreen=new HomeScreen(this);
     final HomeGridScreen gridHome=new HomeGridScreen(this);
+    final HomeGridDrag homeDrag=new HomeGridDrag(this);
     final Gestures gestures=new Gestures(this);
     final Diagnostics diagnostics=new Diagnostics(this);
     final AppActions appActions=new AppActions(this);
@@ -53,6 +54,8 @@ public class MainActivity extends Activity {
     final HashSet<String> updatingPackages=new HashSet<>();
     final ArrayList<View> dockSlotViews=new ArrayList<>(DockModel.SIZE);
     App heldDrawerApp;String heldDockEntry;View heldDrawerSource;boolean drawerTouchDown,homeDockTouchDown,dragAttempted;
+    /** Grid Home item held by a long press, and whether the current touch started on the grid. */
+    HomeGrid.Item heldHomeItem;boolean homeGridTouchDown;
     DockDrag activeDockDrag;int highlightedDockSlot=-1;
     boolean drawerDataDirty=true;
     volatile boolean visible=false;
@@ -223,13 +226,13 @@ public class MainActivity extends Activity {
             if(request==REQ_WIDGET_BIND)widgets.configurePendingWidget();else widgets.finishPendingWidget();
         }
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}gridHome.leaveEdit();if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
     @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();diagnostics.stopFrameCapture(false);super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("home_page",gridHome.page);}
-    @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){settingsScreen.backSettings();}else if(drawer)homeScreen.showHome();else if(dockEdit)dockBar.setDockEdit(false);else if(!isDefault())finish();}
+    @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){settingsScreen.backSettings();}else if(drawer)homeScreen.showHome();else if(gridHome.editing())gridHome.exitEdit();else if(dockEdit)dockBar.setDockEdit(false);else if(!isDefault())finish();}
     Dialog activeSheet;
     void activateScreen(LinearLayout next,boolean isDrawer){
-        if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}resetMotion(screen);resetMotion(drawerPage);
+        if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}if(isDrawer||rendersSettings)gridHome.leaveEdit();resetMotion(screen);resetMotion(drawerPage);
         drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
         if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
