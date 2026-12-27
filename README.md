@@ -233,4 +233,8 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Backup menyimpan tata letak Home tanpa widget.
 - Kode `MainActivity` dipecah menjadi 15 modul tanpa perubahan perilaku; CI dan workflow rilis bertanda tangan lewat GitHub Actions (lihat "Rilis lewat GitHub Actions").
 - Perbaikan: refresh wallpaper saat seret Dock tidak lagi berjalan setelah layar ditutup; laporan kelancaran tidak berubah oleh frame terlambat; daftar shortcut hanya muncul di layar yang sama; pembersihan folder tidak lagi memanggil PackageManager di thread utama. Versi di Pengaturan dan Setup dibaca dari aplikasi.
+- **Gestur kembali prediktif** (Android 14+): saat menggeser kembali dari drawer atau Pengaturan, layar mengecil jadi kartu yang mengikuti jari dengan wallpaper di belakangnya; batal kembali dengan pegas. Panel dan folder ikut mengecil. Tombol kembali 3-navigasi tetap seperti sebelumnya.
+- **Getaran seragam**: tik halus saat melewati slot atau sel, getar konfirmasi saat drop berhasil, getar tolak saat gagal, pulsa saat pindah halaman di tepi, tik saat mengubah ukuran, dan getar switch. "Getaran sentuh" di Tampilan → Gerakan mematikan semua getaran Dot, termasuk tahan lama; setelan getaran Android tetap berlaku.
+- **120 Hz**: meminta mode layar tercepat pada resolusi saat ini selama layar disentuh, hingga 3 detik sesudahnya, dan selama panel terbuka. Sistem bisa mengabaikan permintaan ini.
+- **Ukur kelancaran**: menampilkan refresh terukur dari jarak vsync, anggaran frame, mode layar, dan hasil per transisi (buka drawer, kembali ke Home, swipe batal, ganti tab, ganti halaman Home, panel, folder, gestur kembali).
 - Belum diuji di POCO F7.
