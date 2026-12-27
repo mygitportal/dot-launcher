@@ -16,7 +16,7 @@ final class SettingsScreen extends Ui {
     SettingsScreen(MainActivity activity){super(activity);}
     private void selectTheme(int theme){
         if(activity.themeMode==theme)return;activity.themeMode=LauncherPalette.sanitize(theme);
-        activity.prefs.edit().putInt("theme_mode",activity.themeMode).apply();activity.invalidateBoth();redisplaySettings();
+        activity.prefs.edit().putInt("theme_mode",activity.themeMode).apply();activity.lookChanged();redisplaySettings();
     }
     /** The installed versionName, or an empty label when the system cannot report it. Also used by SetupActivity. */
     static String versionName(Context context){
@@ -136,7 +136,7 @@ final class SettingsScreen extends Ui {
                 bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                     boolean tracking;
                     // TalkBack and arrow keys change the value without start/stop tracking callbacks.
-                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){level.setText("Kegelapan "+value+"%");shown.setDim(value);if(activity.backdrop!=null)activity.backdrop.setDim(value);if(fromUser&&!tracking)save(value);}
+                    @Override public void onProgressChanged(SeekBar b,int value,boolean fromUser){level.setText("Kegelapan "+value+"%");shown.setDim(value);if(activity.backdrop!=null&&activity.backdrop.bitmap()==activity.wallpaperBitmap)activity.backdrop.setDim(value);if(fromUser&&!tracking)save(value);}
                     @Override public void onStartTrackingTouch(SeekBar b){tracking=true;}
                     @Override public void onStopTrackingTouch(SeekBar b){tracking=false;save(b.getProgress());}
                     private void save(int value){activity.wallpaperDim=WallpaperPolicy.clampDim(value);activity.prefs.edit().putInt("wallpaper_dim",activity.wallpaperDim).apply();activity.invalidateHome();}
@@ -144,7 +144,6 @@ final class SettingsScreen extends Ui {
                 wall.addView(bar,lp(MATCH,WRAP));
                 wall.addView(toggle("Tampilkan di Drawer",activity.wallpaperInDrawer,(b,v)->{activity.wallpaperInDrawer=v;activity.prefs.edit().putBoolean("wallpaper_drawer",v).apply();activity.invalidateDrawer();}),lp(MATCH,WRAP));
             }
-            if(activity.themeMode==LauncherPalette.KOSMOS)wall.addView(text(activity.wallpaperBitmap==null?"Tema Kosmos memakai latar bintang bawaan.":"Hapus wallpaper untuk melihat latar bintang Kosmos.",13,MUTE,false),lp(MATCH,WRAP));
             settingRow(wall,activity.wallpaperBitmap==null?"Pilih gambar":"Ganti gambar","Dari galeri; disalin ke penyimpanan Dot saja",activity.wallpapers::pickWallpaper);
             if(activity.wallpaperBitmap!=null)settingRow(wall,"Hapus wallpaper","Kembali ke warna tema",activity.wallpapers::removeWallpaper);
             wall.addView(text("Berlaku di Home. Wallpaper sistem dan live wallpaper tidak dipakai. Naikkan kegelapan jika teks sulit dibaca.",12,MUTE,false));

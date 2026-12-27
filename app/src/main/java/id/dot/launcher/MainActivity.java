@@ -150,11 +150,11 @@ public class MainActivity extends Activity {
     private void initialize(){
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
         prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);
-        showClock=prefs.getBoolean("show_clock",true);savedClockStyle=prefs.getInt("clock_style",-1);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
+        showClock=prefs.getBoolean("show_clock",true);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
         ActivityManager am=getSystemService(ActivityManager.class);
         if(am!=null){cacheLimit=am.isLowRamDevice()?8*MIB:Math.max(8*MIB,Math.min(32*MIB,(int)Math.min(32L*MIB,(long)am.getMemoryClass()*MIB/8)));iconCache.resize(cacheLimit);}
         iconLoader.allowCoreThreadTimeOut(true);
-        showLabels=prefs.getBoolean("labels",true);themeMode=LauncherPalette.migrate(prefs.getInt("theme_mode",-1),prefs.getBoolean("alternate_theme",false));
+        showLabels=prefs.getBoolean("labels",true);readLook();photoSaved=wallpapers.photoFile().exists();
         showShortcuts=prefs.getBoolean("show_shortcuts",true);showRecents=prefs.getBoolean("show_recents",true);monoIcons=prefs.getBoolean("mono_icons",true);reduceMotion=prefs.getBoolean("reduce_motion",false);
         drawerAccess=DrawerAccess.sanitize(prefs.getInt("drawer_access",DrawerAccess.BOTH));homeSearchEnabled=prefs.getBoolean("home_search",true);drawerSearchEnabled=prefs.getBoolean("drawer_search",true);
         drawerTabMask=DrawerTabs.sanitize(prefs.getInt("drawer_tabs",DrawerTabs.DEFAULT_MASK));
@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
         columns=prefs.getInt("columns",4)==5?5:4;
         homeLayout=HomeGridScreen.sanitize(prefs.getInt("home_layout",HomeGridScreen.GRID));gridHome.applyOrientation();
         haptics=prefs.getBoolean("haptics",true);
-        smoothMotion=prefs.getBoolean("smooth_motion",true);parallaxEnabled=prefs.getBoolean("parallax",true);dockGlass=prefs.getBoolean("dock_glass",false);clockGlass=prefs.getBoolean("clock_glass",false);dockTransparency=Math.max(0,Math.min(100,prefs.getInt("dock_transparency",0)));wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
+        smoothMotion=prefs.getBoolean("smooth_motion",true);parallaxEnabled=prefs.getBoolean("parallax",true);clockGlass=prefs.getBoolean("clock_glass",false);wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
         initialized=prefs.getBoolean("fav_initialized",false);
         try{JSONArray a=new JSONArray(prefs.getString("favorites","[]"));for(int i=0;i<a.length()&&favorites.size()<8;i++)favorites.add(a.getString(i));}catch(JSONException ignored){}
         try{JSONArray a=new JSONArray(prefs.getString("recent","[]"));for(int i=0;i<a.length()&&recent.size()<12;i++)recent.add(a.getString(i));}catch(JSONException ignored){}
@@ -331,8 +331,8 @@ public class MainActivity extends Activity {
         if(!motionEnabled()||screen==null||!visible)return;
         // Translate only the incoming layer, while a single opaque root stays attached.
         resetMotion(screen);screen.setTranslationY(direction*ui.dp(96));screen.setAlpha(0f);
-        // Kosmos: the drawer lifts off, rising and coming into focus while the sky drifts behind it.
-        boolean launch=direction>0&&ui.kosmos();if(launch){screen.setScaleX(.94f);screen.setScaleY(.94f);}
+        // Kosmik decorations: the drawer lifts off, rising and coming into focus while the sky drifts behind it.
+        boolean launch=direction>0&&ui.cosmicDecor();if(launch){screen.setScaleX(.94f);screen.setScaleY(.94f);}
         ViewPropertyAnimator motion=ui.spring(screen,.86f,380,Math.abs(releaseSpeed)/96f).translationY(0).alpha(1f).setUpdateListener(parallaxUpdate).withLayer();
         if(launch)motion.scaleX(1f).scaleY(1f);
         diagnostics.transition(direction>0?TransitionStats.DRAWER_OPEN:TransitionStats.HOME_RETURN,motion.getDuration());
@@ -414,6 +414,29 @@ public class MainActivity extends Activity {
     }
     boolean drawerWallpaperStale;
     boolean dockGlass,clockGlass;int dockTransparency;
+    /** Raw Latar and Hiasan choices (prefs backdrop_mode and decor); -1 while the pref is absent and the derived default applies. */
+    int savedBackdrop=-1,savedDecor=-1;
+    /** Gaya gerak (pref motion_style), sanitized: Standar when the pref is absent. */
+    int motionStyle=MotionStyle.STANDARD;
+    /** A picked photo is saved (files/wallpaper.jpg), loaded or not; the derived Latar reads it. */
+    boolean photoSaved;
+    /** Latar in effect: the saved choice, or the default derived from the photo file and the palette. */
+    int backdropMode(){return WallpaperPolicy.backdrop(savedBackdrop,photoSaved,themeMode);}
+    /** Hiasan in effect: the saved choice, or the palette's default. */
+    int decor(){return Decor.resolve(savedDecor,themeMode);}
+    /**
+     * The look a theme pack sets, from the preferences: theme_mode, clock_style, backdrop_mode, decor, dock_glass,
+     * dock_transparency and motion_style. Read at start and again after an undo.
+     */
+    void readLook(){
+        themeMode=LauncherPalette.migrate(prefs.getInt("theme_mode",-1),prefs.getBoolean("alternate_theme",false));
+        savedClockStyle=prefs.getInt("clock_style",-1);
+        savedBackdrop=prefs.getInt("backdrop_mode",-1);savedDecor=prefs.getInt("decor",-1);
+        dockGlass=prefs.getBoolean("dock_glass",false);dockTransparency=Math.max(0,Math.min(100,prefs.getInt("dock_transparency",0)));
+        motionStyle=MotionStyle.sanitize(prefs.getInt("motion_style",-1));
+    }
+    /** After a change of palette, Latar or Hiasan, or a whole look: Home and the Drawer are rebuilt and the backdrop follows. */
+    void lookChanged(){invalidateBoth();wallpapers.lookChanged();}
     boolean smoothMotion=true;
     /** Getaran sentuh (pref haptics): Dot's own touch feedback through Ui.haptic. */
     boolean haptics=true;

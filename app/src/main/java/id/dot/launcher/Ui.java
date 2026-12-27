@@ -80,11 +80,14 @@ class Ui {
         Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(card(),R_LG),dp(16)));
         for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){Button b=d.getButton(which);if(b!=null)b.setTextColor(accent());}
     }
-    /** Animates with a spring; velocity carries the gesture speed into the motion. */
+    /** Animates with a spring; velocity carries the gesture speed into the motion. Gaya gerak adjusts the spring. */
     final ViewPropertyAnimator spring(View v,float damping,float stiffness,float velocity){
-        SpringCurve curve=new SpringCurve(damping,stiffness,velocity);
+        int style=activity.motionStyle;
+        SpringCurve curve=new SpringCurve(MotionStyle.damping(damping,style),MotionStyle.stiffness(stiffness,style),velocity);
         return v.animate().setStartDelay(0).setUpdateListener(null).setDuration(curve.durationMs()).setInterpolator(curve::interpolate);
     }
+    /** A fixed animation length under Gaya gerak; Standar returns it unchanged. */
+    final long ms(long duration){return MotionStyle.duration(duration,activity.motionStyle);}
     final void scaleTo(View v,float scale){
         if(v==null)return;
         if(!activity.motionEnabled()){v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);return;}
@@ -98,7 +101,7 @@ class Ui {
         for(boolean pressed:new boolean[]{true,false}){
             float to=pressed?.92f:1f;android.animation.AnimatorSet set=new android.animation.AnimatorSet();
             set.playTogether(android.animation.ObjectAnimator.ofFloat(null,View.SCALE_X,to),android.animation.ObjectAnimator.ofFloat(null,View.SCALE_Y,to));
-            set.setDuration(pressed?90:220);set.setInterpolator(pressed?activity.motionEase:new android.view.animation.OvershootInterpolator(2f));
+            set.setDuration(ms(pressed?90:220));set.setInterpolator(pressed?activity.motionEase:new android.view.animation.OvershootInterpolator(2f));
             states.addState(pressed?new int[]{android.R.attr.state_pressed}:new int[0],set);
         }
         v.setStateListAnimator(states);
@@ -119,8 +122,8 @@ class Ui {
             if(closing)return;
             if(box==null||!isShowing()||!activity.motionEnabled()){super.cancel();return;}
             closing=true;
-            if(popup){box.animate().setStartDelay(0).translationX(originX).translationY(originY).scaleX(.5f).scaleY(.5f).alpha(0f).setDuration(160).setInterpolator(new android.view.animation.AccelerateInterpolator(1.2f)).withEndAction(()->{if(isShowing())super.cancel();}).withLayer().start();return;}
-            box.animate().setStartDelay(0).translationY(box.getHeight()).setDuration(170).setInterpolator(new android.view.animation.AccelerateInterpolator(1.4f)).withEndAction(()->{if(isShowing())super.cancel();}).start();
+            if(popup){box.animate().setStartDelay(0).translationX(originX).translationY(originY).scaleX(.5f).scaleY(.5f).alpha(0f).setDuration(ms(160)).setInterpolator(new android.view.animation.AccelerateInterpolator(1.2f)).withEndAction(()->{if(isShowing())super.cancel();}).withLayer().start();return;}
+            box.animate().setStartDelay(0).translationY(box.getHeight()).setDuration(ms(170)).setInterpolator(new android.view.animation.AccelerateInterpolator(1.4f)).withEndAction(()->{if(isShowing())super.cancel();}).start();
         }
         void dragWith(View bar){
             final float[] down=new float[1];final VelocityTracker[] tracker=new VelocityTracker[1];
@@ -170,7 +173,7 @@ class Ui {
                 @Override public boolean onPreDraw(){
                     box.getViewTreeObserver().removeOnPreDrawListener(this);
                     box.setTranslationY(box.getHeight());
-                    ViewPropertyAnimator in=box.animate().setStartDelay(0).translationY(0).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer();
+                    ViewPropertyAnimator in=box.animate().setStartDelay(0).translationY(0).setDuration(ms(320)).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer();
                     activity.diagnostics.transition(TransitionStats.SHEET,in.getDuration(),d.getWindow());in.start();
                     return false;
                 }
@@ -198,9 +201,10 @@ class Ui {
     final void gap(LinearLayout l,int height){l.addView(new View(activity),lp(MATCH,height));}
     final void toast(String s){Toast.makeText(activity,s,Toast.LENGTH_SHORT).show();}
     final void hideKeyboard(){View focus=activity.getCurrentFocus();if(focus!=null&&focus.onCheckIsTextEditor()){InputMethodManager imm=(InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(focus.getWindowToken(),0);}}
-    final boolean kosmos(){return activity.themeMode==LauncherPalette.KOSMOS;}
-    /** Empty slots show a plus, or a small star on Kosmos. The action is the same. */
-    final ImageView emptySlotMark(){return kosmos()?icon(R.drawable.ic_sparkle,accent()):icon(R.drawable.ic_plus,secondary());}
+    /** Hiasan Kosmik: planet folders, the glowing Dock edge, star marks, the constellation A–Z and the drawer lift-off. */
+    final boolean cosmicDecor(){return activity.decor()==Decor.COSMIC;}
+    /** Empty slots show a plus, or a small star with Kosmik decorations. The action is the same. */
+    final ImageView emptySlotMark(){return cosmicDecor()?icon(R.drawable.ic_sparkle,accent()):icon(R.drawable.ic_plus,secondary());}
     final PlanetDrawable planet(boolean front,boolean ring){
         return new PlanetDrawable(DockLayout.opaqueBlend(accent(),panel(),55),DockLayout.opaqueBlend(accent(),surface(),12),ring?(accent()&0xFFFFFF)|0x99000000:0,front,Math.max(1,dp(1.2f)));
     }

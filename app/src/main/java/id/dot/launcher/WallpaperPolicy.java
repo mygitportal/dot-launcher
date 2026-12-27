@@ -4,6 +4,17 @@ package id.dot.launcher;
 final class WallpaperPolicy {
     static final int MAX_DIM=80,DEFAULT_DIM=45;
     private WallpaperPolicy(){}
+    /** Latar (pref backdrop_mode): the theme colour, the generated sky or the picked photo. Stored, so only append. */
+    static final int BACKDROP_THEME=0,BACKDROP_SKY=1,BACKDROP_PHOTO=2;
+    static final String[] BACKDROP_NAMES={"Warna tema","Langit","Foto saya"};
+    /**
+     * Without a saved choice: the photo when one was picked, else the sky on a space palette, else the theme colour.
+     * That is what Dot showed before the setting existed.
+     */
+    static int backdrop(int saved,boolean photoSaved,int palette){
+        if(saved>=BACKDROP_THEME&&saved<=BACKDROP_PHOTO)return saved;
+        return photoSaved?BACKDROP_PHOTO:LauncherPalette.cosmic(palette)?BACKDROP_SKY:BACKDROP_THEME;
+    }
     /** The backdrop is drawn slightly enlarged so it can shift without showing an edge. */
     static final float PARALLAX_ZOOM=1.06f,PARALLAX_FACTOR=.25f;
     static float parallaxLimit(int heightPx,float zoom){return Math.max(0,heightPx*(zoom-1)/2f);}

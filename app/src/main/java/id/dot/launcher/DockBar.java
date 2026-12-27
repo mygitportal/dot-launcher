@@ -65,10 +65,10 @@ final class DockBar extends Ui {
         }else{
             View icon;
             if(folder!=null){
-                LinearLayout folderIcon=vertical();folderIcon.setGravity(Gravity.CENTER);folderIcon.setBackground(kosmos()?planet(false,false):rounded(folderPlate(),18));
+                LinearLayout folderIcon=vertical();folderIcon.setGravity(Gravity.CENTER);folderIcon.setBackground(cosmicDecor()?planet(false,false):rounded(folderPlate(),18));
                 for(int row=0;row<2;row++){LinearLayout pair=horizontal();pair.setGravity(Gravity.CENTER);
                     for(int col=0;col<2;col++){int n=row*2+col;ImageView mini=new ImageView(activity);mini.setScaleType(ImageView.ScaleType.FIT_CENTER);mini.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                        int size=kosmos()?KosmosShapes.miniIcon(activity.dockIconSize):Math.max(12,(activity.dockIconSize-10)/2);pair.addView(mini,lp(size,size));if(n<folder.apps.size()){App m=activity.find(folder.apps.get(n));if(m!=null&&!activity.hidden.contains(m.key()))activity.appIcons.bindIcon(mini,m);}}
+                        int size=cosmicDecor()?KosmosShapes.miniIcon(activity.dockIconSize):Math.max(12,(activity.dockIconSize-10)/2);pair.addView(mini,lp(size,size));if(n<folder.apps.size()){App m=activity.find(folder.apps.get(n));if(m!=null&&!activity.hidden.contains(m.key()))activity.appIcons.bindIcon(mini,m);}}
                     folderIcon.addView(pair,lp(WRAP,WRAP));}
                 icon=folderIcon;
             }else if(a!=null){
@@ -85,7 +85,7 @@ final class DockBar extends Ui {
             slot.setOnTouchListener((v,e)->{
                 if(activity.motionEnabled()){
                     int action=e.getActionMasked();float scale=action==MotionEvent.ACTION_DOWN?.92f:action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL?1f:-1;
-                    if(scale>0)v.animate().scaleX(scale).scaleY(scale).setDuration(100).setInterpolator(activity.motionEase).start();
+                    if(scale>0)v.animate().scaleX(scale).scaleY(scale).setDuration(ms(100)).setInterpolator(activity.motionEase).start();
                 }return false;
             });
             longPress(slot,v->{if(activity.homeDockTouchDown){activity.heldDockEntry=entry;activity.heldDrawerApp=a;activity.heldDrawerSource=icon;activity.dragAttempted=false;scaleTo(icon,1.22f);}else if(folder!=null)activity.folderSheets.folderMenu(folder);else if(a!=null)activity.appActions.appMenu(a);else manageDock();return true;});
@@ -174,7 +174,7 @@ final class DockBar extends Ui {
         }catch(RuntimeException e){activity.activeDockDrag=null;return false;}
         clearHeld();activity.gestures.resetGesture();if(fromDrawer)activity.homeScreen.showHomeContent();activity.dockEdit=true;activity.lastDockRender="";renderDock();
         // Fade only: translating Home would move the drop targets while the finger is over them.
-        if(fromDrawer&&activity.motionEnabled()&&activity.screen!=null){activity.screen.setAlpha(.3f);activity.screen.animate().setUpdateListener(null).alpha(1f).setStartDelay(0).setDuration(220).setInterpolator(activity.motionEase).start();}
+        if(fromDrawer&&activity.motionEnabled()&&activity.screen!=null){activity.screen.setAlpha(.3f);activity.screen.animate().setUpdateListener(null).alpha(1f).setStartDelay(0).setDuration(ms(220)).setInterpolator(activity.motionEase).start();}
         int from=activity.homeDock.indexOf(entry);if(from>=0&&from<activity.dockSlotViews.size()){View child=slotIcon(from);if(child!=null)child.setAlpha(.3f);}
         return true;
     }
