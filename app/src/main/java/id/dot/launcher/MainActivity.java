@@ -289,6 +289,7 @@ public class MainActivity extends Activity {
         if(screen==null)return;
         if(!motionEnabled()){resetMotion(screen);return;}
         if(screen.getTranslationY()!=0){motionSettles++;ui.spring(screen,.82f,450,0).translationY(0).setUpdateListener(parallaxUpdate).start();}
+        if(screen.getTranslationY()!=0)diagnostics.transition(TransitionStats.SETTLE,screen.animate().getDuration()); // the spring just started, still at its start
     }
     float releaseSpeed;
     void enterMotion(int direction){
@@ -299,6 +300,7 @@ public class MainActivity extends Activity {
         boolean launch=direction>0&&ui.kosmos();if(launch){screen.setScaleX(.94f);screen.setScaleY(.94f);}
         ViewPropertyAnimator motion=ui.spring(screen,.86f,380,Math.abs(releaseSpeed)/96f).translationY(0).alpha(1f).setUpdateListener(parallaxUpdate).withLayer();
         if(launch)motion.scaleX(1f).scaleY(1f);
+        diagnostics.transition(direction>0?TransitionStats.DRAWER_OPEN:TransitionStats.HOME_RETURN,motion.getDuration());
         motionTransitions++;motion.start();
     }
     boolean parallaxEnabled=true;

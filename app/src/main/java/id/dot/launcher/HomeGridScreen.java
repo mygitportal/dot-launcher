@@ -370,7 +370,9 @@ final class HomeGridScreen extends Ui {
         float to=-(target-page)*(float)strip.getWidth(),distance=Math.abs(to-strip.getTranslationX());
         if(!activity.motionEnabled()||!activity.visible||distance<1){strip.animate().cancel();finishSettle(target);return;}
         settling=true;settleTarget=target;
-        spring(strip,.86f,400,Math.min(12f,Math.abs(velocityX)/Math.max(1f,distance))).translationX(to).withEndAction(()->{if(settling&&settleTarget==target)finishSettle(target);}).start();
+        ViewPropertyAnimator motion=spring(strip,.86f,400,Math.min(12f,Math.abs(velocityX)/Math.max(1f,distance))).translationX(to).withEndAction(()->{if(settling&&settleTarget==target)finishSettle(target);});
+        // Every page settle: a swipe, a flip while dragging, TalkBack's scroll, and a swipe that springs back to its page.
+        activity.diagnostics.transition(TransitionStats.PAGE,motion.getDuration());motion.start();
     }
     private void finishSettle(int target){
         settling=false;settleTarget=-1;swiping=false;lastKey=Integer.MIN_VALUE;

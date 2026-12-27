@@ -118,7 +118,8 @@ final class FolderSheets extends Ui {
             @Override public boolean onPreDraw(){
                 box.getViewTreeObserver().removeOnPreDrawListener(this);
                 box.setTranslationX(d.originX);box.setTranslationY(d.originY);box.setScaleX(.5f);box.setScaleY(.5f);box.setAlpha(0f);
-                box.animate().setStartDelay(0).translationX(0).translationY(0).scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer().start();
+                ViewPropertyAnimator in=box.animate().setStartDelay(0).translationX(0).translationY(0).scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer();
+                activity.diagnostics.transition(TransitionStats.FOLDER,in.getDuration(),d.getWindow());in.start();
                 return false;
             }
         });

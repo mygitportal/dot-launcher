@@ -14,6 +14,12 @@ final class Diagnostics extends Ui {
     private int idleScans;
     private final Runnable idleEnd=()->finishIdleTest();
     private FrameStats captureStats; private HandlerThread metricThread; Window.OnFrameMetricsAvailableListener metricListener;
+    private Handler metricHandler;
+    /** Frames per transition of the running capture; null otherwise, which makes transition() a no-op. Main thread. */
+    private TransitionStats transitionStats;
+    /** Sheet and folder windows the capture also reads, for their transitions only; the capture's end lets them go. */
+    private final ArrayList<Window> extraWindows=new ArrayList<>();
+    private float captureStartHz;
     void startIdleTest(){
         if(idleStart>=0||metricListener!=null){toast("Pengukuran sedang berjalan");return;}
         activity.homeScreen.showHome();idleCpu=android.os.Process.getElapsedCpuTime();idleStart=SystemClock.elapsedRealtime();
@@ -42,33 +48,69 @@ final class Diagnostics extends Ui {
         try{
             captureStats=new FrameStats();
             measuredHomeBuilds=activity.homeBuilds;measuredDrawerBuilds=activity.drawerBuilds;measuredScans=activity.appScans;measuredHits=activity.iconHits;measuredMisses=activity.iconMisses;measuredCancelled=activity.iconCancelled;measuredRetained=activity.iconRetained;measuredMotion=activity.motionTransitions;measuredSettles=activity.motionSettles;measuredOpens=activity.gestureOpens;measuredCloses=activity.gestureCloses;measuredTabs=activity.tabSwipes;
+            captureStartHz=display().getMode().getRefreshRate();
+            // One frame of the display as it runs now: the tail each transition window gets for its last frame.
+            transitionStats=new TransitionStats(Math.round(1e9/Math.max(1f,captureStartHz)));
             metricThread=new HandlerThread("Dot-frame-metrics",android.os.Process.THREAD_PRIORITY_BACKGROUND);metricThread.start();
-            final FrameStats current=captureStats;
+            metricHandler=new Handler(metricThread.getLooper());
+            final FrameStats current=captureStats;final TransitionStats moves=transitionStats;final Window main=activity.getWindow();
             final long endAt=SystemClock.elapsedRealtime()+20000;
             metricListener=(window,metrics,dropped)->{
                 if(SystemClock.elapsedRealtime()>endAt)return;
+                long total=metrics.getMetric(FrameMetrics.TOTAL_DURATION),vsync=metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP);
                 long deadline=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.DEADLINE):-1;
-                long gpu=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.GPU_DURATION):-1;
-                current.addDetailed(metrics.getMetric(FrameMetrics.TOTAL_DURATION),dropped,deadline,metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME)==1,
-                        metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),metrics.getMetric(FrameMetrics.DRAW_DURATION),gpu);
+                boolean first=metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME)==1;
+                // Sheet and folder frames count only for their transitions; every other line stays about Dot's main window.
+                if(window==main){
+                    long gpu=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.GPU_DURATION):-1;
+                    current.addDetailed(total,dropped,deadline,first,metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),metrics.getMetric(FrameMetrics.DRAW_DURATION),gpu,vsync);
+                }
+                moves.frame(vsync,total,FrameStats.missedDeadline(total,deadline,first));
             };
-            activity.getWindow().addOnFrameMetricsAvailableListener(metricListener,new Handler(metricThread.getLooper()));
+            main.addOnFrameMetricsAvailableListener(metricListener,metricHandler);
             activity.homeScreen.showHome();toast("Ukur 20 detik: pindah Home/Drawer dan scroll.");
             activity.mainHandler.postDelayed(captureEnd,20000);
         }catch(RuntimeException ex){stopFrameCapture(false);toast("Pengukuran frame tidak tersedia di perangkat.");}
     }
     private final Runnable captureEnd=()->stopFrameCapture(true);
+    private Display display(){return activity.getWindowManager().getDefaultDisplay();}
+    /**
+     * An animation of durationMs starts now; kind is a TransitionStats kind. A cheap no-op unless a capture runs. Main
+     * thread, before the animation starts.
+     */
+    void transition(int kind,long durationMs){
+        TransitionStats t=transitionStats;
+        if(t!=null)t.begin(kind,System.nanoTime(),durationMs*1_000_000L);
+    }
+    /** The same for an animation in a sheet or folder window: while a capture runs, that window's frames are read too. */
+    void transition(int kind,long durationMs,Window window){
+        if(transitionStats==null)return;
+        if(window!=null&&window!=activity.getWindow()&&metricHandler!=null&&!extraWindows.contains(window)){
+            try{window.addOnFrameMetricsAvailableListener(metricListener,metricHandler);extraWindows.add(window);}catch(RuntimeException ignored){}
+        }
+        transition(kind,durationMs);
+    }
     void stopFrameCapture(boolean save){
         activity.mainHandler.removeCallbacks(captureEnd);
         // quitSafely() does not wait for the metrics thread, so end the sample first: a frame it still delivers cannot reach the report.
         if(captureStats!=null)captureStats.finish();
-        if(metricListener!=null){try{activity.getWindow().removeOnFrameMetricsAvailableListener(metricListener);}catch(RuntimeException ignored){}metricListener=null;}
-        if(metricThread!=null){metricThread.quitSafely();metricThread=null;}
+        if(transitionStats!=null)transitionStats.finish();
+        if(metricListener!=null){
+            try{activity.getWindow().removeOnFrameMetricsAvailableListener(metricListener);}catch(RuntimeException ignored){}
+            // A sheet still open would otherwise post frames to the stopped thread.
+            for(Window w:extraWindows)try{w.removeOnFrameMetricsAvailableListener(metricListener);}catch(RuntimeException ignored){}
+            metricListener=null;
+        }
+        extraWindows.clear();
+        if(metricThread!=null){metricThread.quitSafely();metricThread=null;metricHandler=null;}
         if(save&&captureStats!=null){
             String report=String.format(Locale.US,"%s%nHome dibangun: %d%nDrawer dibangun: %d%nScan aplikasi: %d%nCache hit: %d · miss: %d · dibatalkan: %d%nIkon tetap dipakai: %d%nCache: %.1f MiB / %d MiB%nAplikasi terdeteksi: %d%nScan terakhir: %d ms%nMemory trim: %d%nTransisi: %d · settle: %d%nSwipe buka: %d · tutup: %d%nSwipe tab: %d%nHanya frame milik jendela Dot; bukan FPS sistem atau aplikasi lain.",captureStats.summary(),activity.homeBuilds-measuredHomeBuilds,activity.drawerBuilds-measuredDrawerBuilds,activity.appScans-measuredScans,activity.iconHits-measuredHits,activity.iconMisses-measuredMisses,activity.iconCancelled-measuredCancelled,activity.iconRetained-measuredRetained,activity.iconCache.size()/(double)MIB,activity.cacheLimit/MIB,activity.apps.size(),activity.lastScanMillis,activity.memoryTrims,activity.motionTransitions-measuredMotion,activity.motionSettles-measuredSettles,activity.gestureOpens-measuredOpens,activity.gestureCloses-measuredCloses,activity.tabSwipes-measuredTabs);
+            Display display=display();Display.Mode[] modes=display.getSupportedModes();float[] rates=new float[modes.length];
+            for(int i=0;i<modes.length;i++)rates[i]=modes[i].getRefreshRate();
+            report+="\n"+captureStats.refreshSummary()+"\n"+RefreshRates.modeLine(captureStartHz,display.getMode().getRefreshRate(),rates)+"\n"+transitionStats.summary();
             activity.prefs.edit().putString("frame_report",report).apply();toast("Pengukuran selesai. Buka Hasil pengukuran.");
         }
-        captureStats=null;
+        captureStats=null;transitionStats=null;
     }
     void showPerformanceReport(){
         String report=activity.prefs.getString("frame_report","Belum ada hasil. Jalankan ukur kelancaran 20 detik, kemudian scroll dan pindah layar.");

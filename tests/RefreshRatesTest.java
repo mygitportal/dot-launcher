@@ -42,6 +42,12 @@ public final class RefreshRatesTest {
         int only=RefreshRates.fastest(w4,h4,hz4,1080,2400,0);
         check(only==0&&!(hz4[only]>RefreshRates.MIN_HIGH_HZ),"60 Hz only: nothing to ask for");
         check(RefreshRates.fastest(new int[0],new int[0],new float[0],1080,2400,-1)==-1,"no modes");
+
+        // The profiler's display line.
+        check(RefreshRates.modeLine(120f,120f,new float[]{60f,120f}).equals("Mode layar: 120 Hz saat mulai, 120 Hz saat selesai · tersedia 60/120 Hz"),"F7 line");
+        check(RefreshRates.modeLine(120.00001f,59.94f,new float[]{120f,59.94f,60f,90f,120.00001f,144f}).equals("Mode layar: 120 Hz saat mulai, 60 Hz saat selesai · tersedia 60/90/120/144 Hz"),"whole hertz, once, ascending: "+RefreshRates.modeLine(120.00001f,59.94f,new float[]{120f,59.94f,60f,90f,120.00001f,144f}));
+        check(RefreshRates.modeLine(0f,60f,new float[0]).equals("Mode layar: - saat mulai, 60 Hz saat selesai · tersedia -"),"unknown values");
+        check(RefreshRates.modeLine(60f,60f,new float[]{0f,-1f,60f}).endsWith("tersedia 60 Hz"),"no rate of 0 or below");
         System.out.println("RefreshRates: "+n+" checks passed");
     }
 }

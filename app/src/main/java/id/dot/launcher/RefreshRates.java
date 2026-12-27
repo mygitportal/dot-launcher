@@ -38,4 +38,21 @@ final class RefreshRates {
         }
         return best;
     }
+    /**
+     * The profiler's display line, "Mode layar: 120 Hz saat mulai, 60 Hz saat selesai · tersedia 60/120 Hz": the mode's
+     * rate when the capture started and ended, and every supported rate once, in whole hertz and ascending.
+     */
+    static String modeLine(float startHz,float endHz,float[] supported){
+        int[] whole=new int[supported.length];int n=0;
+        for(float rate:supported){
+            int hz=Math.round(rate);boolean seen=hz<=0;
+            for(int i=0;i<n&&!seen;i++)seen=whole[i]==hz;
+            if(!seen)whole[n++]=hz;
+        }
+        java.util.Arrays.sort(whole,0,n);
+        StringBuilder list=new StringBuilder();
+        for(int i=0;i<n;i++)list.append(i>0?"/":"").append(whole[i]);
+        return "Mode layar: "+hz(startHz)+" saat mulai, "+hz(endHz)+" saat selesai · tersedia "+(n==0?"-":list+" Hz");
+    }
+    private static String hz(float rate){return rate>0?Math.round(rate)+" Hz":"-";}
 }

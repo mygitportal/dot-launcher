@@ -162,7 +162,8 @@ class Ui {
                 @Override public boolean onPreDraw(){
                     box.getViewTreeObserver().removeOnPreDrawListener(this);
                     box.setTranslationY(box.getHeight());
-                    box.animate().setStartDelay(0).translationY(0).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer().start();
+                    ViewPropertyAnimator in=box.animate().setStartDelay(0).translationY(0).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer();
+                    activity.diagnostics.transition(TransitionStats.SHEET,in.getDuration(),d.getWindow());in.start();
                     return false;
                 }
             });

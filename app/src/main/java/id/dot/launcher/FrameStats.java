@@ -8,7 +8,16 @@ final class FrameStats {
     private int count,missed,over8,over16,over33,overflow;
     private final long[] layout=new long[4096],draw=new long[4096],gpu=new long[4096];
     private int layoutN,drawN,gpuN,deadlineN,deadlineMiss,firstDraw;
+    /** Deadlines of the frames counted in deadlineN, and the gaps between consecutive frames' vsyncs, for Refresh terukur. */
+    private final long[] deadlines=new long[4096],vsyncGaps=new long[4096];
+    private int fastDeadlines,gapN;private long lastVsync=-1;
     private boolean finished;
+    /** A deadline of 10 ms or less belongs to a refresh rate of 100 Hz or more. */
+    static final long FAST_DEADLINE=10_000_000L;
+    /** A vsync gap of 50 ms or more is a pause between frames, not the refresh rate. */
+    static final long MAX_VSYNC_GAP=50_000_000L;
+    /** The report's missed-deadline rule, also used per transition: not the first draw, has a deadline, took at least that long. */
+    static boolean missedDeadline(long total,long deadline,boolean first){return !first&&deadline>0&&total>=deadline;}
     /** Ends the sample. Frames added later, from any thread, are ignored, so summary() no longer changes. */
     synchronized void finish(){finished=true;}
     synchronized void add(long nanos,int dropped){
@@ -22,12 +31,25 @@ final class FrameStats {
         if(nanos>33_333_333L)over33++;
     }
     synchronized void addDetailed(long total,int dropped,long deadline,boolean first,long layoutNs,long drawNs,long gpuNs){
+        addDetailed(total,dropped,deadline,first,layoutNs,drawNs,gpuNs,-1);
+    }
+    /** vsync is the frame's VSYNC_TIMESTAMP, or -1 when unknown. */
+    synchronized void addDetailed(long total,int dropped,long deadline,boolean first,long layoutNs,long drawNs,long gpuNs,long vsync){
         int before=count;add(total,dropped);if(count==before)return;
         if(first)firstDraw++;
-        else if(deadline>0){deadlineN++;if(total>=deadline)deadlineMiss++;}
+        else if(deadline>0){
+            if(deadlineN<deadlines.length)deadlines[deadlineN]=deadline;
+            deadlineN++;if(missedDeadline(total,deadline,false))deadlineMiss++;
+            if(deadline<=FAST_DEADLINE)fastDeadlines++;
+        }
         if(layoutNs>=0&&layoutN<layout.length)layout[layoutN++]=layoutNs;
         if(drawNs>=0&&drawN<draw.length)draw[drawN++]=drawNs;
         if(gpuNs>=0&&gpuN<gpu.length)gpu[gpuN++]=gpuNs;
+        if(vsync>0){
+            long gap=vsync-lastVsync;
+            if(lastVsync>0&&gap>0&&gap<MAX_VSYNC_GAP&&gapN<vsyncGaps.length)vsyncGaps[gapN++]=gap;
+            lastVsync=vsync;
+        }
     }
     private static String percentile(long[] values,int n){
         if(n==0)return "n/a";long[] sorted=Arrays.copyOf(values,n);Arrays.sort(sorted);
@@ -41,5 +63,26 @@ final class FrameStats {
         String base=String.format(Locale.US,"Frame: %d · callback terlewat: %d · sampel berlebih: %d\nP50: %.2f ms · P95: %.2f ms\n>8.33 ms: %d · >16.67 ms: %d · >33.33 ms: %d",count,missed,overflow,p50,p95,over8,over16,over33);
         if(deadlineN+layoutN+drawN+gpuN+firstDraw==0)return base;
         return base+String.format(Locale.US,"\nDeadline terlewat: %d/%d (first draw %d dikecualikan)\nP95 layout: %s · draw: %s · GPU: %s",deadlineMiss,deadlineN,firstDraw,percentile(layout,layoutN),percentile(draw,drawN),percentile(gpu,gpuN));
+    }
+    private static long median(long[] values,int n){long[] sorted=Arrays.copyOf(values,n);Arrays.sort(sorted);return sorted[Math.max(0,(int)Math.ceil(n*.50)-1)];}
+    /** Whole hertz for a frame interval in nanoseconds. */
+    static long hz(long intervalNanos){return intervalNanos>0?Math.round(1e9/intervalNanos):0;}
+    /** Milliseconds with one decimal and a decimal comma, as the new report lines write them: 8,3. */
+    static String ms(long nanos){return String.format(Locale.US,"%.1f",nanos/1e6).replace('.',',');}
+    /**
+     * Refresh terukur. With deadlines (FrameMetrics.DEADLINE, Android 12+): from their median, with the share of frames
+     * whose deadline is that of 100 Hz or more and the median vsync gap as a cross-check. Without: from the median gap
+     * between consecutive frames' VSYNC_TIMESTAMP values under 50 ms. Frames counted as in Deadline terlewat.
+     */
+    synchronized String refreshSummary(){
+        int samples=Math.min(deadlineN,deadlines.length);
+        long gap=gapN>0?median(vsyncGaps,gapN):-1;
+        if(samples>0){
+            long d=median(deadlines,samples);
+            String s="Refresh terukur: "+hz(d)+" Hz (deadline median "+ms(d)+" ms)\nFrame dengan deadline ≥100 Hz: "+Math.round(100.0*fastDeadlines/deadlineN)+"% ("+fastDeadlines+"/"+deadlineN+")";
+            return gap>0?s+"\nJarak vsync median: "+ms(gap)+" ms ("+hz(gap)+" Hz)":s;
+        }
+        if(gap>0)return "Refresh terukur: "+hz(gap)+" Hz (jarak vsync median "+ms(gap)+" ms)";
+        return "Refresh terukur: belum ada data. Scroll atau pindah layar selama pengukuran.";
     }
 }
