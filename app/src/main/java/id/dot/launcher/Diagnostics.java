@@ -1,0 +1,75 @@
+package id.dot.launcher;
+
+import android.content.*;
+import android.os.*;
+import android.view.*;
+import java.util.*;
+import static android.content.Context.CLIPBOARD_SERVICE;
+import static id.dot.launcher.MainActivity.MIB;
+
+/** Self-measurement: the 60 second idle test, the 20 second frame capture and their saved reports. */
+final class Diagnostics extends Ui {
+    Diagnostics(MainActivity activity){super(activity);}
+    private long idleStart=-1,idleCpu,idleDecodes;
+    private int idleScans;
+    private final Runnable idleEnd=()->finishIdleTest();
+    private FrameStats captureStats; private HandlerThread metricThread; Window.OnFrameMetricsAvailableListener metricListener;
+    void startIdleTest(){
+        if(idleStart>=0||metricListener!=null){toast("Pengukuran sedang berjalan");return;}
+        activity.homeScreen.showHome();idleCpu=android.os.Process.getElapsedCpuTime();idleStart=SystemClock.elapsedRealtime();
+        idleScans=activity.appScans;idleDecodes=activity.iconDecodes.get();
+        toast("Diam di Home selama 60 detik. Sentuhan atau keluar Home membatalkan.");
+        activity.mainHandler.postDelayed(idleEnd,60000);
+    }
+    void stopIdleTest(boolean notify){
+        if(idleStart<0)return;
+        idleStart=-1;activity.mainHandler.removeCallbacks(idleEnd);
+        if(notify)toast("Uji idle dibatalkan");
+    }
+    private void finishIdleTest(){
+        if(idleStart<0||!activity.visible||activity.drawer||activity.settingsOpen){stopIdleTest(false);return;}
+        long wall=SystemClock.elapsedRealtime()-idleStart,cpu=Math.max(0,android.os.Process.getElapsedCpuTime()-idleCpu);
+        String report=String.format(Locale.US,"Durasi: %.1f detik%nCPU proses Dot: %d ms (%.2f%% satu core rata-rata)%nScan aplikasi: %d%nDecode ikon: %d%nMode: %s%nIni aktivitas CPU, bukan pengukuran energi atau baterai. Layar dan proses aplikasi lain tidak dihitung.",wall/1000.0,cpu,BatteryPolicy.cpuPercent(cpu,wall),activity.appScans-idleScans,activity.iconDecodes.get()-idleDecodes,activity.extraSaver||activity.systemSaver?"Hemat":"Normal");
+        stopIdleTest(false);activity.prefs.edit().putString("idle_report",report).apply();toast("Uji idle selesai. Buka Hasil uji idle.");
+    }
+    void showIdleReport(){
+        String report=activity.prefs.getString("idle_report","Belum ada hasil. Jalankan uji idle 60 detik.");
+        dialog().setTitle("Uji idle Dot").setMessage(report).setPositiveButton("Salin",(d,w)->{((android.content.ClipboardManager)activity.getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot idle",report));toast("Hasil disalin");}).setNegativeButton("Tutup",null).show();
+    }
+    private int measuredHomeBuilds,measuredDrawerBuilds,measuredScans,measuredMotion,measuredSettles,measuredOpens,measuredCloses,measuredTabs;private long measuredHits,measuredMisses,measuredCancelled,measuredRetained;
+    void startFrameCapture(){
+        if(metricListener!=null||idleStart>=0){toast("Pengukuran sedang berjalan");return;}
+        try{
+            captureStats=new FrameStats();
+            measuredHomeBuilds=activity.homeBuilds;measuredDrawerBuilds=activity.drawerBuilds;measuredScans=activity.appScans;measuredHits=activity.iconHits;measuredMisses=activity.iconMisses;measuredCancelled=activity.iconCancelled;measuredRetained=activity.iconRetained;measuredMotion=activity.motionTransitions;measuredSettles=activity.motionSettles;measuredOpens=activity.gestureOpens;measuredCloses=activity.gestureCloses;measuredTabs=activity.tabSwipes;
+            metricThread=new HandlerThread("Dot-frame-metrics",android.os.Process.THREAD_PRIORITY_BACKGROUND);metricThread.start();
+            final FrameStats current=captureStats;
+            final long endAt=SystemClock.elapsedRealtime()+20000;
+            metricListener=(window,metrics,dropped)->{
+                if(SystemClock.elapsedRealtime()>endAt)return;
+                long deadline=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.DEADLINE):-1;
+                long gpu=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.GPU_DURATION):-1;
+                current.addDetailed(metrics.getMetric(FrameMetrics.TOTAL_DURATION),dropped,deadline,metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME)==1,
+                        metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),metrics.getMetric(FrameMetrics.DRAW_DURATION),gpu);
+            };
+            activity.getWindow().addOnFrameMetricsAvailableListener(metricListener,new Handler(metricThread.getLooper()));
+            activity.homeScreen.showHome();toast("Ukur 20 detik: pindah Home/Drawer dan scroll.");
+            activity.mainHandler.postDelayed(captureEnd,20000);
+        }catch(RuntimeException ex){stopFrameCapture(false);toast("Pengukuran frame tidak tersedia di perangkat.");}
+    }
+    private final Runnable captureEnd=()->stopFrameCapture(true);
+    void stopFrameCapture(boolean save){
+        activity.mainHandler.removeCallbacks(captureEnd);
+        if(metricListener!=null){try{activity.getWindow().removeOnFrameMetricsAvailableListener(metricListener);}catch(RuntimeException ignored){}metricListener=null;}
+        if(metricThread!=null){metricThread.quitSafely();metricThread=null;}
+        if(save&&captureStats!=null){
+            String report=String.format(Locale.US,"%s%nHome dibangun: %d%nDrawer dibangun: %d%nScan aplikasi: %d%nCache hit: %d · miss: %d · dibatalkan: %d%nIkon tetap dipakai: %d%nCache: %.1f MiB / %d MiB%nAplikasi terdeteksi: %d%nScan terakhir: %d ms%nMemory trim: %d%nTransisi: %d · settle: %d%nSwipe buka: %d · tutup: %d%nSwipe tab: %d%nHanya frame milik jendela Dot; bukan FPS sistem atau aplikasi lain.",captureStats.summary(),activity.homeBuilds-measuredHomeBuilds,activity.drawerBuilds-measuredDrawerBuilds,activity.appScans-measuredScans,activity.iconHits-measuredHits,activity.iconMisses-measuredMisses,activity.iconCancelled-measuredCancelled,activity.iconRetained-measuredRetained,activity.iconCache.size()/(double)MIB,activity.cacheLimit/MIB,activity.apps.size(),activity.lastScanMillis,activity.memoryTrims,activity.motionTransitions-measuredMotion,activity.motionSettles-measuredSettles,activity.gestureOpens-measuredOpens,activity.gestureCloses-measuredCloses,activity.tabSwipes-measuredTabs);
+            activity.prefs.edit().putString("frame_report",report).apply();toast("Pengukuran selesai. Buka Hasil pengukuran.");
+        }
+        captureStats=null;
+    }
+    void showPerformanceReport(){
+        String report=activity.prefs.getString("frame_report","Belum ada hasil. Jalankan ukur kelancaran 20 detik, kemudian scroll dan pindah layar.");
+        dialog().setTitle("Performance report").setMessage(report).setPositiveButton("Salin",(d,w)->{((android.content.ClipboardManager)activity.getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot performance",report));toast("Hasil disalin");}).setNegativeButton("Tutup",null).show();
+    }
+}

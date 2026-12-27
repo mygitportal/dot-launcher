@@ -1,0 +1,138 @@
+package id.dot.launcher;
+
+import android.content.*;
+import android.graphics.Bitmap;
+import android.graphics.drawable.*;
+import android.net.Uri;
+import android.view.*;
+import static id.dot.launcher.MainActivity.REQ_WALLPAPER;
+import static id.dot.launcher.MainActivity.latest;
+
+/** Picked wallpaper, Kosmos sky, glass panels and parallax behind Home and the Drawer. */
+final class Wallpapers extends Ui {
+    Wallpapers(MainActivity activity){super(activity);}
+    private float parallaxZoom(){return activity.parallaxEnabled&&activity.motionEnabled()?WallpaperPolicy.PARALLAX_ZOOM:1f;}
+    private float appliedZoom=-1;
+    /** Zoom exists only for parallax. Glass reads it when Home is built, so a change rebuilds Home. */
+    boolean refreshParallaxZoom(){
+        float zoom=parallaxZoom();if(zoom==appliedZoom)return false;
+        boolean first=appliedZoom<0;appliedZoom=zoom;
+        if(activity.backdrop!=null)activity.backdrop.setZoom(zoom);
+        if(!first){activity.invalidateHome();syncParallax();}
+        return !first;
+    }
+    /** The sky follows the moving screen at a quarter of its speed; at rest it is exactly in place. */
+    void syncParallax(){
+        if(activity.backdrop==null)return;
+        activity.backdrop.setParallax(activity.parallaxEnabled&&activity.motionEnabled()&&activity.screen!=null?activity.screen.getTranslationY():0);
+    }
+    Drawable glassOrFill(View owner,int color,int transparency,boolean glass,int corner){
+        int fill=(color&0xFFFFFF)|((100-transparency)*255/100<<24);
+        if(!glass)return rounded(fill,corner);
+        owner.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->v.invalidate());
+        return new GlassDrawable(owner,activity.screenHost,activity.wallpaperBitmap!=null?wallpaperBlur:backdropBitmap()!=null?spaceBlur:null,fill,backdropDim(),dp(corner),Math.max(1,dp(1)),parallaxZoom());
+    }
+    boolean transparentLayers(boolean isDrawer){return backdropBitmap()!=null&&!activity.rendersSettings&&(!isDrawer||activity.wallpaperInDrawer||activity.wallpaperBitmap==null);}
+    private Bitmap spaceSky,spaceBlur;
+    /** The picked image wins; otherwise the Kosmos theme paints its own sky, once. */
+    private Bitmap backdropBitmap(){
+        if(activity.wallpaperBitmap!=null)return activity.wallpaperBitmap;
+        if(activity.themeMode!=LauncherPalette.KOSMOS)return null;
+        if(spaceSky==null)try{
+            android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();
+            spaceSky=SpaceBackdrop.create(Math.min(m.widthPixels,m.heightPixels),Math.max(m.widthPixels,m.heightPixels),m.density,LauncherPalette.get(LauncherPalette.KOSMOS).surface);
+            spaceBlur=blurredCopy(spaceSky);
+        }catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Space backdrop unavailable",e);}
+        return spaceSky;
+    }
+    private int backdropDim(){return activity.wallpaperBitmap!=null?activity.wallpaperDim:0;}
+    private java.io.File wallpaperFile(){return new java.io.File(activity.getFilesDir(),"wallpaper.jpg");}
+    /** The host paints behind the system bars too, so it must match the attached screen: sky or solid. */
+    void applyBackdrop(View attached){
+        if(activity.screenHost==null)return;
+        boolean see=attached!=null&&attached.getBackground() instanceof ColorDrawable&&((ColorDrawable)attached.getBackground()).getAlpha()==0;
+        Bitmap image=see?backdropBitmap():null;
+        if(image!=null){
+            if(activity.backdrop==null||activity.backdrop.bitmap()!=image)activity.backdrop=new WallpaperDrawable(image,backdropDim());
+            appliedZoom=parallaxZoom();activity.backdrop.setZoom(appliedZoom);syncParallax();
+            if(activity.screenHost.getBackground()!=activity.backdrop)activity.screenHost.setBackground(activity.backdrop);
+        }else activity.screenHost.setBackgroundColor(surface());
+    }
+    /** Rebuilds only what shows the wallpaper, and never under a drag or a search being typed. */
+    private void refreshWallpaperUi(){
+        if(activity.activeDockDrag!=null){activity.mainHandler.postDelayed(this::refreshWallpaperUi,500);return;}
+        applyBackdrop(activity.root);
+        boolean typing=activity.drawer&&activity.search!=null&&activity.search.hasFocus();
+        if(activity.wallpaperInDrawer&&!typing)activity.invalidateDrawer();else if(activity.wallpaperInDrawer)activity.drawerWallpaperStale=true;
+        activity.invalidateHome();
+        if(activity.settingsOpen){if(activity.settingsPage==3||activity.settingsPage==6)activity.settingsScreen.redisplaySettings();}
+        else if(!activity.drawer)activity.homeScreen.showHomeContent();
+        else if(activity.wallpaperInDrawer&&!typing)activity.drawerScreen.showDrawerContent(false);
+    }
+    void loadWallpaperAsync(){
+        final java.io.File file=wallpaperFile();if(!file.exists())return;
+        activity.loader.execute(()->{
+            Bitmap loaded=null,soft=null;
+            try{loaded=android.graphics.BitmapFactory.decodeFile(file.getPath());if(loaded!=null)soft=blurredCopy(loaded);}catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper unavailable",e);}
+            final Bitmap result=loaded,blur=soft;
+            activity.runOnUiThread(()->{if(result==null||activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;activity.wallpaperBitmap=result;wallpaperBlur=blur;refreshWallpaperUi();});
+        });
+    }
+    void pickWallpaper(){
+        try{activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),REQ_WALLPAPER);}
+        catch(RuntimeException e){toast("Pemilih gambar tidak tersedia.");}
+    }
+    void removeWallpaper(){
+        wallpaperFile().delete();activity.wallpaperBitmap=null;wallpaperBlur=null;refreshWallpaperUi();toast("Wallpaper dihapus");
+    }
+    /** Reads the picked image off the main thread, crops it to the screen shape and keeps a private copy. */
+    void setWallpaper(Uri uri){
+        final android.util.DisplayMetrics metrics=activity.getResources().getDisplayMetrics();
+        final int shortSide=Math.min(metrics.widthPixels,metrics.heightPixels),longSide=Math.max(metrics.widthPixels,metrics.heightPixels);
+        toast("Memproses gambar…");
+        activity.documents.execute(()->{
+            Bitmap result=null,soft=null;
+            try{
+                android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                try(java.io.InputStream in=activity.getContentResolver().openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(in,null,bounds);}
+                if(bounds.outWidth<=0||bounds.outHeight<=0)throw new java.io.IOException("Not an image");
+                int degrees=0;
+                try(java.io.InputStream in=activity.getContentResolver().openInputStream(uri)){
+                    int o=new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,android.media.ExifInterface.ORIENTATION_NORMAL);
+                    degrees=o==android.media.ExifInterface.ORIENTATION_ROTATE_90?90:o==android.media.ExifInterface.ORIENTATION_ROTATE_180?180:o==android.media.ExifInterface.ORIENTATION_ROTATE_270?270:0;
+                }catch(java.io.IOException|RuntimeException ignored){}
+                boolean swapped=degrees==90||degrees==270;
+                android.graphics.BitmapFactory.Options decode=new android.graphics.BitmapFactory.Options();
+                decode.inSampleSize=WallpaperPolicy.sampleSize(swapped?bounds.outHeight:bounds.outWidth,swapped?bounds.outWidth:bounds.outHeight,shortSide,longSide);
+                Bitmap source;try(java.io.InputStream in=activity.getContentResolver().openInputStream(uri)){source=android.graphics.BitmapFactory.decodeStream(in,null,decode);}
+                if(source==null)throw new java.io.IOException("Cannot decode");
+                if(degrees!=0){android.graphics.Matrix turn=new android.graphics.Matrix();turn.postRotate(degrees);source=Bitmap.createBitmap(source,0,0,source.getWidth(),source.getHeight(),turn,true);}
+                int[] crop=WallpaperPolicy.cropRect(source.getWidth(),source.getHeight(),shortSide,longSide);
+                Bitmap cropped=Bitmap.createBitmap(source,crop[0],crop[1],crop[2],crop[3]);
+                if(cropped.getWidth()>shortSide)cropped=Bitmap.createScaledBitmap(cropped,shortSide,longSide,true);
+                java.io.File temp=new java.io.File(activity.getFilesDir(),"wallpaper.tmp");
+                boolean written;try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){written=cropped.compress(Bitmap.CompressFormat.JPEG,90,out);}
+                if(!written){temp.delete();throw new java.io.IOException("Cannot write image");}
+                if(!temp.renameTo(wallpaperFile()))throw new java.io.IOException("Cannot save");
+                result=cropped;soft=blurredCopy(cropped);
+            }catch(Exception|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper failed",e);}
+            final Bitmap saved=result,blur=soft;
+            activity.runOnUiThread(()->{
+                if(activity.isDestroyed()){
+                    // Rotated while processing: let the current screen pick up the new file.
+                    MainActivity now=latest==null?null:latest.get();if(saved!=null&&now!=null&&now!=activity&&!now.isDestroyed()&&!now.startupFailed)now.wallpapers.loadWallpaperAsync();return;
+                }
+                if(activity.isFinishing()||activity.startupFailed)return;
+                if(saved==null){toast("Gambar tidak bisa dipakai. Coba gambar lain.");return;}
+                activity.wallpaperBitmap=saved;wallpaperBlur=blur;refreshWallpaperUi();toast("Wallpaper dipasang");
+            });
+        });
+    }
+    /** Small blurred copy used behind glass panels. Built once per wallpaper on the loader thread. */
+    private static Bitmap blurredCopy(Bitmap source){
+        int w=Math.max(1,source.getWidth()/8),h=Math.max(1,source.getHeight()/8);
+        Bitmap small=Bitmap.createScaledBitmap(source,w,h,true);int[] pixels=new int[w*h];small.getPixels(pixels,0,w,0,0,w,h);
+        BoxBlur.blur(pixels,w,h,3);return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
+    }
+    private Bitmap wallpaperBlur;
+}

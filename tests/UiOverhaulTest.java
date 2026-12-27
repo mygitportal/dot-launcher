@@ -12,17 +12,21 @@ public final class UiOverhaulTest {
     private static double contrast(int a,int b){double x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
     private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
     public static void main(String[] args)throws Exception{
-        String src="app/src/main/java/id/dot/launcher/";
-        for(String file:new String[]{"MainActivity.java","SetupActivity.java"}){
-            String code=read(src+file);
+        // Every source file, so the checks follow UI code wherever it lives.
+        java.util.List<Path> sources=new java.util.ArrayList<>();
+        try(java.util.stream.Stream<Path> all=Files.walk(Paths.get("app/src/main/java"))){all.filter(p->p.toString().endsWith(".java")).sorted().forEach(sources::add);}
+        for(Path path:sources){
+            String file=path.getFileName().toString(),code=read(path.toString());
             // Icon-like Unicode glyphs depend on the OEM font; vector drawables replace them.
-            Matcher glyph=Pattern.compile("\"[^\"\\n]*[⌕‹›×⌂▦◐◇⚙●○▾]").matcher(code);
-            check(!glyph.find(),file+" uses a font glyph as an icon");
+            // Calculator only parses a typed '×' as multiplication; it draws nothing.
+            if(!file.equals("Calculator.java")){
+                Matcher glyph=Pattern.compile("\"[^\"\\n]*[⌕‹›×⌂▦◐◇⚙●○▾]").matcher(code);
+                check(!glyph.find(),file+" uses a font glyph as an icon");
+            }
             Matcher refs=Pattern.compile("(?<!android\\.)R\\.drawable\\.(\\w+)").matcher(code);
             while(refs.find())check(Files.exists(Paths.get("app/src/main/res/drawable/"+refs.group(1)+".xml")),"missing drawable "+refs.group(1));
+            check(!Pattern.compile("new\\s+(?:android\\.app\\.)?AlertDialog\\.Builder\\(\\s*[\\w.]+\\s*\\)").matcher(code).find(),file+": dialogs use the themed builder");
         }
-        String main=read(src+"MainActivity.java");
-        check(!main.contains("new AlertDialog.Builder(this)"),"dialogs use the themed builder");
         String styles=read("app/src/main/res/values/styles.xml").toUpperCase(java.util.Locale.ROOT);
         String[] styleNames={"MIDNIGHT","FOREST","MONO","AMOLED","KOSMOS"};
         for(int i=0;i<LauncherPalette.THEMES.length;i++){
