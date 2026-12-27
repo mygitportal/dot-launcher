@@ -41,72 +41,91 @@ final class Wallpapers extends Ui {
         if(activity.rendersSettings||!WallpaperPolicy.throughLayers(shown(),isDrawer,activity.wallpaperInDrawer))return false;
         return backdropBitmap()!=null;
     }
-    /** The one generated sky and its blur; skyKey says which palette and size it shows (-1: none). */
+    /** The one generated sky and its blur, for the key skies.installed() names; SkyRequests decides when one is painted. */
     private Bitmap spaceSky,spaceBlur;
-    private long skyKey=-1;
-    /** The sky being painted on the loader thread (-1: none), and a sky that could not be painted, so it is not retried. */
-    private long pendingSky=-1,failedSky=-1;
-    private static long skyKey(int palette,int width,int height){return (long)palette<<48|(long)width<<24|height;}
-    /** What the backdrop shows now (WallpaperPolicy.shown): Foto saya's photo once it is loaded, else a space palette's sky or the theme colour. */
-    private int shown(){return WallpaperPolicy.shown(activity.backdropMode(),activity.wallpaperBitmap!=null,activity.themeMode);}
+    private final SkyRequests skies=new SkyRequests();
+    /** The key of the palette's sky at the screen's portrait size. */
+    private long skyKeyNow(){
+        android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();
+        return SkyRequests.key(activity.themeMode,Math.min(m.widthPixels,m.heightPixels),Math.max(m.widthPixels,m.heightPixels));
+    }
+    /**
+     * What the backdrop shows now (WallpaperPolicy.shown): Foto saya's photo once it is loaded, else a space palette's sky
+     * or the theme colour. A sky that could not be painted shows the theme colour.
+     */
+    private int shown(){
+        int shown=WallpaperPolicy.shown(activity.backdropMode(),activity.wallpaperBitmap!=null,activity.themeMode);
+        return shown==WallpaperPolicy.BACKDROP_SKY&&skies.failed(skyKeyNow())?WallpaperPolicy.BACKDROP_THEME:shown;
+    }
     /** The backdrop shown now: the loaded photo, the sky (Langit, or Foto saya on a space palette until its photo is loaded), or none. */
     private Bitmap backdropBitmap(){
         int shown=shown();
         return shown==WallpaperPolicy.BACKDROP_PHOTO?activity.wallpaperBitmap:shown==WallpaperPolicy.BACKDROP_SKY?sky():null;
     }
-    /** Latar shows a photo or a sky now, so glass has something to blur. */
-    boolean showsBackdrop(){return backdropBitmap()!=null;}
+    /** Latar shows a photo or a sky now, so glass has something to blur. Paints nothing: Settings asks. */
+    boolean showsBackdrop(){return shown()!=WallpaperPolicy.BACKDROP_THEME;}
     private Bitmap blurOf(Bitmap shown){return shown==null?null:shown==activity.wallpaperBitmap?wallpaperBlur:shown==spaceSky?spaceBlur:null;}
     /** The dim slider darkens the photo only. */
     private int dimOf(Bitmap shown){return shown!=null&&shown==activity.wallpaperBitmap?activity.wallpaperDim:0;}
     /**
-     * The sky of the palette at the screen's portrait size. Before the first frame it is painted here, so a cold start
-     * shows it at once as it always did. Later (a new palette or size) it is painted on the loader thread, and the previous
-     * sky, or the theme colour, stays until it is ready. Only one sky and its blur are kept.
+     * The palette's sky at the screen's portrait size, for a screen that shows it now. A sky that is not ready is painted
+     * here on the main thread, as Dot always did, so Home never shows the theme colour or another palette's sky in its
+     * place; a head start (requestSky) usually has it ready. null after a failed paint, until the palette changes or Dot
+     * resumes. Only one sky and its blur are kept.
      */
     private Bitmap sky(){
         android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();
-        final int width=Math.min(m.widthPixels,m.heightPixels),height=Math.max(m.widthPixels,m.heightPixels),palette=activity.themeMode;
-        final long key=skyKey(palette,width,height);
-        if(key==skyKey&&spaceSky!=null)return spaceSky;
-        if(key==failedSky)return null;
-        final float density=m.density;final SkyStyle style=SkyStyle.forPalette(palette);final int surface=LauncherPalette.get(palette).surface;
-        if(spaceSky==null&&!activity.visible){
-            Bitmap sky=null,blur=null;
-            try{sky=SpaceBackdrop.create(width,height,density,style,surface);blur=blurredCopy(sky);}
-            catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Sky backdrop unavailable",e);}
-            installSky(key,sky,blur);
-            return spaceSky;
-        }
-        if(pendingSky!=key){
-            pendingSky=key;
-            try{
-                activity.loader.execute(()->{
-                    Bitmap sky=null,blur=null;
-                    try{sky=SpaceBackdrop.create(width,height,density,style,surface);blur=blurredCopy(sky);}
-                    catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Sky backdrop unavailable",e);}
-                    final Bitmap made=sky,soft=blur;
-                    activity.runOnUiThread(()->{
-                        // A newer palette, or a Latar without the sky, replaced this request meanwhile.
-                        if(pendingSky!=key||activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;
-                        pendingSky=-1;installSky(key,made,soft);refreshWallpaperUi(false);
-                    });
-                });
-            }catch(java.util.concurrent.RejectedExecutionException e){pendingSky=-1;}
-        }
+        int width=Math.min(m.widthPixels,m.heightPixels),height=Math.max(m.widthPixels,m.heightPixels),palette=activity.themeMode;
+        long key=SkyRequests.key(palette,width,height);
+        int action=skies.show(key);
+        if(action==SkyRequests.SHOW)return spaceSky;
+        if(action==SkyRequests.FAILED)return null;
+        dropSky();
+        Bitmap[] made=paintSky(width,height,m.density,palette);
+        skies.painted(key,made!=null);
+        if(made!=null){spaceSky=made[0];spaceBlur=made[1];}
         return spaceSky;
     }
-    /** Keeps the new sky and lets the old one go. A sky that failed leaves the theme colour rather than another palette's sky. */
-    private void installSky(long key,Bitmap sky,Bitmap blur){
-        if(sky==null){failedSky=key;spaceSky=null;spaceBlur=null;skyKey=-1;return;}
-        spaceSky=sky;spaceBlur=blur;skyKey=key;
+    /**
+     * A head start while no screen shows the sky yet (Settings is open): it is painted on the loader thread and installed
+     * only if SkyRequests.landed agrees. Otherwise the screen that shows the sky paints it.
+     */
+    private void requestSky(){
+        android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();
+        final int width=Math.min(m.widthPixels,m.heightPixels),height=Math.max(m.widthPixels,m.heightPixels),palette=activity.themeMode;
+        final float density=m.density;final long key=SkyRequests.key(palette,width,height);
+        final int number=skies.headStart(key);
+        if(number==0)return;
+        try{
+            activity.loader.execute(()->{
+                if(!skies.running(number))return;
+                final Bitmap[] made=paintSky(width,height,density,palette);
+                activity.runOnUiThread(()->{
+                    boolean usable=made!=null&&!activity.isFinishing()&&!activity.isDestroyed()&&!activity.startupFailed;
+                    if(!skies.landed(number,key,usable,skyKeyNow(),shown()==WallpaperPolicy.BACKDROP_SKY))return;
+                    dropSky();spaceSky=made[0];spaceBlur=made[1];refreshWallpaperUi(false);
+                });
+            });
+        }catch(java.util.concurrent.RejectedExecutionException e){skies.cancel();}
     }
-    /** No sky is kept or painted while Langit is not the backdrop; choosing it again may retry one that failed. */
-    private void releaseSky(){spaceSky=null;spaceBlur=null;skyKey=-1;pendingSky=-1;failedSky=-1;}
-    /** After a change of palette or Latar: the sky starts painting now if it shows and needs a new one, and the host is repainted. */
+    /** The sky and its blur (null when the blur failed), or null when the sky cannot be painted. Any thread. */
+    private static Bitmap[] paintSky(int width,int height,float density,int palette){
+        Bitmap sky=null,blur=null;
+        try{sky=SpaceBackdrop.create(width,height,density,SkyStyle.forPalette(palette),LauncherPalette.get(palette).surface);blur=blurredCopy(sky);}
+        catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Sky backdrop unavailable",e);}
+        return sky==null?null:new Bitmap[]{sky,blur};
+    }
+    private void dropSky(){spaceSky=null;spaceBlur=null;}
+    /** The sky no longer shows: none is kept or painted. One that failed is tried again only after a palette change or a resume. */
+    private void releaseSky(){skies.release();dropSky();}
+    /**
+     * After a change of palette or Latar. The attached screen follows at once (one that shows the sky paints it now);
+     * while none shows it yet, as in Settings, the sky gets a head start on the loader thread.
+     */
     void lookChanged(){
-        if(shown()==WallpaperPolicy.BACKDROP_SKY)sky();else releaseSky();
+        skies.paletteNow(activity.themeMode);
         applyBackdrop(activity.root);
+        if(shown()==WallpaperPolicy.BACKDROP_SKY)requestSky();else releaseSky();
     }
     java.io.File photoFile(){return new java.io.File(activity.getFilesDir(),"wallpaper.jpg");}
     /** The host paints behind the system bars too, so it must match the attached screen: backdrop or solid. */
@@ -150,8 +169,9 @@ final class Wallpapers extends Ui {
         if(activity.activeDockDrag!=null){refreshOwed=true;settingsOwed=settings;activity.mainHandler.postDelayed(deferredRefresh,500);return;}
         applyBackdrop(activity.root);
         boolean typing=activity.drawer&&activity.search!=null&&activity.search.hasFocus();
-        // The Drawer has no glass: it needs a rebuild only when it starts or stops showing the backdrop.
-        boolean drawerChanges=activity.drawerRoot!=null&&transparent(activity.drawerRoot)!=transparentLayers(true);
+        // The Drawer has no glass: it needs a rebuild only when it starts or stops showing the backdrop. Nothing is painted
+        // here, as this may run under Settings: the Drawer paints a sky that is not ready when it is shown.
+        boolean drawerChanges=activity.drawerRoot!=null&&transparent(activity.drawerRoot)!=WallpaperPolicy.throughLayers(shown(),true,activity.wallpaperInDrawer);
         if(drawerChanges&&!typing)activity.invalidateDrawer();else if(drawerChanges)activity.drawerWallpaperStale=true;
         activity.invalidateHome();
         if(activity.settingsOpen){if(settings&&(activity.settingsPage==3||activity.settingsPage==6))activity.settingsScreen.redisplaySettings();}
@@ -160,8 +180,11 @@ final class Wallpapers extends Ui {
     }
     /** onPause and onDestroy: nothing stays posted. A refresh still owed waits for the next resume. */
     void cancelDeferredRefresh(){activity.mainHandler.removeCallbacks(deferredRefresh);}
-    /** onResume: onPause ended any drag, so a refresh it held back runs now. */
-    void resumeDeferredRefresh(){if(refreshOwed)refreshWallpaperUi(false);}
+    /** onResume: onPause ended any drag, so a refresh it held back runs now; a sky that could not be painted is tried once more. */
+    void resumeDeferredRefresh(){
+        if(skies.resumed()&&shown()==WallpaperPolicy.BACKDROP_SKY)refreshOwed=true;
+        if(refreshOwed)refreshWallpaperUi(false);
+    }
     void loadWallpaperAsync(){
         final java.io.File file=photoFile();if(!file.exists())return;
         activity.loader.execute(()->{
