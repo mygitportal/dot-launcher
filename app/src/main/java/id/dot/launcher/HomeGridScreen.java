@@ -579,6 +579,12 @@ final class HomeGridScreen extends Ui {
         sheet(blockName(item),body,false);
     }
     private String blockName(HomeGrid.Item item){return item.kind==HomeGrid.CLOCK?"Jam dan tanggal":item.kind==HomeGrid.RECENTS?"Terakhir dibuka":"Widget";}
+    /** What TalkBack calls a block: a widget by its provider's label. */
+    private String spokenName(HomeGrid.Item item){
+        if(item.kind!=HomeGrid.WIDGET)return blockName(item);
+        String label=widgetLabel(item.widgetId);
+        return label!=null?"Widget "+label:providerInfo(item.widgetId)==null?"Widget tidak tersedia":"Widget";
+    }
     /** Takes an item off Home. A widget's id is deleted unless the Klasik Home still shows it. */
     void removeItem(HomeGrid.Item item){
         if(!onGrid(item))return;
@@ -713,8 +719,13 @@ final class HomeGridScreen extends Ui {
         @Override public void onInitializeAccessibilityNodeInfo(View host,AccessibilityNodeInfo info){
             super.onInitializeAccessibilityNodeInfo(host,info);HomeGrid.Item item=itemOf(host);
             if(item==null||!onGrid(item))return;
+            if(grid.canNudge(item,-1,0))info.addAction(new AccessibilityAction(R.id.action_home_left,"Geser ke kiri"));
+            if(grid.canNudge(item,1,0))info.addAction(new AccessibilityAction(R.id.action_home_right,"Geser ke kanan"));
+            if(grid.canNudge(item,0,-1))info.addAction(new AccessibilityAction(R.id.action_home_up,"Geser ke atas"));
+            if(grid.canNudge(item,0,1))info.addAction(new AccessibilityAction(R.id.action_home_down,"Geser ke bawah"));
             if(item.page()+1<HomeGrid.MAX_PAGES)info.addAction(new AccessibilityAction(R.id.action_home_next_page,"Pindah ke halaman berikutnya"));
             if(item.page()>0)info.addAction(new AccessibilityAction(R.id.action_home_previous_page,"Pindah ke halaman sebelumnya"));
+            if(item.kind==HomeGrid.APP&&!missing(item))info.addAction(new AccessibilityAction(R.id.action_home_folder,"Masukkan ke folder Home"));
             info.addAction(new AccessibilityAction(R.id.action_home_remove,"Hapus dari Home"));
             int[] lim=item.resizable()?limits(item):null;
             if(lim!=null){
@@ -727,7 +738,14 @@ final class HomeGridScreen extends Ui {
         @Override public boolean performAccessibilityAction(View host,int action,Bundle args){
             HomeGrid.Item item=itemOf(host);
             if(item!=null&&onGrid(item)){
+                int sx=action==R.id.action_home_left?-1:action==R.id.action_home_right?1:0,sy=action==R.id.action_home_up?-1:action==R.id.action_home_down?1:0;
+                if(sx!=0||sy!=0){
+                    if(grid.nudge(item,sx,sy)){save();refresh();toast("Baris "+(item.y()+1)+", kolom "+(item.x()+1));}
+                    else toast("Tidak bisa digeser ke sana");
+                    return true;
+                }
                 if(action==R.id.action_home_next_page||action==R.id.action_home_previous_page){movePage(item,item.page()+(action==R.id.action_home_next_page?1:-1));return true;}
+                if(action==R.id.action_home_folder){chooseHomeFolder(item);return true;}
                 if(action==R.id.action_home_remove){if(item.kind==HomeGrid.APP)removeFromHome(item.key);else confirmRemove(item);return true;}
                 int dx=action==R.id.action_home_wider?1:action==R.id.action_home_narrower?-1:0,dy=action==R.id.action_home_taller?1:action==R.id.action_home_shorter?-1:0;
                 if(dx!=0||dy!=0){
@@ -757,6 +775,33 @@ final class HomeGridScreen extends Ui {
         if(!grid.moveToPage(item,target)){if(added&&!editing)compact();toast("Halaman "+(target+1)+" penuh");return;}
         if(!editing)grid.dropEmptyPages();
         save();page=item.page();refresh();toast("Dipindah ke halaman "+(item.page()+1));
+    }
+    /** TalkBack's way into a Home folder: an existing one, or a new one in the icon's cell. */
+    private void chooseHomeFolder(HomeGrid.Item icon){
+        App app=visibleApp(icon.key);
+        if(app==null||!onGrid(icon))return;
+        ArrayList<HomeGrid.Item> folders=new ArrayList<>();
+        for(HomeGrid.Item i:grid.items())if(i.kind==HomeGrid.FOLDER)folders.add(i);
+        if(folders.isEmpty()){newHomeFolder(icon,app);return;}
+        LinearLayout body=vertical();body.addView(text("Masukkan ke folder Home",20,WHITE,true),lp(MATCH,WRAP));gap(body,10);
+        sheetRow(body,R.drawable.ic_plus,"Folder baru",()->newHomeFolder(icon,app));body.addView(divider(),lp(MATCH,1));
+        for(HomeGrid.Item f:folders)sheetRow(body,R.drawable.ic_folder,f.name()+" · "+visibleApps(f.apps()).size()+" aplikasi",()->{
+            if(!onGrid(f)||!onGrid(icon))return;
+            if(!grid.addToFolder(f,icon.key)){toast("Folder penuh.");return;}
+            if(!editing)compact();
+            save();refresh();toast("Masuk ke "+f.name());
+        });
+        ScrollView scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet("Masukkan ke folder Home",scroll,false);
+    }
+    private void newHomeFolder(HomeGrid.Item icon,App app){
+        int category=activity.categoryOf(app);
+        activity.folderSheets.pickApps("Folder baru","Buat",category==AppCategories.OTHER?"Folder":AppCategories.label(category),Collections.singletonList(icon.key),HomeGrid.MAX_FOLDER,(name,keys)->{
+            if(!onGrid(icon))return;
+            HomeGrid.Item f=grid.makeFolder(icon,"home:"+UUID.randomUUID(),name,keys);
+            if(f==null){toast("Folder tidak dapat dibuat");return;}
+            if(!editing)compact();
+            save();refresh();toast("Folder "+f.name()+" dibuat");
+        });
     }
 
     // Rendering
@@ -890,7 +935,7 @@ final class HomeGridScreen extends Ui {
         ArrayList<View> controls=new ArrayList<>();int[] lim=limits(item);
         if(lim==null||lim[0]<lim[1]){View right=handle(item,true);box.addView(right,new FrameLayout.LayoutParams(dp(32),dp(48),Gravity.END|Gravity.CENTER_VERTICAL));controls.add(right);}
         if(lim==null||lim[2]<lim[3]){View bottom=handle(item,false);box.addView(bottom,new FrameLayout.LayoutParams(dp(48),dp(32),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));controls.add(bottom);}
-        FrameLayout menu=iconButton(R.drawable.ic_tune,"Menu "+blockName(item),primary(),()->blockMenu(item));
+        FrameLayout menu=iconButton(R.drawable.ic_tune,"Menu "+spokenName(item),primary(),()->blockMenu(item));
         GradientDrawable bubble=new GradientDrawable();bubble.setShape(GradientDrawable.OVAL);bubble.setColor(panel());bubble.setStroke(Math.max(1,dp(1)),accent());menu.setBackground(bubble);
         box.addView(menu,new FrameLayout.LayoutParams(dp(40),dp(40),Gravity.TOP|Gravity.END));controls.add(menu);
         box.setOverlays(outline,controls.toArray(new View[0]));box.setEditing(editing());
@@ -1153,7 +1198,7 @@ final class HomeGridScreen extends Ui {
         switch(item.kind){
             case HomeGrid.APP:{App a=visibleApp(item.key);name=a!=null?a.label:activity.appsLoaded?"Aplikasi tidak tersedia":"Aplikasi";break;}
             case HomeGrid.FOLDER:{int n=visibleApps(item.apps()).size();name="Folder "+item.name()+", "+(n==0&&activity.appsLoaded?"aplikasinya tidak tersedia":n+" aplikasi");break;}
-            default:name=blockName(item);
+            default:name=spokenName(item);
         }
         String where=", halaman "+(item.page()+1)+", baris "+(item.y()+1)+", kolom "+(item.x()+1)+(item.resizable()?", lebar "+item.spanX()+", tinggi "+item.spanY():"");
         View target=view instanceof HomePages.IconCell&&((ViewGroup)view).getChildCount()>0?((ViewGroup)view).getChildAt(0):view;
