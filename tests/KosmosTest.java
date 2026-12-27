@@ -17,7 +17,7 @@ public final class KosmosTest {
         check(ClockStyle.resolve(-1,false,true)==ClockStyle.ORBIT,"Kosmos defaults to orbit");
         check(ClockStyle.resolve(ClockStyle.DOTS,false,true)==ClockStyle.DOTS,"saved clock kept");
         check(ClockStyle.NAMES.length==9&&ClockStyle.resolve(ClockStyle.MOON,false,false)==ClockStyle.MOON,"new styles valid");
-        check(LauncherPalette.sanitize(LauncherPalette.KOSMOS)==LauncherPalette.KOSMOS&&LauncherPalette.sanitize(LauncherPalette.MARS)==LauncherPalette.MARS&&LauncherPalette.sanitize(7)==0,"theme range");
+        check(LauncherPalette.sanitize(LauncherPalette.KOSMOS)==LauncherPalette.KOSMOS&&LauncherPalette.sanitize(LauncherPalette.MARS)==LauncherPalette.MARS&&LauncherPalette.sanitize(LauncherPalette.PHOTO)==LauncherPalette.PHOTO&&LauncherPalette.sanitize(LauncherPalette.PHOTO+1)==0,"theme range");
         check(ClockStyle.resolve(-1,false,LauncherPalette.cosmic(LauncherPalette.NEBULA))==ClockStyle.ORBIT&&ClockStyle.resolve(-1,false,LauncherPalette.cosmic(LauncherPalette.MARS))==ClockStyle.ORBIT,"space palettes default to orbit");
         System.out.println("Kosmos: "+n+" checks passed");
     }

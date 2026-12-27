@@ -176,7 +176,7 @@ final class SettingsScreen extends Ui {
         activity.themePacks.card(body,redrawing);
         LinearLayout themes=settingsCard(body,"WARNA");
         String[] names=LauncherPalette.NAMES;
-        for(int i=0;i<names.length;i++){
+        for(int i=0;i<LauncherPalette.THEMES.length;i++){
             final int value=i;LauncherPalette preview=LauncherPalette.get(i);LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
             // Swatch previews the real palette: surface, a card stripe and the accent dot.
             FrameLayout swatch=new FrameLayout(activity);GradientDrawable base=rounded(preview.surface,R_SM);base.setStroke(dp(1),preview.stroke);swatch.setBackground(base);

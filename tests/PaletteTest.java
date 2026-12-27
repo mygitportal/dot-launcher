@@ -13,22 +13,27 @@ public final class PaletteTest {
         // Stored in preferences: the numbers never change.
         check(LauncherPalette.MIDNIGHT==0&&LauncherPalette.FOREST==1&&LauncherPalette.MONO==2&&LauncherPalette.AMOLED==3&&LauncherPalette.KOSMOS==4,"old values kept");
         check(LauncherPalette.NEBULA==5&&LauncherPalette.MARS==6&&LauncherPalette.THEMES.length==7,"Nebula and Mars appended");
+        // Dari foto is appended after the fixed palettes and is not one of them.
+        check(LauncherPalette.PHOTO==7&&LauncherPalette.PHOTO==LauncherPalette.THEMES.length,"Dari foto appended");
         for(int i=0;i<LauncherPalette.THEMES.length;i++)check(LauncherPalette.sanitize(i)==i&&LauncherPalette.get(i)==LauncherPalette.THEMES[i],"valid value "+i);
-        for(int bad:new int[]{-1,7,99,Integer.MIN_VALUE})check(LauncherPalette.sanitize(bad)==LauncherPalette.MIDNIGHT,"invalid value "+bad);
-        for(int i=-1;i<=LauncherPalette.THEMES.length;i++)check(LauncherPalette.cosmic(i)==(i==LauncherPalette.KOSMOS||i==LauncherPalette.NEBULA||i==LauncherPalette.MARS),"cosmic "+i);
+        check(LauncherPalette.sanitize(LauncherPalette.PHOTO)==LauncherPalette.PHOTO&&LauncherPalette.migrate(LauncherPalette.PHOTO,true)==LauncherPalette.PHOTO,"Dari foto is a valid stored value");
+        check(LauncherPalette.photo()==null&&LauncherPalette.get(LauncherPalette.PHOTO).sameColors(LauncherPalette.THEMES[LauncherPalette.MIDNIGHT]),"Dari foto without a photo palette shows Midnight's colours");
+        for(int bad:new int[]{-1,8,99,Integer.MIN_VALUE})check(LauncherPalette.sanitize(bad)==LauncherPalette.MIDNIGHT,"invalid value "+bad);
+        for(int i=-1;i<=LauncherPalette.PHOTO+1;i++)check(LauncherPalette.cosmic(i)==(i==LauncherPalette.KOSMOS||i==LauncherPalette.NEBULA||i==LauncherPalette.MARS),"cosmic "+i);
 
-        // One list of names, one per palette.
-        check(LauncherPalette.NAMES.length==LauncherPalette.THEMES.length,"a name for every palette");
+        // One list of names: one per fixed palette, then Dari foto.
+        check(LauncherPalette.NAMES.length==LauncherPalette.THEMES.length+1&&LauncherPalette.NAMES[LauncherPalette.PHOTO].equals("Dari foto"),"a name for every palette and Dari foto");
         check(new HashSet<>(Arrays.asList(LauncherPalette.NAMES)).size()==LauncherPalette.NAMES.length,"names are unique");
         for(String name:LauncherPalette.NAMES)check(name!=null&&!name.trim().isEmpty(),"name not empty");
-        check(Arrays.equals(LauncherPalette.NAMES,new String[]{"Midnight","Forest","Dot Mono","AMOLED","Kosmos","Nebula","Mars"}),"names in value order");
+        check(Arrays.equals(LauncherPalette.NAMES,new String[]{"Midnight","Forest","Dot Mono","AMOLED","Kosmos","Nebula","Mars","Dari foto"}),"names in value order");
         String settings=read("app/src/main/java/id/dot/launcher/SettingsScreen.java");
         check(!settings.contains("\"Midnight\"")&&!settings.contains("\"Kosmos · Biru angkasa\""),"Settings reads LauncherPalette.NAMES instead of its own arrays");
 
-        // Ui.dialogStyle has one style per palette, in value order, and styles.xml defines each with the palette's colours.
+        // Ui.dialogStyle has one style per fixed palette, in value order, and styles.xml defines each with the palette's
+        // colours. Dari foto picks one of them through LauncherPalette.dialogTheme.
         String ui=read("app/src/main/java/id/dot/launcher/Ui.java"),styles=read("app/src/main/res/values/styles.xml");
-        Matcher m=Pattern.compile("static int dialogStyle\\(int theme\\)\\{return new int\\[\\]\\{([^}]*)\\}").matcher(ui);
-        check(m.find(),"Ui.dialogStyle found");
+        Matcher m=Pattern.compile("static int dialogStyle\\(int theme\\)\\{return new int\\[\\]\\{([^}]*)\\}\\[LauncherPalette\\.dialogTheme\\(theme\\)\\];\\}").matcher(ui);
+        check(m.find(),"Ui.dialogStyle found, indexed by LauncherPalette.dialogTheme");
         String[] refs=m.group(1).split(",");
         check(refs.length==LauncherPalette.THEMES.length,"a dialog style for every palette: "+refs.length);
         String[] expected={"Midnight","Forest","Mono","Amoled","Kosmos","Nebula","Mars"};
