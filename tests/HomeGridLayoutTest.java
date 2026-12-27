@@ -14,8 +14,8 @@ public final class HomeGridLayoutTest {
 
     /** Review item 18: the keyboard pads the window only where a field in it needs the room. */
     private static void keyboard(){
-        check(HomeGridLayout.padsForIme(true,true),"grid: the Drawer's search stays above the keyboard");
-        check(!HomeGridLayout.padsForIme(false,true),"grid: Home and Settings keep their size under a dialog's keyboard, so widgets are not resized");
+        check(HomeGridLayout.padsForIme(true,true),"grid: the Drawer's and the Settings hub's search stay above the keyboard");
+        check(!HomeGridLayout.padsForIme(false,true),"grid: Home and the Settings pages keep their size under a dialog's keyboard, so widgets are not resized");
         check(HomeGridLayout.padsForIme(false,false)&&HomeGridLayout.padsForIme(true,false),"Klasik pads everywhere, as before");
     }
 
