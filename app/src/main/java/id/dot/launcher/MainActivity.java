@@ -408,8 +408,8 @@ public class MainActivity extends Activity {
         if(insets==null||screenHost==null)return;
         if(Build.VERSION.SDK_INT>=30){
             int types=WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout();
-            // With the grid Home only the Drawer's search sits in the window; dialogs make their own room for the keyboard.
-            if(HomeGridLayout.padsForIme(drawer,gridHome.active()))types|=WindowInsets.Type.ime();
+            // With the grid Home only the Drawer's and the Settings hub's search sit in the window; dialogs make their own room for the keyboard.
+            if(HomeGridLayout.padsForIme(drawer||(settingsOpen||rendersSettings)&&settingsPage==0,gridHome.active()))types|=WindowInsets.Type.ime();
             android.graphics.Insets in=insets.getInsets(types);
             screenHost.setPadding(in.left,in.top,in.right,in.bottom);
         }else screenHost.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());

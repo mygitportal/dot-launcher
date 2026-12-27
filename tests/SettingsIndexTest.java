@@ -51,6 +51,8 @@ public final class SettingsIndexTest {
         DYNAMIC.put("\"Tampilkan \"+labels[tab]","drawer tab switches");
         // SettingsScreen: the short choices() overload passes its caller's title on to the full one.
         DYNAMIC.put("what","choices overload");
+        // SettingsScreen, hub: a search result row shows the label of the indexed entry it opens.
+        DYNAMIC.put("result.label","search result rows");
     }
     /** The row helpers and which argument is the title: settingRow(container,title,..), toggle(title,..), settingsCard(body,title), choices(title,..), slider(title,..). */
     private static final String[] HELPERS={"settingRow","toggle","settingsCard","choices","slider"};
@@ -192,6 +194,16 @@ public final class SettingsIndexTest {
         check(pages.find(),"PAGE_TITLES found");
         List<String> named=new ArrayList<>();Matcher lit=LITERAL.matcher(pages.group(1));while(lit.find())named.add(unquote(lit.group()));
         check(named.equals(Arrays.asList(SettingsIndex.PAGES)),"SettingsIndex.PAGES is PAGE_TITLES: "+named);
+
+        // The hub: the field, the search key, Back to the results and leaving Settings; the keyboard leaves the results room.
+        String settings=sources.get("SettingsScreen.java"),main=read(Paths.get("app/src/main/java/id/dot/launcher/MainActivity.java"));
+        check(settings.contains("SearchBox box=searchBox(\"Cari pengaturan\");activity.screen.addView(box.shell,lp(MATCH,52));"),"the hub's search field above the scroll");
+        check(settings.contains("field.setOnEditorActionListener((v,id,event)->{hideKeyboard();v.clearFocus();return true;});"),"the search key hides the keyboard");
+        check(settings.contains("if(activity.settingsPage!=0){renderSettingsPage(0,searching()?resultsY:0);return;}\n        query=\"\";resultsY=0;hideKeyboard();"),"Back: a page to the hub and its results, the hub out of Settings without the query");
+        check(settings.contains("void showOptions(){\n        query=\"\";resultsY=0;"),"opening Settings starts without a query");
+        check(settings.contains("toast(result.note!=null?result.note:\"Tidak tersedia di mode ini\");"),"a missing row says why");
+        check(settings.contains("if(!activity.motionEnabled()){host.postDelayed(()->overlay.remove(line),1000);return;}"),"without motion the outline shows and goes without animating");
+        check(main.contains("HomeGridLayout.padsForIme(drawer||(settingsOpen||rendersSettings)&&settingsPage==0,gridHome.active())"),"the hub's results stay above the keyboard");
 
         StringBuilder counts=new StringBuilder();
         for(int p:order)counts.append(counts.length()==0?"":", ").append(SettingsIndex.PAGES[p]).append(' ').append(perPage[p]);

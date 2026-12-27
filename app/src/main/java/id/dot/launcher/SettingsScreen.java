@@ -27,12 +27,130 @@ final class SettingsScreen extends Ui {
     }
     private static final String[] PAGE_TITLES={"Pengaturan","Home & Dock","App Drawer","Tampilan","Aplikasi & data","Sistem & performa","Jam"};
     private static final String[] PAGE_SUBTITLES={"Personalisasi launcher","Pintasan, search, dock dan cara membuka drawer","Tab, kategori, grid dan search","Paket tema, warna, latar dan gerakan","Widget, aplikasi tersembunyi, riwayat","Kompatibilitas, pengukuran dan diagnostik","Model jam dan tanggal di Home"};
+    /** The hub's search while Settings stays open: Back from a result's page shows the same results. Opening or leaving Settings clears it. */
+    private String query="";
+    /** How far the results were scrolled when one of them was opened. */
+    private int resultsY;
+    private static final int RESULTS=30;
     void showOptions(){
+        query="";resultsY=0;
+        // The index is built off the main thread before the first query; a query typed sooner waits for it or builds it.
+        try{activity.loader.execute(SettingsIndex::entries);}catch(java.util.concurrent.RejectedExecutionException ignored){}
         activity.settingsFromDrawer=activity.drawer;if(activity.dockEdit){activity.dockEdit=false;activity.lastDockRender="";}hideKeyboard();renderSettingsPage(0,0);
     }
     void backSettings(){
-        if(activity.settingsPage!=0){renderSettingsPage(0,0);return;}
+        if(activity.settingsPage!=0){renderSettingsPage(0,searching()?resultsY:0);return;}
+        query="";resultsY=0;hideKeyboard();
         if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.homeScreen.showHome();
+    }
+    private boolean searching(){return !new SearchIndex.Query(query).empty();}
+    /** The hub's search field, above the part that scrolls. While it holds a query, the results replace the banner and the page list. */
+    private void hubSearch(LinearLayout body,LinearLayout normal){
+        SearchBox box=searchBox("Cari pengaturan");activity.screen.addView(box.shell,lp(MATCH,52));gap(activity.screen,16);
+        LinearLayout results=vertical();body.addView(normal,lp(MATCH,WRAP));body.addView(results,lp(MATCH,WRAP));
+        EditText field=box.field;
+        if(!query.isEmpty()){field.setText(query);field.setSelection(field.length());}
+        showResults(results,normal);
+        field.addTextChangedListener(new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){}
+            @Override public void afterTextChanged(Editable e){
+                String now=e.toString();
+                if(now.equals(query)||!activity.settingsOpen||activity.settingsPage!=0)return;
+                query=now;showResults(results,normal);
+                if(activity.settingsScroll!=null)activity.settingsScroll.scrollTo(0,0);
+            }
+        });
+        // The search key puts the keyboard away and leaves the results.
+        field.setOnEditorActionListener((v,id,event)->{hideKeyboard();v.clearFocus();return true;});
+    }
+    /** Without a query the normal hub; with one the matching settings, best first, each with where it is. */
+    private void showResults(LinearLayout results,View normal){
+        results.removeAllViews();
+        boolean searching=searching();
+        normal.setVisibility(searching?View.GONE:View.VISIBLE);results.setVisibility(searching?View.VISIBLE:View.GONE);
+        if(!searching)return;
+        List<SettingsIndex.Entry> found=SettingsIndex.search(query,RESULTS);
+        if(found.isEmpty()){
+            TextView none=text("Tidak ada pengaturan untuk “"+query.trim()+"”",13,MUTE,false);none.setPadding(dp(4),0,dp(4),0);
+            none.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);results.addView(none,lp(MATCH,WRAP));return;
+        }
+        LinearLayout card=settingsCard(results,null);
+        for(SettingsIndex.Entry result:found){
+            // A page says what it holds, as in the page list; anything else says where it is, page and card.
+            String where=result.kind==SettingsIndex.PAGE?PAGE_SUBTITLES[result.page]:result.path();
+            settingRow(card,result.label,where,()->openResult(result));
+            card.getChildAt(card.getChildCount()-1).setContentDescription(result.label+". "+where.replace(SettingsIndex.SEPARATOR,", "));
+        }
+    }
+    /** Opens the result's page and points at the result there; Back comes back to these results. */
+    private void openResult(SettingsIndex.Entry result){
+        resultsY=activity.settingsScroll==null?0:activity.settingsScroll.getScrollY();
+        hideKeyboard();renderSettingsPage(result.page,0);
+        if(result.kind!=SettingsIndex.PAGE)reveal(result);
+    }
+    /**
+     * On the page just drawn: before its first frame, scrolls the result into view with a margin and outlines its row,
+     * or a card's whole card, for about a second. A row the current mode does not show gets the entry's note as a toast.
+     */
+    private void reveal(SettingsIndex.Entry result){
+        final ScrollView sc=activity.settingsScroll;final LinearLayout body=(LinearLayout)sc.getChildAt(0);
+        final TextView found=find(body,result);
+        if(found==null){toast(result.note!=null?result.note:"Tidak tersedia di mode ini");return;}
+        sc.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+            @Override public boolean onPreDraw(){
+                sc.getViewTreeObserver().removeOnPreDrawListener(this);
+                if(activity.settingsScroll==sc&&found.isAttachedToWindow())point(sc,body,found);
+                return true;
+            }
+        });
+    }
+    /** The first shown TextView under v, in drawing order, whose text is the result's: a row title, a Switch, a card title or a slider label. */
+    private TextView find(View v,SettingsIndex.Entry result){
+        if(v.getVisibility()!=View.VISIBLE)return null;
+        if(v instanceof TextView)return result.shows(((TextView)v).getText().toString())?(TextView)v:null;
+        if(!(v instanceof ViewGroup))return null;
+        ViewGroup group=(ViewGroup)v;
+        for(int i=0;i<group.getChildCount();i++){TextView t=find(group.getChildAt(i),result);if(t!=null)return t;}
+        return null;
+    }
+    /** body holds the section titles, gaps and cards; a card holds the rows. found is a card title in body or a text in a card. */
+    private void point(ScrollView sc,LinearLayout body,TextView found){
+        View inBody=found;while(inBody.getParent()!=body)inBody=(View)inBody.getParent();
+        ViewGroup host;View first=null,last=null;int radius,outX,outY;
+        if(inBody==found){
+            // A card title: the card under it; MODEL JAM: every model up to the next title.
+            host=body;radius=R_LG;outX=0;outY=0;
+            for(int i=body.indexOfChild(found)+1;i<body.getChildCount();i++){View v=body.getChildAt(i);if(v instanceof TextView)break;if(isGap(v))continue;if(first==null)first=v;last=v;}
+            if(first==null){first=found;last=found;}
+        }else{
+            host=(ViewGroup)inBody;radius=R_SM;outX=dp(8);outY=dp(4);
+            View row=found;while(row.getParent()!=host)row=(View)row.getParent();
+            first=row;last=row;
+            // A title text over its control (Kolom grid, Gaya gerak, a slider's label): the control belongs to the row.
+            if(row==found&&!(found instanceof CompoundButton))for(int i=host.indexOfChild(row)+1;i<host.getChildCount();i++){View v=host.getChildAt(i);if(isGap(v))continue;if(!(v instanceof TextView))last=v;break;}
+        }
+        android.graphics.Rect ring=bounds(host,first);ring.union(bounds(host,last));ring.inset(-outX,-outY);ring.intersect(0,0,host.getWidth(),host.getHeight());
+        // What has to be in view: the outline and the title above it.
+        android.graphics.Rect span=new android.graphics.Rect(ring);if(host!=body)body.offsetDescendantRectToMyCoords(host,span);span.union(bounds(body,found));
+        int y=SettingsIndex.revealScroll(span.top,span.bottom,sc.getScrollY(),sc.getHeight()-sc.getPaddingTop()-sc.getPaddingBottom(),dp(24));
+        if(y!=sc.getScrollY())sc.scrollTo(0,y);
+        outline(host,ring,radius);
+    }
+    private android.graphics.Rect bounds(ViewGroup ancestor,View v){android.graphics.Rect r=new android.graphics.Rect(0,0,v.getWidth(),v.getHeight());ancestor.offsetDescendantRectToMyCoords(v,r);return r;}
+    /** A gap(): a plain View without a background. */
+    private static boolean isGap(View v){return v.getClass()==View.class&&v.getBackground()==null;}
+    /** An accent outline over ring in host's overlay for about a second: fading in and out, or shown and taken away without motion. */
+    private void outline(ViewGroup host,android.graphics.Rect ring,int radius){
+        GradientDrawable line=new GradientDrawable();line.setCornerRadius(dp(radius));line.setStroke(dp(2),accent());line.setBounds(ring);
+        final ViewGroupOverlay overlay=host.getOverlay();overlay.add(line);
+        if(!activity.motionEnabled()){host.postDelayed(()->overlay.remove(line),1000);return;}
+        line.setAlpha(0);
+        android.animation.ValueAnimator pulse=android.animation.ValueAnimator.ofFloat(0f,1f);pulse.setDuration(ms(1000));pulse.setInterpolator(new android.view.animation.LinearInterpolator());
+        // In over the first sixth, held, out over the last third.
+        pulse.addUpdateListener(a->{float t=a.getAnimatedFraction();line.setAlpha(Math.round(255*Math.min(1f,Math.min(t*6f,(1f-t)*3f))));});
+        pulse.addListener(new android.animation.AnimatorListenerAdapter(){@Override public void onAnimationEnd(android.animation.Animator a){overlay.remove(line);}});
+        pulse.start();
     }
     private void renderSettingsPage(int page,int restoreY){
         activity.themePacks.stopClock();
@@ -42,13 +160,14 @@ final class SettingsScreen extends Ui {
         LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(0,WRAP,1);titleParams.leftMargin=dp(8);top.addView(heading,titleParams);activity.screen.addView(top,lp(MATCH,WRAP));gap(activity.screen,16);
         ScrollView sc=new ScrollView(activity);activity.settingsScroll=sc;sc.setVerticalScrollBarEnabled(false);sc.setFillViewport(true);LinearLayout body=vertical();
         if(activity.settingsPage==0){
+            LinearLayout normal=vertical();
             LinearLayout banner=vertical();banner.setPadding(dp(20),dp(18),dp(20),dp(18));banner.setBackground(rounded(panel(),R_LG));
             SpannableString word=new SpannableString("dot.");word.setSpan(new android.text.style.ForegroundColorSpan(accent()),3,4,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             TextView mark=text("",28,WHITE,true);mark.setText(word);banner.addView(mark);gap(banner,8);
             String version=versionName(activity);
             banner.addView(text((version.isEmpty()?"":"Versi "+version+" · ")+"Native Android · Offline",13,MUTE,false));gap(banner,4);
             banner.addView(text((activity.appsLoaded?activity.apps.size()+" aplikasi":"Memuat aplikasi…")+" · "+bannerLook(),13,MUTE,false));
-            body.addView(banner,lp(MATCH,WRAP));gap(body,20);
+            normal.addView(banner,lp(MATCH,WRAP));gap(normal,20);
             int[] icons={0,R.drawable.ic_home,R.drawable.ic_apps,R.drawable.ic_palette,R.drawable.ic_layers,R.drawable.ic_tune,R.drawable.ic_clock};
             LinearLayout hub=vertical();hub.setBackground(rounded(card(),R_LG));hub.setPadding(dp(8),dp(6),dp(8),dp(6));
             for(int i:new int[]{1,2,3,6,4,5}){
@@ -57,8 +176,9 @@ final class SettingsScreen extends Ui {
                 LinearLayout words=vertical();words.addView(text(PAGE_TITLES[i],16,WHITE,true));gap(words,4);TextView sub=text(PAGE_SUBTITLES[i],13,MUTE,false);sub.setMaxLines(2);words.addView(sub);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.leftMargin=dp(14);wp.rightMargin=dp(8);item.addView(words,wp);
                 item.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));item.setContentDescription(PAGE_TITLES[i]+". "+PAGE_SUBTITLES[i]);press(item,R_MD,()->renderSettingsPage(next,0));hub.addView(item,lp(MATCH,WRAP));
             }
-            body.addView(hub,lp(MATCH,WRAP));gap(body,12);
-            TextView tip=text(activity.gridHome.active()?"Tip: tahan logo dot. di Home untuk membuka pengaturan ini; tahan area kosong untuk mengedit Home.":"Tip: tahan area kosong di Home untuk membuka pengaturan ini.",12,MUTE,false);tip.setPadding(dp(4),0,dp(4),0);body.addView(tip,lp(MATCH,WRAP));
+            normal.addView(hub,lp(MATCH,WRAP));gap(normal,12);
+            TextView tip=text(activity.gridHome.active()?"Tip: tahan logo dot. di Home untuk membuka pengaturan ini; tahan area kosong untuk mengedit Home.":"Tip: tahan area kosong di Home untuk membuka pengaturan ini.",12,MUTE,false);tip.setPadding(dp(4),0,dp(4),0);normal.addView(tip,lp(MATCH,WRAP));
+            hubSearch(body,normal);
         }else if(activity.settingsPage==1){
             activity.gridHome.settingsRows(settingsCard(body,"TATA LETAK HOME"));
             LinearLayout home=settingsCard(body,"AREA HOME");boolean klasik=!activity.gridHome.active();
