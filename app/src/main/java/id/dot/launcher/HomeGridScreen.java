@@ -370,7 +370,9 @@ final class HomeGridScreen extends Ui {
         float to=-(target-page)*(float)strip.getWidth(),distance=Math.abs(to-strip.getTranslationX());
         if(!activity.motionEnabled()||!activity.visible||distance<1){strip.animate().cancel();finishSettle(target);return;}
         settling=true;settleTarget=target;
-        spring(strip,.86f,400,Math.min(12f,Math.abs(velocityX)/Math.max(1f,distance))).translationX(to).withEndAction(()->{if(settling&&settleTarget==target)finishSettle(target);}).start();
+        ViewPropertyAnimator motion=spring(strip,.86f,400,Math.min(12f,Math.abs(velocityX)/Math.max(1f,distance))).translationX(to).withEndAction(()->{if(settling&&settleTarget==target)finishSettle(target);});
+        // Every page settle: a swipe, a flip while dragging, TalkBack's scroll, and a swipe that springs back to its page.
+        activity.diagnostics.transition(TransitionStats.PAGE,motion.getDuration());motion.start();
     }
     private void finishSettle(int target){
         settling=false;settleTarget=-1;swiping=false;lastKey=Integer.MIN_VALUE;
@@ -644,10 +646,11 @@ final class HomeGridScreen extends Ui {
         return true;
     }
     private static void copy(Target from,Target to){to.kind=from.kind;to.page=from.page;to.x=from.x;to.y=from.y;to.spanX=from.spanX;to.spanY=from.spanY;to.over=from.over;}
-    void highlight(Target t){
-        Page v=currentPage();if(v==null)return;
-        if(t==null||t.kind==NONE||t.kind==SAME){v.clearHighlight();return;}
-        v.setHighlight(t.x,t.y,t.spanX,t.spanY,t.kind==FREE?Page.FREE:t.kind==BLOCKED?Page.BLOCKED:Page.TARGET);
+    /** Shows where a drop would land; true when that is a new footprint or folder target, false when unchanged or cleared. */
+    boolean highlight(Target t){
+        Page v=currentPage();if(v==null)return false;
+        if(t==null||t.kind==NONE||t.kind==SAME){v.clearHighlight();return false;}
+        return v.setHighlight(t.x,t.y,t.spanX,t.spanY,t.kind==FREE?Page.FREE:t.kind==BLOCKED?Page.BLOCKED:Page.TARGET);
     }
     void clearHighlight(){if(strip!=null)for(int i=0;i<strip.getChildCount();i++){View v=strip.getChildAt(i);if(v instanceof Page)((Page)v).clearHighlight();}}
     /** Applies a drop; false leaves Home, the Drawer and the Dock as they were. */
@@ -679,12 +682,13 @@ final class HomeGridScreen extends Ui {
         if(x!=null&&y!=null){int c=activity.categoryOf(x);if(c==activity.categoryOf(y)&&c!=AppCategories.OTHER)return AppCategories.label(c);}
         return "Folder";
     }
-    /** Edge hover while dragging: the next or previous page, adding one after the last up to the limit. */
-    void flip(int side){
-        if(grid==null||strip==null||swiping||settling)return;
+    /** Edge hover while dragging: the next or previous page, adding one after the last up to the limit. True when it flipped. */
+    boolean flip(int side){
+        if(grid==null||strip==null||swiping||settling)return false;
         int target=page+side;
-        if(target<0||target>=grid.pages()&&grid.addPage()<0)return;
+        if(target<0||target>=grid.pages()&&grid.addPage()<0)return false;
         clearHighlight();showPage(target,true);updateDots();
+        return true;
     }
     void dragStarted(HomeGrid.Item item){
         dragging=true;
@@ -930,7 +934,8 @@ final class HomeGridScreen extends Ui {
     private HomePages.Hold blockCell(HomeGrid.Item item,View content){
         HomePages.Hold box=new HomePages.Hold(activity);
         box.addView(content,new FrameLayout.LayoutParams(MATCH,MATCH));
-        box.onHold=()->hold(item,box);box.setOnLongClickListener(v->{itemMenu(item,box);return true;});
+        // Like a framework long click, the hold vibrates only when it is taken. TalkBack's long click below has its own.
+        box.onHold=()->{if(hold(item,box))haptic(box,Haptics.LONG_PRESS);};box.setOnLongClickListener(v->{itemMenu(item,box);return true;});
         GradientDrawable outline=rounded(android.graphics.Color.TRANSPARENT,R_LG);outline.setStroke(Math.max(1,dp(1.5f)),accent(),dp(6),dp(4));
         ArrayList<View> controls=new ArrayList<>();int[] lim=limits(item);
         if(lim==null||lim[0]<lim[1]){View right=handle(item,true);box.addView(right,new FrameLayout.LayoutParams(dp(32),dp(48),Gravity.END|Gravity.CENTER_VERTICAL));controls.add(right);}
@@ -963,7 +968,7 @@ final class HomeGridScreen extends Ui {
                     int want=HomeGridLayout.resizeSpan(range[0],(horizontal?e.getRawX():e.getRawY())-down[0],cell,range[1],range[2]),now=horizontal?item.spanX():item.spanY();
                     // A fast drag may skip cells: take the largest step toward the finger that still fits.
                     for(int n=want;n!=now;n+=want>now?-1:1){
-                        if(grid.resize(item,horizontal?n:item.spanX(),horizontal?item.spanY():n)){relayout(item);v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);break;}
+                        if(grid.resize(item,horizontal?n:item.spanX(),horizontal?item.spanY():n)){relayout(item);haptic(v,Haptics.RESIZE);break;}
                     }
                     return true;
                 }

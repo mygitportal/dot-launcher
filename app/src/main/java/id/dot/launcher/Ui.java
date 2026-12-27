@@ -161,7 +161,7 @@ class Ui {
         d.setContentView(box);d.box=box;d.dragWith(bar);
         Window w=d.getWindow();
         if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setLayout(MATCH,height);w.setGravity(Gravity.BOTTOM);w.setDimAmount(.5f);
-            w.setWindowAnimations(activity.motionEnabled()?R.style.DotSheetFade:0);if(activity.smoothRate()>0){WindowManager.LayoutParams attrs=w.getAttributes();attrs.preferredRefreshRate=activity.smoothRate();w.setAttributes(attrs);}w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+            w.setWindowAnimations(activity.motionEnabled()?R.style.DotSheetFade:0);float rate=activity.smoothRate();if(rate>0)activity.applyRefreshRate(w,rate);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
         d.setOnDismissListener(x->{activity.appIcons.releaseTileRequests(box);if(activity.activeSheet==d)activity.activeSheet=null;});
         activity.activeSheet=d;
         // Start on the first laid-out frame: the height is known and building the window cannot eat into the motion.
@@ -170,7 +170,8 @@ class Ui {
                 @Override public boolean onPreDraw(){
                     box.getViewTreeObserver().removeOnPreDrawListener(this);
                     box.setTranslationY(box.getHeight());
-                    box.animate().setStartDelay(0).translationY(0).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer().start();
+                    ViewPropertyAnimator in=box.animate().setStartDelay(0).translationY(0).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer();
+                    activity.diagnostics.transition(TransitionStats.SHEET,in.getDuration(),d.getWindow());in.start();
                     return false;
                 }
             });
@@ -209,7 +210,26 @@ class Ui {
         int[][] states={new int[]{android.R.attr.state_checked},new int[]{}};
         sw.setThumbTintList(new ColorStateList(states,new int[]{accent(),secondary()}));
         sw.setTrackTintList(new ColorStateList(states,new int[]{DockLayout.opaqueBlend(accent(),card(),45),palette().stroke}));sw.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
-        sw.setOnCheckedChangeListener(listener);return sw;
+        // The state above is set before the listener, so building or rebuilding a page never vibrates. A listener that refuses
+        // the change sets the switch back from inside its own call; that nested change and the refused one stay silent.
+        final boolean[] inside={false};
+        sw.setOnCheckedChangeListener((b,on)->{
+            if(inside[0]){listener.onCheckedChanged(b,on);return;}
+            inside[0]=true;
+            try{listener.onCheckedChanged(b,on);}finally{inside[0]=false;}
+            // Feedback follows the new setting, so turning Getaran sentuh on is felt. A listener may have rebuilt the page.
+            if(b.isChecked()==on)haptic(b.isAttachedToWindow()?b:activity.screenHost,on?Haptics.TOGGLE_ON:Haptics.TOGGLE_OFF);
+        });
+        return sw;
+    }
+    /**
+     * Touch feedback for a Haptics event on v. Nothing when Getaran sentuh is off, v is null or the event has no constant on
+     * this Android. Android's own touch-feedback setting still applies: FLAG_IGNORE_GLOBAL_SETTING is never passed.
+     */
+    final void haptic(View v,int event){
+        if(v==null||!activity.haptics)return;
+        int constant=Haptics.constant(event,android.os.Build.VERSION.SDK_INT);
+        if(constant!=Haptics.NONE)v.performHapticFeedback(constant);
     }
     final void settingRow(LinearLayout container,String title,String subtitle,Runnable action){
         LinearLayout row=horizontal();row.setPadding(0,dp(12),0,dp(12));row.setMinimumHeight(dp(56));LinearLayout words=vertical();words.addView(text(title,16,WHITE,false));gap(words,4);TextView small=text(subtitle,13,MUTE,false);small.setMaxLines(2);words.addView(small);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.rightMargin=dp(8);row.addView(words,wp);row.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));row.setContentDescription(title+". "+subtitle);press(row,R_SM,action);container.addView(row,lp(MATCH,WRAP));

@@ -54,7 +54,8 @@ final class HomeGridDrag extends Ui {
                 if(!homeShowing()||activity.dockBar.dockSlotAtRaw(rawX,rawY)>=0){hover(0);activity.gridHome.highlight(null);}
                 else{
                     hover(activity.gridHome.inGrid(rawX,rawY)?activity.gridHome.edge(rawX):0);
-                    activity.gridHome.highlight(activity.gridHome.target(drag,rawX,rawY,target)?target:null);
+                    // A tick for each new footprint or folder target; the Dock ticks for its own slots.
+                    if(activity.gridHome.highlight(activity.gridHome.target(drag,rawX,rawY,target)?target:null))haptic(view,Haptics.HOVER);
                 }
                 return !dockable||activity.dockBar.dockDrag(view,event);
             case DragEvent.ACTION_DRAG_EXITED:
@@ -63,7 +64,8 @@ final class HomeGridDrag extends Ui {
             case DragEvent.ACTION_DROP:{
                 hover(0);activity.gridHome.highlight(null);
                 if(activity.dockBar.dockSlotAtRaw(rawX,rawY)>=0){
-                    if(!dockable)return false;
+                    // Widgets, the clock, recents and Home folders cannot go into the Dock. DockBar gives the feedback otherwise.
+                    if(!dockable){haptic(view,Haptics.DROP_REJECT);return false;}
                     boolean ok=activity.dockBar.dockDrag(view,event);
                     if(ok&&drag.dropped&&drag.homeItem!=null)activity.gridHome.droppedOnDock(drag.homeItem);
                     return ok;
@@ -71,9 +73,12 @@ final class HomeGridDrag extends Ui {
                 if(!homeShowing())return false;
                 // Released while an edge flip still slides: the drop goes to the page the flip brings.
                 activity.gridHome.settleNow();
+                // Off the grid there is no target: the drag just ends.
                 if(!activity.gridHome.target(drag,rawX,rawY,target))return false;
-                boolean ok=activity.gridHome.drop(drag,target);
+                boolean same=target.kind==HomeGridScreen.SAME,ok=activity.gridHome.drop(drag,target);
                 if(ok)drag.dropped=true;
+                // Put back where it was: nothing changed, nothing to feel.
+                if(!same)haptic(view,ok?Haptics.DROP_OK:Haptics.DROP_REJECT);
                 return ok;
             }
             case DragEvent.ACTION_DRAG_ENDED:{
@@ -96,7 +101,8 @@ final class HomeGridDrag extends Ui {
         if(activity.activeDockDrag==null||activity.activeDockDrag!=flipping||!homeShowing()){dwell.clear();return;}
         long now=SystemClock.uptimeMillis();int side=dwell.due(now);
         if(side==0)return;
-        activity.gridHome.flip(side);dwell.restart(now);
+        if(activity.gridHome.flip(side))haptic(activity.screenHost,Haptics.PAGE);
+        dwell.restart(now);
         activity.mainHandler.postDelayed(flip,HomeGridLayout.EDGE_DWELL_MS);
     }
 }

@@ -6,7 +6,6 @@ import android.view.*;
 final class Gestures extends Ui {
     Gestures(MainActivity activity){super(activity);}
     /** How long the refresh-rate boost outlasts a touch; BackNavigation uses it after a back gesture. */
-    static final long RELAX_DELAY_MS=1500;
     private int gestureDirection;private VelocityTracker gestureVelocity;
     private final int[] touchLocation=new int[2];
     private float downX, downY;
@@ -64,7 +63,7 @@ final class Gestures extends Ui {
     boolean dispatchTouchEvent(MotionEvent e){
         final int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);float rate=activity.smoothRate();if(rate>0)activity.applyRefreshRate(rate);}
-        else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,RELAX_DELAY_MS);}
+        else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,MainActivity.RELAX_REFRESH_MS);}
         if(action==MotionEvent.ACTION_DOWN){touching=true;yielded=false;}
         else if(yielded){if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){touching=false;yielded=false;}return activity.dotSuperDispatchTouchEvent(e);}
         else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)touching=false;

@@ -138,17 +138,18 @@ final class BackNavigation {
     private void enter(View v){
         stopEntrance();
         entering=v;v.setAlpha(BackProgress.ENTER_ALPHA);v.setScaleX(BackProgress.ENTER_SCALE);v.setScaleY(BackProgress.ENTER_SCALE);
-        activity.ui.spring(v,.9f,600,0).alpha(1f).scaleX(1f).scaleY(1f).withLayer().withEndAction(()->{if(entering==v)entering=null;}).start();
+        android.view.ViewPropertyAnimator in=activity.ui.spring(v,.9f,600,0).alpha(1f).scaleX(1f).scaleY(1f).withLayer().withEndAction(()->{if(entering==v)entering=null;});
+        activity.diagnostics.transition(TransitionStats.BACK,in.getDuration());in.start();
     }
     private void stopEntrance(){
         View v=entering;if(v==null)return;
         entering=null;v.animate().cancel();v.setAlpha(1f);v.setScaleX(1f);v.setScaleY(1f);
     }
     private void finishVisuals(){stopSettle();restoreCard();stopEntrance();}
-    /** After a gesture that boosted the refresh rate: relaxed with Gestures' touch-up delay, as a finger lifting would. */
+    /** After a gesture that boosted the refresh rate: relaxed with the touch-up delay, as a finger lifting would. */
     private void relax(){
         if(!boosted)return;
-        boosted=false;activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,Gestures.RELAX_DELAY_MS);
+        boosted=false;activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,MainActivity.RELAX_REFRESH_MS);
     }
     /** A ValueAnimator from the given amount to 0 on the same spring curve as Ui.spring. */
     private static ValueAnimator spring(float from,float damping,float stiffness){
