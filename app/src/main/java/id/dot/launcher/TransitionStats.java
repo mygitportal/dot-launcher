@@ -3,11 +3,13 @@ package id.dot.launcher;
 import java.util.Arrays;
 
 /**
- * Frames per kind of animation during the 20 second frame capture. A frame belongs to every transition whose window
- * [start, start + duration + one frame interval] holds its VSYNC_TIMESTAMP; per kind the report gives the transitions,
- * their frames, the frames that missed their deadline, the worst frame and the median delay of the first frame. begin()
- * runs on the main thread and frame() on the metrics thread: both are synchronized, bounded and allocate nothing.
- * Pure, so the JVM tests check it.
+ * Frames per kind of animation during the 20 second frame capture. Transitions and frames carry the window they belong
+ * to (an id Diagnostics takes from the Window), and a frame counts only for transitions of its own window: for every one
+ * whose window [start, start + duration + one frame interval] overlaps the frame's span [VSYNC_TIMESTAMP, VSYNC_TIMESTAMP
+ * + TOTAL_DURATION], so the frame already under way when a transition begins, often its heaviest, counts too. Per kind
+ * the report gives the transitions, their frames, the frames that missed their deadline, the worst frame and the median
+ * delay of the first frame. begin() runs on the main thread and frame() on the metrics thread: both are synchronized,
+ * bounded and allocate nothing. Pure, so the JVM tests check it.
  */
 final class TransitionStats {
     static final int DRAWER_OPEN=0,HOME_RETURN=1,SETTLE=2,TAB=3,PAGE=4,SHEET=5,FOLDER=6,BACK=7,KINDS=8;
@@ -17,7 +19,7 @@ final class TransitionStats {
     /** Longest animation a window covers; a longer duration is cut to it. */
     static final long MAX_DURATION=10_000_000_000L;
     private final long interval;
-    private final int[] kinds=new int[MAX],frames=new int[MAX],missed=new int[MAX];
+    private final int[] windows=new int[MAX],kinds=new int[MAX],frames=new int[MAX],missed=new int[MAX];
     private final long[] starts=new long[MAX],ends=new long[MAX],firsts=new long[MAX],worst=new long[MAX];
     private int count,overflow;
     private boolean finished;
@@ -28,23 +30,39 @@ final class TransitionStats {
     static String name(int kind){return kind>=0&&kind<KINDS?NAMES[kind]:"";}
     /** Ends the sample: later begin() and frame() calls, from any thread, change nothing. */
     synchronized void finish(){finished=true;}
-    /** A transition of kind starts at startNanos (System.nanoTime) and animates for durationNanos. */
-    synchronized void begin(int kind,long startNanos,long durationNanos){
+    /**
+     * An animation's duration in nanoseconds as ValueAnimator plays it: durationMs times the animator duration scale
+     * (developer options; 0 with animations off). A scale that is not a number counts as 1.
+     */
+    static long durationNanos(long durationMs,float scale){
+        double s=scale>=0?scale:scale<0?0:1;
+        return Math.round(Math.max(0,durationMs)*1e6*s);
+    }
+    /** A transition of kind starts in the only window: begin(0, ...). */
+    synchronized void begin(int kind,long startNanos,long durationNanos){begin(0,kind,startNanos,durationNanos);}
+    /** A transition of kind starts in window at startNanos (System.nanoTime) and animates for durationNanos. */
+    synchronized void begin(int window,int kind,long startNanos,long durationNanos){
         if(finished||kind<0||kind>=KINDS)return;
         if(count>=MAX){overflow++;return;}
         int i=count++;
-        kinds[i]=kind;starts[i]=startNanos;ends[i]=startNanos+Math.max(0,Math.min(durationNanos,MAX_DURATION))+interval;
+        windows[i]=window;kinds[i]=kind;starts[i]=startNanos;ends[i]=startNanos+Math.max(0,Math.min(durationNanos,MAX_DURATION))+interval;
         firsts[i]=-1;worst[i]=0;frames[i]=0;missed[i]=0;
     }
-    /** One frame: its VSYNC_TIMESTAMP and TOTAL_DURATION, and whether it missed its deadline (FrameStats.missedDeadline). */
-    synchronized void frame(long vsyncNanos,long totalNanos,boolean missedDeadline){
+    /** A frame of the only window: frame(0, ...). */
+    synchronized void frame(long vsyncNanos,long totalNanos,boolean missedDeadline){frame(0,vsyncNanos,totalNanos,missedDeadline);}
+    /**
+     * One frame of window: its VSYNC_TIMESTAMP and TOTAL_DURATION, and whether it missed its deadline
+     * (FrameStats.missedDeadline).
+     */
+    synchronized void frame(int window,long vsyncNanos,long totalNanos,boolean missedDeadline){
         if(finished||vsyncNanos<0)return;
+        long done=vsyncNanos+Math.max(0,totalNanos);
         for(int i=0;i<count;i++){
-            if(vsyncNanos<starts[i]||vsyncNanos>ends[i])continue;
+            if(windows[i]!=window||vsyncNanos>ends[i]||done<starts[i])continue;
             frames[i]++;
             if(missedDeadline)missed[i]++;
             if(totalNanos>worst[i])worst[i]=totalNanos;
-            // Two windows (Dot and a sheet) can deliver slightly out of order: keep the earliest.
+            // Frames can be delivered slightly out of order: keep the earliest.
             if(firsts[i]<0||vsyncNanos<firsts[i])firsts[i]=vsyncNanos;
         }
     }
@@ -52,7 +70,8 @@ final class TransitionStats {
     synchronized int transitions(){return count+overflow;}
     /**
      * The report section: a heading and one line per kind that occurred, in the order of the kinds. The first-frame delay
-     * is the median over the transitions that got a frame, taken like FrameStats' P50.
+     * is the median over the transitions that got a frame, taken like FrameStats' P50; a first frame already under way at
+     * the start has none (0).
      */
     synchronized String summary(){
         if(count+overflow==0)return "Frame per transisi: belum ada transisi";
@@ -63,7 +82,7 @@ final class TransitionStats {
             for(int i=0;i<count;i++){
                 if(kinds[i]!=k)continue;
                 n++;frameSum+=frames[i];missSum+=missed[i];
-                if(frames[i]>0){worstAll=Math.max(worstAll,worst[i]);delays[delayN++]=firsts[i]-starts[i];}
+                if(frames[i]>0){worstAll=Math.max(worstAll,worst[i]);delays[delayN++]=Math.max(0,firsts[i]-starts[i]);}
             }
             if(n==0)continue;
             out.append('\n').append(NAMES[k]).append(": ").append(n).append(" transisi · ").append(frameSum).append(" frame · deadline terlewat ").append(missSum)

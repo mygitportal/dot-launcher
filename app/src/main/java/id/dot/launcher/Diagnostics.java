@@ -60,12 +60,13 @@ final class Diagnostics extends Ui {
                 long total=metrics.getMetric(FrameMetrics.TOTAL_DURATION),vsync=metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP);
                 long deadline=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.DEADLINE):-1;
                 boolean first=metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME)==1;
-                // Sheet and folder frames count only for their transitions; every other line stays about Dot's main window.
+                // Sheet and folder frames count only for their own window's transitions; every other line stays about Dot's
+                // main window.
                 if(window==main){
                     long gpu=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.GPU_DURATION):-1;
                     current.addDetailed(total,dropped,deadline,first,metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),metrics.getMetric(FrameMetrics.DRAW_DURATION),gpu,vsync);
                 }
-                moves.frame(vsync,total,FrameStats.missedDeadline(total,deadline,first));
+                moves.frame(System.identityHashCode(window),vsync,total,FrameStats.missedDeadline(total,deadline,first));
             };
             main.addOnFrameMetricsAvailableListener(metricListener,metricHandler);
             activity.homeScreen.showHome();toast("Ukur 20 detik: pindah Home/Drawer dan scroll.");
@@ -74,21 +75,23 @@ final class Diagnostics extends Ui {
     }
     private final Runnable captureEnd=()->stopFrameCapture(true);
     private Display display(){return activity.getWindowManager().getDefaultDisplay();}
+    /** An animation of durationMs starts now in Dot's main window; see the method below. */
+    void transition(int kind,long durationMs){transition(kind,durationMs,null);}
     /**
-     * An animation of durationMs starts now; kind is a TransitionStats kind. A cheap no-op unless a capture runs. Main
-     * thread, before the animation starts.
+     * An animation of durationMs starts now in window (null: the main window); kind is a TransitionStats kind. It counts
+     * that window's frames only, for durationMs times the animator duration scale (API 33+), as ValueAnimator plays it;
+     * a sheet or folder window is read too from now on. A cheap no-op unless a capture runs. Main thread, before the
+     * animation starts.
      */
-    void transition(int kind,long durationMs){
-        TransitionStats t=transitionStats;
-        if(t!=null)t.begin(kind,System.nanoTime(),durationMs*1_000_000L);
-    }
-    /** The same for an animation in a sheet or folder window: while a capture runs, that window's frames are read too. */
     void transition(int kind,long durationMs,Window window){
-        if(transitionStats==null)return;
-        if(window!=null&&window!=activity.getWindow()&&metricHandler!=null&&!extraWindows.contains(window)){
-            try{window.addOnFrameMetricsAvailableListener(metricListener,metricHandler);extraWindows.add(window);}catch(RuntimeException ignored){}
+        TransitionStats t=transitionStats;
+        if(t==null)return;
+        Window w=window!=null?window:activity.getWindow();
+        if(w!=activity.getWindow()&&metricHandler!=null&&!extraWindows.contains(w)){
+            try{w.addOnFrameMetricsAvailableListener(metricListener,metricHandler);extraWindows.add(w);}catch(RuntimeException ignored){}
         }
-        transition(kind,durationMs);
+        float scale=Build.VERSION.SDK_INT>=33?android.animation.ValueAnimator.getDurationScale():1f;
+        t.begin(System.identityHashCode(w),kind,System.nanoTime(),TransitionStats.durationNanos(durationMs,scale));
     }
     void stopFrameCapture(boolean save){
         activity.mainHandler.removeCallbacks(captureEnd);

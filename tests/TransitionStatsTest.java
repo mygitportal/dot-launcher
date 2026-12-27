@@ -22,6 +22,9 @@ public final class TransitionStatsTest {
         names();
         empty();
         window();
+        inFlight();
+        windows();
+        scale();
         overlap();
         delays();
         sameRuleAsFrameStats();
@@ -55,21 +58,23 @@ public final class TransitionStatsTest {
         check(t.transitions()==0&&t.summary().equals("Frame per transisi: belum ada transisi"),"unknown kinds ignored");
     }
 
-    /** [start, start + duration + one frame interval], both ends included. */
+    /** [start, start + duration + one frame interval] against [vsync, vsync + total], both ends included. */
     private static void window(){
         TransitionStats t=new TransitionStats(FRAME);
         long start=T0,duration=380*MS,end=start+duration+FRAME;
         t.begin(TransitionStats.DRAWER_OPEN,start,duration);
-        t.frame(start-1,30*MS,true);                       // the frame that started the animation: before begin
-        t.frame(start,4*MS,false);                         // first counted frame, delay 0
-        int inside=1;
+        t.frame(start-20*MS,19*MS,true);                   // done before begin
+        t.frame(start-10*MS,10*MS,false);                  // done exactly at begin: overlaps, counted
+        t.frame(start-1,30*MS,true);                       // under way at begin, the animation's first step: counted
+        t.frame(start,4*MS,false);
+        int inside=3;
         for(long v=start+FRAME;v<end;v+=FRAME){t.frame(v,6*MS,false);inside++;}
         t.frame(end,7*MS,true);inside++;                   // last frame: one interval after the end of the animation
         t.frame(end+1,40*MS,true);                         // after the window
         t.frame(-5,50*MS,true);                            // no vsync
         String l=line(t.summary(),"Buka drawer");
-        check(l!=null&&number(l,": ")==1&&number(l,"· ")==inside,"frames inside the window: "+l);
-        check(l.contains("deadline terlewat 1 ")&&l.contains("terburuk 7.0 ms")&&l.contains("jeda frame pertama 0.0 ms (median)"),"missed, worst and delay: "+l);
+        check(l!=null&&number(l,": ")==1&&number(l,"· ")==inside,"frames overlapping the window: "+l);
+        check(l.contains("deadline terlewat 2 ")&&l.contains("terburuk 30.0 ms")&&l.contains("jeda frame pertama 0.0 ms (median)"),"missed, worst and delay: "+l);
 
         // A negative duration is an empty animation: only the frame interval remains.
         TransitionStats zero=new TransitionStats(FRAME);zero.begin(TransitionStats.TAB,T0,-100*MS);
@@ -88,7 +93,51 @@ public final class TransitionStatsTest {
         check(line(huge.summary(),"Panel").contains("1 frame"),"duration bounded");
     }
 
-    /** A frame counts for every transition whose window holds it, also two of one kind. */
+    /**
+     * The review's replay: a vsync passes while the release still switches screens, so the frame that runs the first
+     * step and lays out the Drawer (31 ms) has its vsync 0.4 ms before begin(). It is the row's worst frame and its miss,
+     * as in the whole-capture Deadline terlewat, and the first frame's delay is 0.
+     */
+    private static void inFlight(){
+        TransitionStats t=new TransitionStats(FRAME);FrameStats all=new FrameStats();
+        long start=T0,v=start-400_000L;
+        t.begin(TransitionStats.DRAWER_OPEN,start,371*MS);
+        t.frame(v,31*MS,FrameStats.missedDeadline(31*MS,FRAME,false));all.addDetailed(31*MS,0,FRAME,false,MS,MS,MS,v);
+        for(int i=0;i<44;i++){v+=FRAME;t.frame(v,4*MS,false);all.addDetailed(4*MS,0,FRAME,false,MS,MS,MS,v);}
+        String l=line(t.summary(),"Buka drawer");
+        check(l.equals("Buka drawer: 1 transisi · 45 frame · deadline terlewat 1 · terburuk 31.0 ms · jeda frame pertama 0.0 ms (median)"),"in-flight first frame: "+l);
+        check(number(all.summary(),"Deadline terlewat: ")==1,"the whole capture counts the same miss");
+    }
+
+    /** A frame counts only for transitions of its own window: the main window's icon spring never lands in Panel. */
+    private static void windows(){
+        final int MAIN=0x1234,SHEET=0x5678;
+        TransitionStats t=new TransitionStats(FRAME);
+        t.begin(MAIN,TransitionStats.SETTLE,T0,423*MS);                 // clearHeld's spring in the main window
+        t.begin(SHEET,TransitionStats.SHEET,T0+2*MS,320*MS);            // the app sheet's entrance
+        int mainFrames=0,sheetFrames=0;
+        for(long v=T0;v<=T0+423*MS+FRAME;v+=FRAME){t.frame(MAIN,v,9*MS,false);mainFrames++;}
+        for(long v=T0+5*MS;v<=T0+2*MS+320*MS+FRAME;v+=FRAME){t.frame(SHEET,v,3*MS,false);sheetFrames++;}
+        t.frame(MAIN,T0+100*MS,40*MS,true);mainFrames++;                // a main-window jank during the sheet's entrance
+        String s=t.summary(),panel=line(s,"Panel"),settle=line(s,"Swipe batal");
+        check(panel.equals("Panel: 1 transisi · "+sheetFrames+" frame · deadline terlewat 0 · terburuk 3.0 ms · jeda frame pertama 3.0 ms (median)"),"sheet row: sheet frames only: "+panel);
+        check(settle.equals("Swipe batal: 1 transisi · "+mainFrames+" frame · deadline terlewat 1 · terburuk 40.0 ms · jeda frame pertama 0.0 ms (median)"),"main row: main frames only: "+settle);
+        // The windowless calls are window 0, another window again.
+        TransitionStats only=new TransitionStats(FRAME);only.begin(TransitionStats.TAB,T0,100*MS);only.frame(T0+FRAME,5*MS,false);only.frame(MAIN,T0+FRAME,5*MS,false);
+        check(line(only.summary(),"Ganti tab").contains("1 transisi · 1 frame"),"window 0 by default");
+    }
+
+    /** Durations as ValueAnimator plays them: times the animator duration scale. */
+    private static void scale(){
+        check(TransitionStats.durationNanos(371,1f)==371*MS&&TransitionStats.durationNanos(371,.5f)==185_500_000L&&TransitionStats.durationNanos(371,1.5f)==556_500_000L,"0.5x and 1.5x");
+        check(TransitionStats.durationNanos(371,0f)==0&&TransitionStats.durationNanos(371,Float.NaN)==371*MS&&TransitionStats.durationNanos(-5,1f)==0,"off, unknown, negative");
+        // At 0.5x a 371 ms drawer open ends its window at 185.5 ms plus one frame; the scroll frames after it are not its own.
+        TransitionStats t=new TransitionStats(FRAME);t.begin(TransitionStats.DRAWER_OPEN,T0,TransitionStats.durationNanos(371,.5f));
+        t.frame(T0+185*MS,1*MS,false);t.frame(T0+185_500_000L+FRAME+1,1*MS,false);t.frame(T0+300*MS,1*MS,false);
+        check(line(t.summary(),"Buka drawer").contains("1 transisi · 1 frame"),"scaled window");
+    }
+
+    /** A frame counts for every transition whose window it overlaps, also two of one kind. */
     private static void overlap(){
         TransitionStats t=new TransitionStats(FRAME);
         t.begin(TransitionStats.DRAWER_OPEN,T0,100*MS);           // [T0, T0+108.3]
@@ -118,7 +167,7 @@ public final class TransitionStatsTest {
         TransitionStats even=new TransitionStats(FRAME);
         for(int i=0;i<4;i++){long start=T0+i*1000*MS;even.begin(TransitionStats.FOLDER,start,300*MS);even.frame(start+(i+1)*2*MS,5*MS,false);}
         check(line(even.summary(),"Folder").contains("jeda frame pertama 4.0 ms (median)"),"median of 2, 4, 6 and 8 ms is the lower middle");
-        TransitionStats none=new TransitionStats(FRAME);none.begin(TransitionStats.PAGE,T0,400*MS);none.frame(T0-1,5*MS,false);
+        TransitionStats none=new TransitionStats(FRAME);none.begin(TransitionStats.PAGE,T0,400*MS);none.frame(T0-6*MS,5*MS,false);
         check(line(none.summary(),"Ganti halaman Home").endsWith("0 frame · deadline terlewat 0 · terburuk - · jeda frame pertama -"),"no frame: no worst, no delay");
         check(FrameStats.ms(8_333_333L).equals("8.3")&&FrameStats.ms(16_666_667L).equals("16.7")&&FrameStats.ms(0).equals("0.0")&&FrameStats.ms(123_456_789L).equals("123.5"),"decimal point, as the rest of the report");
     }
