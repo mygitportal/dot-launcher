@@ -50,10 +50,13 @@ final class Wallpapers extends Ui {
     /** The host paints behind the system bars too, so it must match the attached screen: sky or solid. */
     void applyBackdrop(View attached){
         if(activity.screenHost==null)return;
-        boolean see=attached!=null&&attached.getBackground() instanceof ColorDrawable&&((ColorDrawable)attached.getBackground()).getAlpha()==0;
-        Bitmap image=see?backdropBitmap():null;
+        Bitmap image=transparent(attached)?backdropBitmap():null;
         if(image!=null)showBackdrop(image);
         else activity.screenHost.setBackgroundColor(surface());
+    }
+    /** A screen root that shows the host's backdrop through it: setScreen gave it a transparent fill. */
+    static boolean transparent(View root){
+        return root!=null&&root.getBackground() instanceof ColorDrawable&&((ColorDrawable)root.getBackground()).getAlpha()==0;
     }
     /**
      * Predictive back: the host shows the backdrop of the screen Back goes to (Home, or a Drawer with the wallpaper)

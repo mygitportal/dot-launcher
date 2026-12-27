@@ -137,6 +137,10 @@ final class BackProgress {
         }
         return (color&0xFF000000)|(r<<16)|(g<<8)|b;
     }
+    /** Opacity of the fill a transparent screen gets while it is the card, so the card shows over an unchanged backdrop. */
+    static final float CARD_FILL=.7f;
+    /** That fill: the surface colour at CARD_FILL opacity. */
+    static int cardFill(int surface){return (surface&0xFFFFFF)|(Math.round(CARD_FILL*255)<<24);}
     /**
      * Pivot for a bottom sheet: centred horizontally and below its lower edge, so scaling toward MIN_SCALE keeps it
      * anchored at the bottom centre and sinks that edge by amount * SHEET_DROP_DP, without touching translationY, which

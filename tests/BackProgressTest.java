@@ -191,6 +191,12 @@ public final class BackProgressTest {
         }
         check(BackProgress.behind(0xFF000000,1f)==0xFF0E0E0E,"AMOLED black lifts to a near-black grey");
         check(BackProgress.behind(0xFF10131C,1f)==0xFF080A0E,"Midnight darkens by half");
+        // A transparent screen as the card: the surface at about 70 % over the backdrop.
+        for(LauncherPalette p:LauncherPalette.THEMES){
+            int fill=BackProgress.cardFill(p.surface);
+            check((fill&0xFFFFFF)==(p.surface&0xFFFFFF)&&(fill>>>24)==179,"70 % surface fill on "+Integer.toHexString(p.surface)+": "+Integer.toHexString(fill));
+        }
+        check(BackProgress.cardFill(0x00123456)==0xB3123456,"the fill's alpha replaces the colour's own");
     }
 
     private static void sheet(){

@@ -44,8 +44,11 @@ final class BackNavigation {
     private boolean started,allowed,skipInvoke,boosted,darken;
     private int target,edge;
     private float startY,dy,amount,radius;
-    /** The root shown as a card, with what it had before; null while nothing is changed. */
-    private View card;private ViewOutlineProvider savedOutline;private boolean savedClip;
+    /**
+     * The root shown as a card, with what it had before; null while nothing is changed. filled: the root was transparent
+     * and shows BackProgress.cardFill until the card ends, savedBackground is its own background.
+     */
+    private View card;private ViewOutlineProvider savedOutline;private boolean savedClip,filled;private android.graphics.drawable.Drawable savedBackground;
     private ValueAnimator settle;
     /** The root running the entrance after a commit. */
     private View entering;
@@ -111,6 +114,11 @@ final class BackNavigation {
         r.setOutlineProvider(rounded);r.setClipToOutline(true);
         // Behind the card: the backdrop of the screen Back goes to, or a slightly darker plain colour.
         darken=target==BackProgress.SETTINGS_PAGE||!activity.wallpapers.previewBackdrop(target==BackProgress.SETTINGS_TO_DRAWER);
+        // A transparent screen (the Drawer with the wallpaper, Kosmos without an image) over that backdrop would be only its
+        // icons shrinking over the same image: it gets a translucent surface while it is the card. A new drawable, because
+        // setBackgroundColor would recolour the saved one.
+        filled=!darken&&Wallpapers.transparent(r);
+        if(filled){savedBackground=r.getBackground();r.setBackground(new android.graphics.drawable.ColorDrawable(BackProgress.cardFill(activity.ui.surface())));}
         return true;
     }
     private void apply(float a){
@@ -118,6 +126,9 @@ final class BackNavigation {
         float s=BackProgress.scale(a);r.setScaleX(s);r.setScaleY(s);
         r.setTranslationX(BackProgress.shiftX(a,edge,r.getWidth(),density));r.setTranslationY(BackProgress.shiftY(a,dy,r.getHeight(),density));
         radius=BackProgress.corner(a,density);r.invalidateOutline();
+        // Something repainted the host meanwhile (a wallpaper result's applyBackdrop): the preview comes back, or, with no
+        // backdrop left to show, the plain colour takes over.
+        if(!darken&&activity.screenHost.getBackground()!=activity.backdrop&&!activity.wallpapers.previewBackdrop(target==BackProgress.SETTINGS_TO_DRAWER))darken=true;
         if(darken)activity.screenHost.setBackgroundColor(BackProgress.behind(activity.ui.surface(),a));
     }
     /** Cancel: the card springs back to the full screen, then the outline, clip and host background are restored. */
@@ -136,6 +147,8 @@ final class BackNavigation {
         card=null;amount=0;radius=0;
         r.setScaleX(1f);r.setScaleY(1f);r.setTranslationX(0f);r.setTranslationY(0f);
         r.setOutlineProvider(savedOutline);r.setClipToOutline(savedClip);r.invalidateOutline();savedOutline=null;
+        // Before applyBackdrop, which reads the root's own (transparent) background when the card ends on its screen.
+        if(filled){filled=false;r.setBackground(savedBackground);savedBackground=null;}
         activity.wallpapers.applyBackdrop(activity.root);
     }
     /** The screen Back went to grows in from the card instead of its own entrance. */
