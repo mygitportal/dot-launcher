@@ -70,7 +70,12 @@ final class SearchIndex {
         boolean empty() { return tokens.length == 0; }
     }
 
-    int score(Query q) {
+    int score(Query q) { return score(q, 4); }
+    /**
+     * score() with typo tolerance from typoFrom letters a token (one edit, two from eight letters); 0 turns the typo
+     * path off. The Drawer uses 4; Settings search uses 5 for titles and none for keywords.
+     */
+    int score(Query q, int typoFrom) {
         if (q.empty()) return 0;
         int best = direct(q);
         if (q.tokens.length == 1) {
@@ -78,8 +83,8 @@ final class SearchIndex {
             if (nickname != null && compact.startsWith(squash(nickname))) best = better(best, 5);
             if (synonym(q.text)) best = better(best, 15);
         }
-        if (best >= 0) return best;
-        int typos = typos(q);
+        if (best >= 0 || typoFrom <= 0) return best;
+        int typos = typos(q, typoFrom);
         return typos < 0 ? -1 : 60 + typos;
     }
     private static int better(int current, int candidate) { return current < 0 ? candidate : Math.min(current, candidate); }
@@ -117,11 +122,11 @@ final class SearchIndex {
         }
         return false;
     }
-    /** Total edits when every token nearly matches the start of a word, or -1. Short tokens stay strict. */
-    private int typos(Query q) {
+    /** Total edits when every token nearly matches the start of a word, or -1. Tokens shorter than from stay strict. */
+    private int typos(Query q, int from) {
         int total = 0;
         for (String token : q.tokens) {
-            int allowed = token.length() >= 8 ? 2 : token.length() >= 4 ? 1 : 0;
+            int allowed = token.length() >= Math.max(8, from) ? 2 : token.length() >= from ? 1 : 0;
             int best = startsWord(words, token) ? 0 : allowed + 1;
             if (best > 0 && allowed > 0) {
                 best = Math.min(best, prefixDistance(compact, token));

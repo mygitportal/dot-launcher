@@ -40,6 +40,8 @@ public final class SettingsIndexTest {
     static{
         for(String tab:new String[]{"Favorit","Terakhir","Kategori"})
             COMPOSED.put("Tampilkan "+tab,new String[]{"toggle(\"Tampilkan \"+labels[tab],","String[] labels={\"\",\"Favorit\",\"Terakhir\",\"Kategori\"};"});
+        // WARNA's Dari foto row shows the palette's name (fillPhotoRow).
+        COMPOSED.put("Dari foto",new String[]{"final int value=LauncherPalette.PHOTO;","String name=LauncherPalette.NAMES[value]"});
     }
     /**
      * Title arguments that are not literals, exactly as written in the call. Each one is a dynamic title that is indexed
@@ -81,6 +83,42 @@ public final class SettingsIndexTest {
         check(SettingsIndex.search("",10).isEmpty()&&SettingsIndex.search("   ",10).isEmpty(),"an empty query finds nothing");
         check(SettingsIndex.search("xqzvw",10).isEmpty()&&SettingsIndex.search("bluetooth",10).isEmpty(),"no match, no results");
         check(SettingsIndex.search("a",5).size()==5&&SettingsIndex.search("dock",0).isEmpty(),"the limit holds");
+        // Typing "wallpaper": from its third letter the Latar card leads, the destructive Hapus wallpaper never does.
+        // "w" and "wa" start the Warna title (and "w" Widget Home), which lead by the title rule; Latar is among the first four.
+        for(int i=1;i<="wallpaper".length();i++){
+            String prefix="wallpaper".substring(0,i);
+            if(i>=3)top(prefix,latar);else check(among(prefix,4,latar),prefix+" lists Latar among the first four");
+            check(first(prefix)!=entry(3,"Hapus wallpaper"),prefix+" does not lead with Hapus wallpaper");
+        }
+        top("foto wallpaper",latar);check(!among("foto wallpaper",40,entry(3,"WARNA")),"foto wallpaper: Latar, not Warna");
+        // Dot has no font setting: nothing matches by a typo of foto.
+        check(SettingsIndex.search("font",10).isEmpty()&&SettingsIndex.search("fonts",10).isEmpty(),"font finds nothing");
+        // Indonesian commands: a query of several words that finds nothing is tried again without verbs and fillers.
+        SettingsIndex.Entry photoRow=entry(3,LauncherPalette.NAMES[LauncherPalette.PHOTO]),strip=entry(1,"Pratinjau Dock"),warna=entry(3,"WARNA");
+        top("ganti tema",packs);top("ubah wallpaper",latar);top("matikan getaran",getar);top("nyalakan getaran",getar);
+        top("sembunyikan nama ikon",entry(1,"Nama ikon Home"));check(among("sembunyikan nama ikon",2,entry(2,"Nama ikon Drawer")),"both icon label switches");
+        top("cara ganti wallpaper",latar);top("home dan dock",entry(1,"Home & Dock"));
+        check(SettingsIndex.withoutFillers(new SearchIndex.Query("Matikan  Getaran di Home")).equals("getaran home")&&SettingsIndex.withoutFillers(new SearchIndex.Query("ganti ke")).isEmpty(),"fillers go, the rest stays in order");
+        check(SettingsIndex.search("ganti untuk",10).isEmpty(),"only fillers: nothing");
+        top("tampilkan jam",entry(6,"Tampilkan jam dan tanggal"));top("pilih gambar",entry(3,"Ganti gambar"));
+        // Every palette is dark, so dark mode is Warna; AMOLED is pure black.
+        top("mode gelap",warna);top("dark mode",warna);top("tema gelap",warna);top("gelap",entry(3,"Kegelapan"));check(among("gelap",2,warna),"gelap also finds Warna");
+        // Dari foto is a row of its own, and the Dock strip is found by its content description.
+        top("dari foto",photoRow);top("warna wallpaper",photoRow);top("pratinjau dock",strip);top("preview dock",strip);
+        check(photoRow.kind==SettingsIndex.ROW&&photoRow.path().equals("Tampilan › Warna")&&photoRow.note==null,"Dari foto: a WARNA row on every look");
+        check(strip.kind==SettingsIndex.VIEW&&strip.shows(Look.dockDescription(5,true,55,true,false))&&!strip.shows("Pratinjau Dockx")&&!strip.shows("Pratinjau"),"the strip is its content description");
+        check(!among("dock",5,strip)&&among("dock",5,transparency),"a preview ranks after the settings that match as well");
+        // Rows the current mode does not show: after the others, with the reason in the subtitle.
+        int grid=SettingsIndex.ON_GRID|SettingsIndex.ON_FOTO|SettingsIndex.ON_SAVED|SettingsIndex.ON_LOADED;
+        SettingsIndex.Entry left=entry(1,"Dock landscape di kiri"),kegelapan=entry(3,"Kegelapan");
+        List<SettingsIndex.Entry> gridDock=SettingsIndex.search("dock",40,grid);boolean late=false;
+        for(SettingsIndex.Entry e:gridDock){if(!e.available(grid))late=true;else check(!late,"an available row after an unavailable one: "+e.label);}
+        check(late&&gridDock.indexOf(left)>gridDock.indexOf(transparency)&&SettingsIndex.search("dock",40).indexOf(left)<SettingsIndex.search("dock",40).indexOf(transparency),"on grid Home the Klasik-only row goes last");
+        check(left.brief(grid).equals("hanya di Klasik")&&left.brief(SettingsIndex.ON_KLASIK)==null&&entry(1,"Edit Home").brief(SettingsIndex.ON_KLASIK).equals("hanya di Grid bebas"),"the brief note");
+        check(kegelapan.brief(0).equals("hanya dengan Foto saya")&&kegelapan.brief(SettingsIndex.ON_FOTO).equals("setelah foto dipilih")&&kegelapan.brief(SettingsIndex.ON_FOTO|SettingsIndex.ON_SAVED).equals("setelah foto dimuat")&&kegelapan.brief(SettingsIndex.ALL)==null,"what Foto saya still lacks");
+        check(kegelapan.reason(0).equals(SettingsIndex.PHOTO)&&kegelapan.reason(SettingsIndex.ON_FOTO).equals(SettingsIndex.NO_PHOTO)&&kegelapan.reason(SettingsIndex.ON_FOTO|SettingsIndex.ON_SAVED).equals(SettingsIndex.PHOTO_UNREADABLE),"the toast says the real reason");
+        check(entry(3,"Ganti gambar").available(SettingsIndex.ON_FOTO)&&!entry(3,"Hapus wallpaper").available(SettingsIndex.ON_FOTO)&&entry(3,"Hapus wallpaper").available(SettingsIndex.ON_FOTO|SettingsIndex.ON_SAVED),"Pilih gambar shows with Foto saya, Hapus wallpaper once a photo is saved");
+        check(entry(3,"Ikon monokrom").brief(0).equals("hanya dengan Dot Mono")&&entry(3,"Kembalikan tampilan sebelumnya").brief(0).equals("setelah paket tema dipakai"),"Mono and undo");
         List<SettingsIndex.Entry> docks=SettingsIndex.search("dock",40);
         for(int i=1;i<docks.size();i++)check(docks.get(i-1).score(new SearchIndex.Query("dock"))<=docks.get(i).score(new SearchIndex.Query("dock")),"results come best first");
 
@@ -183,12 +221,14 @@ public final class SettingsIndexTest {
         for(SettingsIndex.Entry e:ALL){
             List<String> texts=new ArrayList<>();texts.add(e.title);texts.addAll(Arrays.asList(e.also));
             for(String text:texts){
-                boolean found=all.contains("\""+text+"\"")||e.kind==SettingsIndex.SLIDER&&all.contains("\""+text+" \"");
+                boolean found=all.contains("\""+text+"\"")||e.kind==SettingsIndex.SLIDER&&all.contains("\""+text+" \"")
+                    ||e.kind==SettingsIndex.VIEW&&Look.dockDescription(5,false,0,false,false).startsWith(text+",")&&all.contains("Look.dockDescription(");
                 if(!found&&COMPOSED.containsKey(text)){found=true;for(String part:COMPOSED.get(text))found&=all.contains(part);}
                 check(found,"indexed title not in the Settings sources: "+text);
             }
         }
         for(String title:COMPOSED.keySet())check(indexed(title),"composed title indexed: "+title);
+        check(LauncherPalette.NAMES[LauncherPalette.PHOTO].equals("Dari foto"),"the Dari foto row's name");
         // The page names are SettingsScreen's own.
         Matcher pages=Pattern.compile("PAGE_TITLES=\\{([^}]*)\\}").matcher(sources.get("SettingsScreen.java"));
         check(pages.find(),"PAGE_TITLES found");
