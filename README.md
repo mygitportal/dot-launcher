@@ -24,6 +24,35 @@ Compile API 35 (Android 15), target API 34 (Android 14), minimum API 26 (Android
 Android Studio: buka direktori ini, install Android SDK 35, JDK 17 atau yang kompatibel dengan AGP 8.7.3, Sync Gradle; Build > Build APK(s). Tidak ada dependensi runtime pihak ketiga.
 Alternatif Linux: Android SDK build-tools 35.0.0, platform android-35, JDK, zip. Jalankan build-apk.sh dengan ANDROID_HOME, DOT_KEYSTORE dan DOT_KEY_ALIAS. Script meminta password keystore saat signing. APK beta unduhan menggunakan kunci pengujian lokal; build yang lu sign sendiri mungkin perlu uninstall beta dahulu karena signature berbeda. Jangan gunakan kunci pengujian untuk distribusi publik.
 
+## Rilis lewat GitHub Actions
+CI (`.github/workflows/ci.yml`) menjalankan `scripts/check.sh` dan build APK rilis tanpa tanda tangan pada setiap push dan pull request. Release (`.github/workflows/release.yml`) memakai tiga job: build dan tes tanpa kunci, tanda tangan di environment `release` yang harus Anda setujui, lalu GitHub Release untuk tag. Kunci tidak pernah berada di mesin yang menjalankan kode repo. Release hanya untuk branch `main` atau tag `v…` yang commit-nya sudah ada di `main`; tidak pernah untuk pull request atau fork.
+
+Jangan pernah membagikan keystore, teks base64-nya, atau password-nya, dan jangan commit keystore ke repo (`*.jks`, `*.keystore`, `*.p12` dan `*.b64` ada di `.gitignore`). Simpan cadangan keystore di tempat pribadi: tanpa kunci yang sama, APK baru tidak bisa meng-update APK lama tanpa uninstall.
+
+**Penting sebelum rilis pertama:** pakai kunci yang sama dengan Dot yang sudah terpasang di HP. Kalau kuncinya beda, APK tidak bisa dipasang di atasnya dan uninstall menghapus dock, folder dan pengaturan. Simpan backup dulu lewat Pengaturan → Aplikasi & data → Simpan backup.
+
+1. Ubah keystore menjadi teks base64 dan simpan di luar folder repo:
+   - Linux atau Termux: `base64 -w0 kunci.jks > ~/kunci.b64`
+   - macOS: `base64 -i kunci.jks -o ~/kunci.b64`
+   - Windows (Command Prompt, bukan PowerShell): `certutil -encode kunci.jks %USERPROFILE%\kunci.b64`. Baris `-----BEGIN CERTIFICATE-----` dan `-----END CERTIFICATE-----` boleh ikut disalin.
+2. Buat environment: Settings → Environments → New environment, beri nama `release`.
+   - Centang **Required reviewers** dan pilih akun Anda sendiri, supaya setiap tanda tangan menunggu persetujuan Anda.
+   - Di **Deployment branches and tags** pilih *Selected branches and tags*, lalu tambahkan branch `main` dan tag `v*`.
+   - Di bagian **Environment secrets** tambahkan:
+     - `DOT_KEYSTORE_BASE64`: seluruh isi `kunci.b64`.
+     - `DOT_KEYSTORE_PASSWORD`: password keystore.
+     - `DOT_KEY_ALIAS`: alias kunci (lihat dengan `keytool -list -keystore kunci.jks`).
+     - `DOT_KEY_PASSWORD`: opsional, hanya jika password kunci berbeda.
+
+   Jangan simpan keempatnya sebagai *repository secret*: secret repo bisa dibaca workflow dari branch mana pun. Setelah selesai, hapus `kunci.b64` dan bersihkan riwayat clipboard keyboard (misalnya Gboard) serta sinkronisasi clipboard antar perangkat.
+3. Lindungi tag dan `main`: Settings → Rules → Rulesets.
+   - Tag ruleset untuk `v*`: batasi pembuatan, perubahan dan penghapusan tag hanya untuk Anda.
+   - Branch ruleset untuk `main`: wajib lewat pull request.
+4. Rilis pertama: buka tab Actions → Release → Run workflow, pilih branch `main`, lalu Run workflow. Saat job *Sign APK* menunggu, buka run itu dan tekan **Review deployments → Approve**. Setelah selesai, unduh `DotLauncher-v<versi>-<commit>.apk` dari bagian Artifacts (harus login GitHub). Ringkasan run menampilkan SHA-256 sertifikat. Simpan nilai itu sebagai *repository variable* `DOT_CERT_SHA256` (Settings → Secrets and variables → Actions → Variables), supaya rilis berikutnya gagal kalau tidak sengaja memakai kunci lain.
+5. Rilis publik lewat tag: naikkan `versionName` dan `versionCode` di `app/build.gradle` dan di baris manifest `build-apk.sh`, gabungkan ke `main`, lalu buat tag `v<versionName>` atau `v<versionName>-<akhiran>` (misalnya `v4.0` atau `v4.0-beta1`) pada commit di `main`. Dari HP tanpa git: Releases → Draft a new release → buat tag baru → Publish release. Tag dengan akhiran (`-beta1`, `-rc1`, `-uitest`) ditandai pre-release. Setelah Anda menyetujui tanda tangan, APK `DotLauncher-<tag>.apk` dilampirkan ke rilis.
+
+Di komputer sendiri, `scripts/check.sh` (output di `build/check`) berjalan tanpa kunci, dan `DOT_UNSIGNED_ONLY=1 ./build-apk.sh` membuat APK rilis tanpa tanda tangan. `build-apk.sh` tetap meminta password. Untuk tanpa prompt, ketik `read -rs DOT_KEYSTORE_PASSWORD; export DOT_KEYSTORE_PASSWORD` supaya password tidak masuk riwayat shell, lalu `unset DOT_KEYSTORE_PASSWORD` setelah selesai.
+
 ## Perubahan 1.1
 Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars normal untuk startup. Wallpaper tidak aktif secara default; dapat diaktifkan melalui pengaturan Dot. Jika home gagal dimuat, detail exception ditampilkan dan dapat disalin. APK menggunakan sertifikat yang sama dengan v1.0 sehingga dapat di-update. Penyebab crash HyperOS v1.0 belum diketahui tanpa log perangkat.
 

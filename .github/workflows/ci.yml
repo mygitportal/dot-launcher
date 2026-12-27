@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Build and JVM tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # Feed "y" through process substitution: under pipefail, `yes | sdkmanager` fails on SIGPIPE.
+          "$sdkmanager" --licenses < <(yes 2> /dev/null) > /dev/null
+          "$sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+
+      - name: Build unsigned APK and run JVM tests
+        run: bash scripts/check.sh
+
+      - name: Build the release APK without signing
+        run: DOT_UNSIGNED_ONLY=1 bash build-apk.sh

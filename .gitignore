@@ -15,6 +15,7 @@ local.properties
 *.pfx
 *.pem
 *.key
+*.b64
 password.txt
 keystore.properties
 signing.properties
