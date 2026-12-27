@@ -165,7 +165,8 @@ final class FolderSheets extends Ui {
         list.setAdapter(rows);
         list.setOnItemClickListener((parent,view,i,id)->{
             if(i<0||i>=matches.size())return;String key=matches.get(i).key();
-            if(!selected.remove(key)){if(selected.size()>=max){toast("Maksimal "+max+" aplikasi per folder.");return;}selected.add(key);}
+            // With room for one app (Ganti aplikasi on Home) a tap moves the choice instead of refusing it.
+            if(!selected.remove(key)){if(max==1)selected.clear();else if(selected.size()>=max){toast("Maksimal "+max+" aplikasi per folder.");return;}selected.add(key);}
             count.run();rows.notifyDataSetChanged();
         });
         search.field.setOnEditorActionListener((v,id,event)->{InputMethodManager ime=(InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(v.getWindowToken(),0);return true;});

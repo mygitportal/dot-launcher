@@ -138,6 +138,7 @@ final class AppCatalog extends Ui {
                     activity.appsLoaded=true;activity.lastAppScan=SystemClock.elapsedRealtime();
                     activity.apps.clear();activity.apps.addAll(list);activity.appByKey.clear();activity.visibleProfileCount=reportedProfiles;activity.profileFailures=reportedFailures;activity.additionalProfileApps=0;for(App app:list){activity.appByKey.put(app.key(),app);if(app.additional)activity.additionalProfileApps++;}
                     if(!activity.apps.isEmpty())pruneFolderMembers();
+                    if(!activity.apps.isEmpty())activity.gridHome.afterScan();
                     if(!activity.initialized&&!activity.apps.isEmpty()){activity.initialized=true;seedFavorites();activity.saveFavorites();changed=true;}
                     if(!activity.dockInitialized&&activity.initialized){activity.dockBar.initializeDockFromFavorites();changed=true;}
                     if(activity.visible)activity.drawerScreen.prebuildDrawer();

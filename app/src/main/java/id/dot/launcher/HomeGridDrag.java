@@ -32,7 +32,7 @@ final class HomeGridDrag extends Ui {
         }catch(RuntimeException e){activity.activeDockDrag=null;return false;}
         activity.dockBar.clearHeld();activity.gestures.resetGesture();
         // An app can also go to the Dock: its empty slots show as targets, as during a drag from the Drawer.
-        if(item.kind==HomeGrid.APP){activity.dockEdit=true;activity.lastDockRender="";activity.dockBar.renderDock();}
+        if(item.kind==HomeGrid.APP&&activity.find(item.key)!=null){activity.dockEdit=true;activity.lastDockRender="";activity.dockBar.renderDock();}
         activity.gridHome.dragStarted(item);
         return true;
     }

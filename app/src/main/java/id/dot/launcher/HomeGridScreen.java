@@ -53,6 +53,7 @@ final class HomeGridScreen extends Ui {
             // The restored page counts the stored pages; it keeps showing the same content.
             page=grid.dropEmptyPagesKeeping(page);boolean changed=grid.pages()!=before;
             changed|=grid.removeApps(activity.hidden::contains)>0;
+            changed|=remapApps();
             if(changed)save();
         }
         page=Math.max(0,Math.min(grid.pages()-1,page));
@@ -82,6 +83,18 @@ final class HomeGridScreen extends Ui {
         activity.widgets.forgetView();widgetViews.clear();widgetSizes.clear();
         if(next==GRID)model();
         activity.invalidateHome();
+    }
+    /**
+     * After a successful scan: a Home key whose activity went but whose package now has exactly one launchable activity
+     * points to it, keeping its cell or folder (icon alias switches, renamed activities). Other keys stay and show as
+     * unavailable; keys of additional profiles are never changed here.
+     */
+    void afterScan(){if(grid!=null&&remapApps()){save();refresh();}}
+    private boolean remapApps(){
+        if(grid==null||!activity.appsLoaded||activity.appByKey.isEmpty())return false;
+        boolean changed=false;
+        for(Map.Entry<String,String> e:HomeGrid.remaps(grid.allApps(),activity.appByKey.keySet(),activity.updatingPackages,activity.hidden).entrySet())changed|=grid.replaceApp(e.getKey(),e.getValue());
+        return changed;
     }
     private boolean onGrid(HomeGrid.Item item){return grid!=null&&grid.contains(item);}
     /** Renders again when Home is showing; otherwise the next visit does. */
@@ -405,12 +418,43 @@ final class HomeGridScreen extends Ui {
         else itemMenu(item,source);
         return true;
     }
-    /** Menu after a long press is released: the app sheet, the folder menu or the block menu. */
+    /** Menu after a long press is released: the app sheet, the folder menu, the block menu or the unavailable tile's menu. */
     void itemMenu(HomeGrid.Item item,View source){
         if(!onGrid(item))return;
-        if(item.kind==HomeGrid.APP){App a=visibleApp(item.key);if(a!=null)activity.appActions.appMenu(a);}
+        if(missing(item))missingMenu(item);
+        else if(item.kind==HomeGrid.APP){App a=visibleApp(item.key);if(a!=null)activity.appActions.appMenu(a);}
         else if(item.kind==HomeGrid.FOLDER)folderMenu(item);
         else blockMenu(item);
+    }
+    /** An app icon whose app does not open, or a folder none of whose apps does, once the catalog has loaded. */
+    private boolean missing(HomeGrid.Item item){
+        if(!activity.appsLoaded)return false;
+        if(item.kind==HomeGrid.APP)return visibleApp(item.key)==null;
+        if(item.kind!=HomeGrid.FOLDER)return false;
+        for(String key:item.apps())if(visibleApp(key)!=null)return false;
+        return true;
+    }
+    /** Hapus dari Home and Ganti aplikasi for an unavailable tile. */
+    private void missingMenu(HomeGrid.Item item){
+        boolean folder=item.kind==HomeGrid.FOLDER;
+        LinearLayout body=vertical();TextView title=text(folder?"Folder "+item.name():"Aplikasi tidak tersedia",20,WHITE,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);body.addView(title,lp(MATCH,WRAP));gap(body,6);
+        body.addView(text(folder?"Aplikasi di folder ini tidak tersedia lagi.":"Aplikasi ini sudah tidak bisa dibuka. Mungkin dinonaktifkan, dihapus dari profil lain atau ikonnya diganti.",13,MUTE,false),lp(MATCH,WRAP));gap(body,10);
+        sheetRow(body,R.drawable.ic_apps,"Ganti aplikasi",()->replaceMissing(item));
+        sheetRow(body,R.drawable.ic_close,"Hapus dari Home",()->{if(item.kind==HomeGrid.APP)removeFromHome(item.key);else removeItem(item);});
+        sheet("Tidak tersedia",body,false);
+    }
+    /** The chosen app takes the unavailable icon's cell; for a folder the chosen apps become its members. */
+    private void replaceMissing(HomeGrid.Item item){
+        if(!onGrid(item))return;
+        boolean folder=item.kind==HomeGrid.FOLDER;
+        activity.folderSheets.pickApps("Ganti aplikasi",folder?"Simpan":"Ganti",null,Collections.<String>emptyList(),folder?HomeGrid.MAX_FOLDER:1,(name,keys)->{
+            if(!onGrid(item)||keys.isEmpty())return;
+            boolean ok=folder?grid.setFolderApps(item,keys):grid.replaceApp(item.key,keys.get(0));
+            if(!ok){toast("Tidak dapat diganti");return;}
+            // The chosen app may have left the only cell of another page.
+            if(!editing)compact();
+            save();refresh();
+        });
     }
     /** Rows for the app sheet while the grid is active. */
     void appRows(LinearLayout body,App a){
@@ -518,9 +562,9 @@ final class HomeGridScreen extends Ui {
     static final class Target {int kind,page,x,y,spanX=1,spanY=1;HomeGrid.Item over;}
     /** The last answer of target(), reused while the finger stays over the same cells: drag events come every frame. */
     private final Target lastTarget=new Target();private DockDrag lastDrag;private int lastKey=Integer.MIN_VALUE;
-    /** The app a drag carries: a Home icon, a Drawer app or a Dock app; null for folders and blocks. */
+    /** The app a drag carries: a Home icon, a Drawer app or a Dock app; null for folders, blocks and unavailable icons. */
     String draggedApp(DockDrag drag){
-        if(drag.homeItem!=null)return drag.homeItem.kind==HomeGrid.APP?drag.homeItem.key:null;
+        if(drag.homeItem!=null)return drag.homeItem.kind==HomeGrid.APP&&visibleApp(drag.homeItem.key)!=null?drag.homeItem.key:null;
         return activity.find(drag.key)!=null?drag.key:null;
     }
     /** Fills out where a drop at raw screen coordinates would land on the current page; false off the grid. */
@@ -542,7 +586,8 @@ final class HomeGridScreen extends Ui {
         if(grid.canPlace(v.index,x,y,sx,sy,item))out.kind=item!=null&&item.page()==v.index&&item.x()==x&&item.y()==y?SAME:FREE;
         else{
             String app=draggedApp(drag);HomeGrid.Item over=grid.cellAt(v.index,cx,cy);
-            if(app!=null&&over!=null&&over!=item&&(over.kind==HomeGrid.APP||over.kind==HomeGrid.FOLDER)){
+            // An unavailable tile is no folder target: its menu replaces or removes it.
+            if(app!=null&&over!=null&&over!=item&&(over.kind==HomeGrid.APP||over.kind==HomeGrid.FOLDER)&&!missing(over)){
                 out.over=over;out.x=over.x();out.y=over.y();out.spanX=1;out.spanY=1;
                 if(over.kind==HomeGrid.APP)out.kind=over.key.equals(app)?SAME:MERGE;
                 else out.kind=over.apps().contains(app)?SAME:over.apps().size()<HomeGrid.MAX_FOLDER?JOIN:BLOCKED;
@@ -722,10 +767,11 @@ final class HomeGridScreen extends Ui {
         for(String key:activity.recent){if(list.size()>=count)break;App a=visibleApp(key);if(a!=null)list.add(a);}
         return list;
     }
+    /** The item's view; null while the catalog loads for an app or folder that does not resolve yet. */
     private View itemView(HomeGrid.Item item){
         switch(item.kind){
-            case HomeGrid.APP:{App a=visibleApp(item.key);return a==null?null:appCell(a,item);}
-            case HomeGrid.FOLDER:{ArrayList<App> members=visibleApps(item.apps());return members.isEmpty()?null:folderCell(item,members);}
+            case HomeGrid.APP:{App a=visibleApp(item.key);return a!=null?appCell(a,item):activity.appsLoaded?missingCell(item):null;}
+            case HomeGrid.FOLDER:{ArrayList<App> members=visibleApps(item.apps());return !members.isEmpty()?folderCell(item,members):activity.appsLoaded?missingCell(item):null;}
             case HomeGrid.WIDGET:return widgetCell(item);
             case HomeGrid.CLOCK:return clockCell(item);
             default:return recentsCell(item);
@@ -740,6 +786,22 @@ final class HomeGridScreen extends Ui {
         press(t.view,()->activity.launch(a,t.view));
         t.view.setOnLongClickListener(v->hold(item,t.view));
         return tileCell(t);
+    }
+    /**
+     * An app that no longer opens, or a folder whose apps all went: a "?" tile like the Dock's, held and moved like any icon,
+     * whose tap opens Ganti aplikasi and Hapus dari Home.
+     */
+    private View missingCell(HomeGrid.Item item){
+        LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(2),dp(4),dp(2),dp(3));
+        TextView mark=text("?",22,MUTE,true);mark.setGravity(Gravity.CENTER);mark.setBackground(rounded(card(),R_MD));mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        tile.addView(mark,lp(52,52));
+        TextView title=text("Tidak tersedia",12,MUTE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(1),dp(7),dp(1),0);title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if(!activity.showLabels)title.setVisibility(View.GONE);
+        tile.addView(title,lp(MATCH,WRAP));pressScale(tile);
+        press(tile,()->missingMenu(item));tile.setOnLongClickListener(v->hold(item,mark));
+        HomePages.IconCell cell=new HomePages.IconCell(activity,activity.showLabels,52,(icon,width)->{ViewGroup.LayoutParams p=mark.getLayoutParams();p.width=icon;p.height=icon;});
+        cell.addView(tile,new FrameLayout.LayoutParams(MATCH,MATCH));
+        return cell;
     }
     /** Drawer folder style: a plate (a planet on Kosmos) with four minis and the name below. */
     private View folderCell(HomeGrid.Item item,ArrayList<App> members){
@@ -997,8 +1059,8 @@ final class HomeGridScreen extends Ui {
     private void describe(View view,HomeGrid.Item item){
         String name;
         switch(item.kind){
-            case HomeGrid.APP:{App a=activity.find(item.key);name=a==null?"Aplikasi":a.label;break;}
-            case HomeGrid.FOLDER:name="Folder "+item.name()+", "+visibleApps(item.apps()).size()+" aplikasi";break;
+            case HomeGrid.APP:{App a=visibleApp(item.key);name=a!=null?a.label:activity.appsLoaded?"Aplikasi tidak tersedia":"Aplikasi";break;}
+            case HomeGrid.FOLDER:{int n=visibleApps(item.apps()).size();name="Folder "+item.name()+", "+(n==0&&activity.appsLoaded?"aplikasinya tidak tersedia":n+" aplikasi");break;}
             default:name=blockName(item);
         }
         String where=", halaman "+(item.page()+1)+", baris "+(item.y()+1)+", kolom "+(item.x()+1)+(item.resizable()?", lebar "+item.spanX()+", tinggi "+item.spanY():"");
