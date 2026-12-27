@@ -8,7 +8,11 @@ final class FrameStats {
     private int count,missed,over8,over16,over33,overflow;
     private final long[] layout=new long[4096],draw=new long[4096],gpu=new long[4096];
     private int layoutN,drawN,gpuN,deadlineN,deadlineMiss,firstDraw;
+    private boolean finished;
+    /** Ends the sample. Frames added later, from any thread, are ignored, so summary() no longer changes. */
+    synchronized void finish(){finished=true;}
     synchronized void add(long nanos,int dropped){
+        if(finished)return;
         missed+=Math.max(0,dropped);
         if(nanos<0)return;
         if(count>=values.length){overflow++;return;}
