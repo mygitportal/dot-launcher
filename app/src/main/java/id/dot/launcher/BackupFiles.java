@@ -83,6 +83,8 @@ final class BackupFiles extends Ui {
         // A pack's undo snapshot describes the look before the restore; undoing it now would mix the two.
         editor.remove("pack_undo");
         editor.putLong("reset_epoch",System.currentTimeMillis()).apply();
+        // Latar may have changed: a photo still being processed does not switch it to Foto saya.
+        Wallpapers.latarChanged();
         toast("Backup dipulihkan");activity.recreate();
     }
 }

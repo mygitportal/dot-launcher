@@ -98,7 +98,7 @@ final class ThemePackSettings extends Ui {
         activity.prefs.edit().putString("pack_undo",ThemePacks.undoText(pack,before))
             .putInt("theme_mode",pack.palette).putInt("clock_style",pack.clock).putInt("backdrop_mode",pack.backdrop).putInt("decor",pack.decor)
             .putBoolean("dock_glass",pack.glass).putInt("dock_transparency",pack.transparency).putInt("motion_style",pack.motion).apply();
-        changed();toast("Paket "+pack.name+" dipakai");
+        Wallpapers.latarChanged();changed();toast("Paket "+pack.name+" dipakai");
     }
     /** Puts the seven prefs back exactly as the snapshot has them, removing the ones that were absent, and drops it. */
     private void undo(){
@@ -110,7 +110,7 @@ final class ThemePackSettings extends Ui {
         }
         edit.apply();
         if(undo==null){activity.settingsScreen.redisplaySettings();return;}
-        changed();toast("Tampilan sebelum "+undo.name+" dikembalikan");
+        Wallpapers.latarChanged();changed();toast("Tampilan sebelum "+undo.name+" dikembalikan");
     }
     /** The fields follow the prefs just written; Home, the Drawer, the backdrop, the bars and this page follow the fields. */
     private void changed(){activity.readLook();activity.lookChanged();activity.settingsScreen.redisplaySettings();}

@@ -241,11 +241,11 @@ final class SettingsScreen extends Ui {
         for(int i=0;i<names.length;i++){final int value=i;TextView choice=segment(track,names[i],()->choose.accept(value));styleSegment(choice,selected==i);choice.setContentDescription(what+" "+names[i]);}
         return track;
     }
-    /** Foto saya without a photo opens the picker; the photo, once saved, sets Foto saya. */
+    /** Foto saya without a photo opens the picker; the photo, once saved, sets Foto saya unless another Latar is chosen meanwhile. */
     private void selectBackdrop(int mode){
         if(mode==activity.backdropMode())return;
         if(mode==WallpaperPolicy.BACKDROP_PHOTO&&!activity.photoSaved){activity.wallpapers.pickWallpaper();return;}
-        activity.savedBackdrop=mode;activity.prefs.edit().putInt("backdrop_mode",mode).apply();activity.lookChanged();redisplaySettings();
+        activity.savedBackdrop=mode;activity.prefs.edit().putInt("backdrop_mode",mode).apply();Wallpapers.latarChanged();activity.lookChanged();redisplaySettings();
     }
     private void selectDecor(int decor){
         if(decor==activity.decor())return;

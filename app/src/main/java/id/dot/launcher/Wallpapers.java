@@ -218,18 +218,32 @@ final class Wallpapers extends Ui {
             });
         }catch(java.util.concurrent.RejectedExecutionException e){loadingPhoto=-1;}
     }
+    /**
+     * Latar choices made in this process: a Latar segment, a pack applied or undone, the photo removed, a restore. A photo
+     * still being processed switches Latar to Foto saya only if none was made since its pick started (pickStamp). Static,
+     * as the pick may end in an activity created meanwhile (a rotation).
+     */
+    private static int latarChanges,pickStamp=-1;
+    /** Every write of the Latar pref outside a pick calls this. */
+    static void latarChanged(){latarChanges++;}
     void pickWallpaper(){
+        pickStamp=latarChanges;
         try{activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),REQ_WALLPAPER);}
         catch(RuntimeException e){toast("Pemilih gambar tidak tersedia.");}
     }
     /** The photo goes, and so does the saved Latar: the derived default applies again (the sky on a space palette). */
     void removeWallpaper(){
         photoFile().delete();activity.photoSaved=photoFile().exists();photoGeneration++;dropPhoto();
-        activity.savedBackdrop=-1;activity.prefs.edit().remove("backdrop_mode").apply();
+        activity.savedBackdrop=-1;activity.prefs.edit().remove("backdrop_mode").apply();latarChanged();
         lookChanged();refreshWallpaperUi(true);toast("Wallpaper dihapus");
     }
-    /** Reads the picked image off the main thread, crops it to the screen shape and keeps a private copy. Sets Foto saya. */
+    /**
+     * Reads the picked image off the main thread, crops it to the screen shape and keeps a private copy. Sets Foto saya
+     * unless another Latar was chosen while the pick ran; the photo then waits for Foto saya.
+     */
     void setWallpaper(Uri uri){
+        // A pick started before the process was recreated counts from now.
+        final int stamp=pickStamp>=0?pickStamp:latarChanges;
         final android.util.DisplayMetrics metrics=activity.getResources().getDisplayMetrics();
         final int shortSide=Math.min(metrics.widthPixels,metrics.heightPixels),longSide=Math.max(metrics.widthPixels,metrics.heightPixels);
         toast("Memproses gambar…");
@@ -257,29 +271,35 @@ final class Wallpapers extends Ui {
                 boolean written;try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){written=cropped.compress(Bitmap.CompressFormat.JPEG,90,out);}
                 if(!written){temp.delete();throw new java.io.IOException("Cannot write image");}
                 if(!temp.renameTo(photoFile()))throw new java.io.IOException("Cannot save");
-                // Saved here, so an activity recreated meanwhile starts on Foto saya too.
-                activity.prefs.edit().putInt("backdrop_mode",WallpaperPolicy.BACKDROP_PHOTO).apply();
                 result=cropped;soft=blurredCopy(cropped);
             }catch(Exception|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper failed",e);}
             final Bitmap saved=result,blur=soft;
             activity.runOnUiThread(()->{
+                // Foto saya only if no Latar was chosen since the pick started. Saved first, so an activity created
+                // meanwhile, and the next start, open on it too.
+                boolean choose=saved!=null&&latarChanges==stamp;
+                if(choose)activity.prefs.edit().putInt("backdrop_mode",WallpaperPolicy.BACKDROP_PHOTO).apply();
                 if(activity.isDestroyed()){
                     // Rotated while processing: let the current screen pick up the new file.
                     MainActivity now=latest==null?null:latest.get();
-                    if(saved!=null&&now!=null&&now!=activity&&!now.isDestroyed()&&!now.startupFailed)now.wallpapers.photoReplaced();
+                    if(saved!=null&&now!=null&&now!=activity&&!now.isDestroyed()&&!now.startupFailed)now.wallpapers.photoReplaced(choose);
                     return;
                 }
                 if(activity.isFinishing()||activity.startupFailed)return;
                 if(saved==null){toast("Gambar tidak bisa dipakai. Coba gambar lain.");return;}
-                photoGeneration++;Bitmap old=activity.wallpaperBitmap;
-                activity.photoSaved=true;activity.savedBackdrop=WallpaperPolicy.BACKDROP_PHOTO;activity.wallpaperBitmap=saved;wallpaperBlur=blur;forget(old);
-                lookChanged();refreshWallpaperUi(true);toast("Wallpaper dipasang");
+                photoGeneration++;activity.photoSaved=true;
+                if(choose)activity.savedBackdrop=WallpaperPolicy.BACKDROP_PHOTO;
+                // Decoded pixels are kept only for Foto saya; otherwise the file waits for it.
+                boolean shows=activity.backdropMode()==WallpaperPolicy.BACKDROP_PHOTO;
+                Bitmap old=activity.wallpaperBitmap;activity.wallpaperBitmap=shows?saved:null;wallpaperBlur=shows?blur:null;forget(old);
+                lookChanged();refreshWallpaperUi(true);toast(shows?"Wallpaper dipasang":"Foto disimpan untuk Foto saya");
             });
         });
     }
-    /** A pick that ended in an earlier activity (rotated meanwhile) saved a new file: Foto saya, and the file is decoded. */
-    void photoReplaced(){
-        photoGeneration++;activity.photoSaved=photoFile().exists();activity.savedBackdrop=WallpaperPolicy.BACKDROP_PHOTO;
+    /** A pick that ended in an earlier activity (rotated meanwhile) saved a new file: Foto saya if chosen, and the file is decoded for it. */
+    void photoReplaced(boolean choose){
+        photoGeneration++;activity.photoSaved=photoFile().exists();
+        if(choose&&activity.photoSaved)activity.savedBackdrop=WallpaperPolicy.BACKDROP_PHOTO;
         // The photo on screen, if any, stays until the new one is decoded.
         loadWallpaperAsync();lookChanged();
     }
