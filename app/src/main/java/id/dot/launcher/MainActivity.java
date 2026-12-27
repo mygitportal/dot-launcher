@@ -394,7 +394,7 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=29){window.setStatusBarContrastEnforced(false);window.setNavigationBarContrastEnforced(false);}
         if(Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false);
         else window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        screenHost.setOnApplyWindowInsetsListener((v,insets)->{lastInsets=insets;padHost(insets);return insets;});
+        screenHost.setOnApplyWindowInsetsListener((v,insets)->{lastInsets=insets;padHost(insets);gestures.backZones(insets);return insets;});
         screenHost.requestApplyInsets();
     }
     /** The insets screenHost last received; a screen switch applies the keyboard rule to them without waiting for new ones. */

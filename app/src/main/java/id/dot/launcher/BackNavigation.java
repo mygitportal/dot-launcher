@@ -53,14 +53,18 @@ final class BackNavigation {
         @Override public void getOutline(View v,Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),radius);}
     };
 
-    void started(int swipeEdge,float touchY){
+    void started(int swipeEdge,float touchX,float touchY){
         finishVisuals();
         started=true;skipInvoke=false;edge=swipeEdge;startY=touchY;dy=0;
-        // Android 15+ keeps sending a back swipe to the window for DecorView to read: Gestures lets go of it first.
-        activity.gestures.yieldToBack();
-        // The gesture's touches go to the system, so the touch-down boost of Gestures does not run.
-        activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.applyRefreshRate(activity.smoothRate());boosted=true;
         target=activity.backTarget();
+        // Android 15+ keeps sending a back swipe to the window for DecorView to read: Gestures lets go of it first (it
+        // usually has already, on the move where the system started Back). A back key at the Home root changes nothing,
+        // so a finger the other hand still has down keeps its touch.
+        if(BackProgress.yieldsTouch(target,BackProgress.keyBack(swipeEdge,touchX,touchY,android.os.Build.VERSION.SDK_INT)))activity.gestures.yieldToBack();
+        // The gesture's touches go to the system, so the touch-down boost of Gestures does not run. A touch that is still
+        // Dot's keeps the boost it got, and its release relaxes it.
+        boosted=!activity.gestures.touchActive();
+        if(boosted){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.applyRefreshRate(activity.smoothRate());}
         allowed=BackProgress.previews(target)&&activity.motionEnabled()&&activity.visible&&activity.root!=null&&activity.screenHost!=null;
     }
     void progressed(float progress,float touchY){
@@ -226,7 +230,7 @@ final class BackNavigation {
         private Api34(){}
         static OnBackInvokedCallback screen(final BackNavigation back){
             return new OnBackAnimationCallback(){
-                @Override public void onBackStarted(BackEvent e){back.started(e.getSwipeEdge(),e.getTouchY());}
+                @Override public void onBackStarted(BackEvent e){back.started(e.getSwipeEdge(),e.getTouchX(),e.getTouchY());}
                 @Override public void onBackProgressed(BackEvent e){back.progressed(e.getProgress(),e.getTouchY());}
                 @Override public void onBackCancelled(){back.cancelled();}
                 @Override public void onBackInvoked(){back.invoked();}

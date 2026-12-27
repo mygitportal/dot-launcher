@@ -138,15 +138,33 @@ final class HomePages {
         /** Runs when the long press fires. This timer is not the framework's, so onHold gives the long-press feedback (Ui.haptic). */
         Runnable onHold;
         private boolean fired,editing;private float downX,downY;private final int slop;
-        private View[] overlays=new View[0];private Drawable outline;
+        private View[] overlays=new View[0],handles=new View[0];private Drawable outline;
         private final Runnable fire=()->{fired=true;if(onHold!=null)onHold.run();};
         Hold(Context context){super(context);slop=ViewConfiguration.get(context).getScaledTouchSlop();}
-        /** Controls shown in edit mode (resize handles, menu) with an outline; a touch that starts on one is no long press. */
-        void setOverlays(Drawable frame,View... views){outline=frame;overlays=views;applyEditing();}
+        /**
+         * Controls shown in edit mode with an outline: the resize handles and the others (the menu button). A touch that
+         * starts on one is no long press. While shown, each handle is a system gesture exclusion rect (API 29+), so a
+         * handle at the screen edge resizes instead of starting Back; edit mode's end clears them.
+         */
+        void setOverlays(Drawable frame,View[] resize,View... others){
+            outline=frame;handles=resize;overlays=new View[resize.length+others.length];
+            System.arraycopy(resize,0,overlays,0,resize.length);System.arraycopy(others,0,overlays,resize.length,others.length);
+            applyEditing();
+        }
         void setEditing(boolean on){if(editing!=on){editing=on;applyEditing();}}
         private void applyEditing(){
             setForeground(editing?outline:null);
             for(View v:overlays)v.setVisibility(editing?VISIBLE:GONE);
+            excludeHandles();
+        }
+        @Override protected void onLayout(boolean changed,int l,int t,int r,int b){super.onLayout(changed,l,t,r,b);if(editing)excludeHandles();}
+        /** Each shown and laid-out handle's area, in its own coordinates; nothing while edit mode is off. */
+        private void excludeHandles(){
+            if(android.os.Build.VERSION.SDK_INT<29)return;
+            for(View h:handles){
+                if(editing&&h.getWidth()>0&&h.getHeight()>0)h.setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0,0,h.getWidth(),h.getHeight())));
+                else if(!h.getSystemGestureExclusionRects().isEmpty())h.setSystemGestureExclusionRects(java.util.Collections.<Rect>emptyList());
+            }
         }
         private boolean onOverlay(float x,float y){
             for(View v:overlays)if(v.getVisibility()==VISIBLE&&x>=v.getLeft()&&x<v.getRight()&&y>=v.getTop()&&y<v.getBottom())return true;

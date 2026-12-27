@@ -12,6 +12,35 @@ final class Gestures extends Ui {
     private long downTime;
     /** A finger is down; yielded: Back took over this touch, so the rest of it passes through untouched. */
     private boolean touching,yielded;
+    /**
+     * The back zone this touch went down in (BackProgress.backZone), until a move decides it: EDGE_NONE once it cannot
+     * become the system's back swipe any more, or after Dot let go of it.
+     */
+    private int backEdge=BackProgress.EDGE_NONE;
+    /** The window's systemGestures insets at the left, right and bottom (API 29+); 0 with 3-button navigation. */
+    private int zoneLeft,zoneRight,zoneBottom;
+    private int touchSlop=-1;
+    /** MainActivity's insets listener: where the system's back swipe can start. */
+    void backZones(WindowInsets insets){
+        zoneLeft=0;zoneRight=0;zoneBottom=0;
+        if(insets==null||android.os.Build.VERSION.SDK_INT<29)return;
+        android.graphics.Insets g=android.os.Build.VERSION.SDK_INT>=30?insets.getInsets(WindowInsets.Type.systemGestures()):insets.getSystemGestureInsets();
+        zoneLeft=g.left;zoneRight=g.right;zoneBottom=g.bottom;
+    }
+    /** A finger is down and its touch is still Dot's: Back has not taken it over. */
+    boolean touchActive(){return touching&&!yielded;}
+    /** SystemUI's decision for the samples of this move, in order, as BackProgress.edgeSwipe makes it. */
+    private int edgeSwipe(MotionEvent e){
+        if(touchSlop<0)touchSlop=ViewConfiguration.get(activity).getScaledTouchSlop();
+        long timeout=ViewConfiguration.getLongPressTimeout();
+        for(int i=0,n=e.getHistorySize();i<=n;i++){
+            boolean past=i<n;
+            int swipe=BackProgress.edgeSwipe((past?e.getHistoricalX(i):e.getX())-downX,(past?e.getHistoricalY(i):e.getY())-downY,
+                    (past?e.getHistoricalEventTime(i):e.getEventTime())-e.getDownTime(),touchSlop,timeout);
+            if(swipe!=BackProgress.SWIPE_WAIT)return swipe;
+        }
+        return BackProgress.SWIPE_WAIT;
+    }
     private boolean eligibleGesture(MotionEvent e){
         if(activity.startupFailed||activity.settingsOpen||!activity.visible||activity.screen==null)return false;
         if(activity.drawer){
@@ -51,7 +80,8 @@ final class Gestures extends Ui {
     /**
      * Back takes over while a finger is down: a back gesture started (Android 15+ keeps sending its moves to the window,
      * where DecorView reads the progress), or a back key changes the screen. The touch ends here as a cancel would end it
-     * (swipes settle, a held icon drops, a resize handle saves) and the rest of it passes through untouched.
+     * (swipes settle, a held icon drops, a resize handle saves) and the rest of it passes through untouched. For a swipe
+     * this runs on the move where the system starts Back, and again, without effect, when onBackStarted arrives.
      */
     void yieldToBack(){
         if(!touching||yielded)return;
@@ -79,7 +109,22 @@ final class Gestures extends Ui {
             activity.gestureCandidate=activity.verticalCandidate||activity.tabCandidate||activity.pageCandidate;
             downX=e.getX();downY=e.getY();downTime=e.getEventTime();
             if(activity.gestureCandidate){gestureVelocity=VelocityTracker.obtain();gestureVelocity.addMovement(e);}
-            return activity.dotSuperDispatchTouchEvent(e);
+            View decor=activity.getWindow().getDecorView();
+            // Edge swipes are Back for a finger or stylus on the screen; a mouse drag from the edge stays Dot's.
+            backEdge=activity.startupFailed||!e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)?BackProgress.EDGE_NONE
+                    :BackProgress.backZone(downX,downY,decor.getWidth(),decor.getHeight(),zoneLeft,zoneRight,zoneBottom);
+            boolean handled=activity.dotSuperDispatchTouchEvent(e);
+            // A resize handle keeps its touch, and the system leaves it alone too (HomePages.Hold excludes visible handles).
+            if(backEdge!=BackProgress.EDGE_NONE&&activity.gridHome.resizeTouch())backEdge=BackProgress.EDGE_NONE;
+            return handled;
+        }
+        if(backEdge!=BackProgress.EDGE_NONE){
+            // SystemUI's rule, move by move, for a touch that went down in a back zone. On the move where the system starts
+            // Back, Dot lets go: Android 16 leaves an animated back swipe with the window, and until onBackStarted reaches
+            // the main thread a flick's release would still commit a tab or page swipe, or tap the view under it.
+            int swipe=action==MotionEvent.ACTION_MOVE?edgeSwipe(e):BackProgress.SWIPE_NOT_BACK;
+            if(swipe!=BackProgress.SWIPE_WAIT)backEdge=BackProgress.EDGE_NONE;
+            if(swipe==BackProgress.SWIPE_BACK){yieldToBack();return activity.dotSuperDispatchTouchEvent(e);}
         }
         if(activity.activeDockDrag!=null)return true;
         if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null||activity.heldHomeItem!=null)&&action==MotionEvent.ACTION_MOVE){

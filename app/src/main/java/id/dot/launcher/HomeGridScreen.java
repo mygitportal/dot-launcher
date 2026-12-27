@@ -937,15 +937,17 @@ final class HomeGridScreen extends Ui {
         // Like a framework long click, the hold vibrates only when it is taken. TalkBack's long click below has its own.
         box.onHold=()->{if(hold(item,box))haptic(box,Haptics.LONG_PRESS);};box.setOnLongClickListener(v->{itemMenu(item,box);return true;});
         GradientDrawable outline=rounded(android.graphics.Color.TRANSPARENT,R_LG);outline.setStroke(Math.max(1,dp(1.5f)),accent(),dp(6),dp(4));
-        ArrayList<View> controls=new ArrayList<>();int[] lim=limits(item);
-        if(lim==null||lim[0]<lim[1]){View right=handle(item,true);box.addView(right,new FrameLayout.LayoutParams(dp(32),dp(48),Gravity.END|Gravity.CENTER_VERTICAL));controls.add(right);}
-        if(lim==null||lim[2]<lim[3]){View bottom=handle(item,false);box.addView(bottom,new FrameLayout.LayoutParams(dp(48),dp(32),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));controls.add(bottom);}
+        ArrayList<View> handles=new ArrayList<>();int[] lim=limits(item);
+        if(lim==null||lim[0]<lim[1]){View right=handle(item,true);box.addView(right,new FrameLayout.LayoutParams(dp(32),dp(48),Gravity.END|Gravity.CENTER_VERTICAL));handles.add(right);}
+        if(lim==null||lim[2]<lim[3]){View bottom=handle(item,false);box.addView(bottom,new FrameLayout.LayoutParams(dp(48),dp(32),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));handles.add(bottom);}
         FrameLayout menu=iconButton(R.drawable.ic_tune,"Menu "+spokenName(item),primary(),()->blockMenu(item));
         GradientDrawable bubble=new GradientDrawable();bubble.setShape(GradientDrawable.OVAL);bubble.setColor(panel());bubble.setStroke(Math.max(1,dp(1)),accent());menu.setBackground(bubble);
-        box.addView(menu,new FrameLayout.LayoutParams(dp(40),dp(40),Gravity.TOP|Gravity.END));controls.add(menu);
-        box.setOverlays(outline,controls.toArray(new View[0]));box.setEditing(editing());
+        box.addView(menu,new FrameLayout.LayoutParams(dp(40),dp(40),Gravity.TOP|Gravity.END));
+        box.setOverlays(outline,handles.toArray(new View[0]),menu);box.setEditing(editing());
         return box;
     }
+    /** A resize handle owns the current touch: Gestures never lets it go to the system's back swipe early. */
+    boolean resizeTouch(){return resizing!=null;}
     /** A resize handle: dragging it snaps the span to whole cells; HomeGrid.resize decides what fits. */
     private View handle(HomeGrid.Item item,boolean horizontal){
         FrameLayout touch=new FrameLayout(activity);View pill=new View(activity);pill.setBackground(rounded(accent(),3));

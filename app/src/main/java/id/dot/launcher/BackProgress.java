@@ -39,8 +39,52 @@ final class BackProgress {
     /** Whether going there changes launcher state, so a touch that is still down has to end first. */
     static boolean changesState(int target){return target!=SYSTEM&&target!=BUSY&&target!=STAY;}
 
-    /** Swipe edges with BackEvent's values. Anything else (a back key or button) has no side. */
-    static final int EDGE_LEFT=0,EDGE_RIGHT=1;
+    /**
+     * Swipe edges with BackEvent's values; EDGE_NONE is BackEvent.EDGE_NONE (API 36). Anything other than LEFT and RIGHT
+     * (a back key or button) has no side.
+     */
+    static final int EDGE_LEFT=0,EDGE_RIGHT=1,EDGE_NONE=2;
+    /**
+     * Whether onBackStarted comes from a back key (3-button bar, keyboard, TalkBack) and not from a swipe. ViewRootImpl
+     * starts a key's back with BackEvent(0, 0, 0, EDGE_NONE) on Android 16, and with EDGE_LEFT at 0,0 on Android 14 and
+     * 15, where no swipe can start at that corner.
+     */
+    static boolean keyBack(int swipeEdge,float touchX,float touchY,int sdk){
+        return swipeEdge==EDGE_NONE||sdk<=35&&swipeEdge==EDGE_LEFT&&touchX==0f&&touchY==0f;
+    }
+    /**
+     * Whether a back that starts now ends the touch a finger still has on the screen (Gestures.yieldToBack). A swipe always
+     * does: the swipe is that touch, or the system is about to take it. A key at the Home root (STAY) changes nothing, so
+     * the other hand keeps its page swipe or held icon.
+     */
+    static boolean yieldsTouch(int target,boolean key){return !(key&&target==STAY);}
+
+    /**
+     * The back swipe as SystemUI's EdgeBackGestureHandler sees it, so Gestures can let go of the touch on the move where
+     * the system starts Back. A touch starts in a back zone when it goes down inside the left or right systemGestures
+     * inset and above the bottom one (0 with 3-button navigation, so nothing ever is). Then each move decides: held longer
+     * than BACK_LONG_PRESS_MS (or the long-press timeout, if shorter) it is no back; past BACK_SLOP_FACTOR times the touch
+     * slop it is Back when it went more sideways than up or down, either way, and no back when it went more up or down.
+     */
+    static final float BACK_SLOP_FACTOR=.75f;
+    /** SystemUI's gestures.back_timeout default. */
+    static final long BACK_LONG_PRESS_MS=250;
+    static final int SWIPE_WAIT=0,SWIPE_BACK=1,SWIPE_NOT_BACK=2;
+    /** EDGE_LEFT or EDGE_RIGHT for a touch going down at x,y in a window of that size, else EDGE_NONE. Pixels, window coordinates. */
+    static int backZone(float x,float y,int width,int height,int left,int right,int bottom){
+        if(!(y<height-Math.max(0,bottom)))return EDGE_NONE;
+        if(left>0&&x<left)return EDGE_LEFT;
+        if(right>0&&x>=width-right)return EDGE_RIGHT;
+        return EDGE_NONE;
+    }
+    /** What a move dx,dy pixels and elapsedMs after the down of a touch in a back zone makes of it: SWIPE_WAIT, _BACK or _NOT_BACK. */
+    static int edgeSwipe(float dx,float dy,long elapsedMs,float touchSlop,long longPressMs){
+        if(elapsedMs>Math.min(BACK_LONG_PRESS_MS,longPressMs))return SWIPE_NOT_BACK;
+        float x=Math.abs(dx),y=Math.abs(dy),slop=touchSlop*BACK_SLOP_FACTOR;
+        if(y>x&&y>slop)return SWIPE_NOT_BACK;
+        if(x>y&&x>slop)return SWIPE_BACK;
+        return SWIPE_WAIT;
+    }
     /** The screen card at full progress: 90 % size, rounded 28 dp on screen. */
     static final float MIN_SCALE=.9f,CORNER_DP=28f;
     /** Sideways travel toward where the finger moves, at most SHIFT_DP and never closer than EDGE_GAP_DP to the edge. */

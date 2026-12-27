@@ -11,11 +11,55 @@ public final class BackProgressTest {
     public static void main(String[] args){
         targets();
         parity();
+        keys();
+        edgeSwipes();
         progress();
         card();
         colour();
         sheet();
         System.out.println("BackProgress: "+n+" checks passed");
+    }
+
+    /** A back key keeps a touch that is still down when Back changes nothing; a swipe never does. */
+    private static void keys(){
+        check(BackProgress.EDGE_NONE==2,"EDGE_NONE is BackEvent.EDGE_NONE");
+        for(int sdk=34;sdk<=37;sdk++)check(BackProgress.keyBack(BackProgress.EDGE_NONE,0f,0f,sdk)&&BackProgress.keyBack(BackProgress.EDGE_NONE,500f,900f,sdk),"EDGE_NONE is a key on API "+sdk);
+        check(BackProgress.keyBack(BackProgress.EDGE_LEFT,0f,0f,34)&&BackProgress.keyBack(BackProgress.EDGE_LEFT,0f,0f,35),"Android 14 and 15: a key is EDGE_LEFT at 0,0");
+        check(!BackProgress.keyBack(BackProgress.EDGE_LEFT,0f,0f,36),"Android 16 keys use EDGE_NONE, so EDGE_LEFT at 0,0 is a swipe");
+        check(!BackProgress.keyBack(BackProgress.EDGE_RIGHT,0f,0f,34),"a key never has the right edge");
+        for(int sdk=34;sdk<=36;sdk++){
+            check(!BackProgress.keyBack(BackProgress.EDGE_LEFT,24f,1200f,sdk)&&!BackProgress.keyBack(BackProgress.EDGE_RIGHT,1250f,1200f,sdk),"swipes on API "+sdk);
+            check(!BackProgress.keyBack(BackProgress.EDGE_LEFT,0f,1200f,sdk)&&!BackProgress.keyBack(BackProgress.EDGE_LEFT,24f,0f,sdk),"a swipe touching one axis only on API "+sdk);
+        }
+        for(int target=BackProgress.SYSTEM;target<=BackProgress.STAY;target++){
+            check(BackProgress.yieldsTouch(target,false),"a swipe always takes the touch: "+target);
+            check(BackProgress.yieldsTouch(target,true)==(target!=BackProgress.STAY),"a key keeps the touch only at the Home root: "+target);
+        }
+    }
+
+    /** SystemUI's back swipe: the zone a touch goes down in, then its first decisive move. F7 numbers, gesture navigation. */
+    private static void edgeSwipes(){
+        int width=1280,height=2772,side=Math.round(30*D),bottom=Math.round(32*D);
+        check(BackProgress.backZone(0f,1200f,width,height,side,side,bottom)==BackProgress.EDGE_LEFT&&BackProgress.backZone(side-1,1200f,width,height,side,side,bottom)==BackProgress.EDGE_LEFT,"left zone");
+        check(BackProgress.backZone(side,1200f,width,height,side,side,bottom)==BackProgress.EDGE_NONE,"left zone ends at the inset");
+        check(BackProgress.backZone(width-side,1200f,width,height,side,side,bottom)==BackProgress.EDGE_RIGHT&&BackProgress.backZone(width-1,1200f,width,height,side,side,bottom)==BackProgress.EDGE_RIGHT,"right zone");
+        check(BackProgress.backZone(width-side-1,1200f,width,height,side,side,bottom)==BackProgress.EDGE_NONE&&BackProgress.backZone(width/2f,1200f,width,height,side,side,bottom)==BackProgress.EDGE_NONE,"middle");
+        check(BackProgress.backZone(10f,height-bottom,width,height,side,side,bottom)==BackProgress.EDGE_NONE&&BackProgress.backZone(width-10f,height-1,width,height,side,side,bottom)==BackProgress.EDGE_NONE,"the bottom gesture area is no back zone");
+        check(BackProgress.backZone(10f,height-bottom-1,width,height,side,side,bottom)==BackProgress.EDGE_LEFT&&BackProgress.backZone(10f,0f,width,height,side,side,bottom)==BackProgress.EDGE_LEFT,"above it, to the top");
+        for(float x:new float[]{0f,10f,width/2f,width-10f,width-1})for(float y:new float[]{0f,1200f,height-1})
+            check(BackProgress.backZone(x,y,width,height,0,0,Math.round(48*D))==BackProgress.EDGE_NONE,"3-button navigation: no zone at "+x+","+y);
+        check(BackProgress.backZone(10f,10f,0,0,side,side,bottom)==BackProgress.EDGE_NONE&&BackProgress.backZone(Float.NaN,Float.NaN,width,height,side,side,bottom)==BackProgress.EDGE_NONE,"no window size or position: no zone");
+
+        float slop=8*D,threshold=slop*BackProgress.BACK_SLOP_FACTOR;long lp=400;
+        check(BackProgress.edgeSwipe(0f,0f,10,slop,lp)==BackProgress.SWIPE_WAIT&&BackProgress.edgeSwipe(threshold,0f,10,slop,lp)==BackProgress.SWIPE_WAIT,"within 0.75 x slop: wait");
+        check(BackProgress.edgeSwipe(threshold+1,0f,10,slop,lp)==BackProgress.SWIPE_BACK&&BackProgress.edgeSwipe(threshold+1,threshold,10,slop,lp)==BackProgress.SWIPE_BACK,"sideways past it: Back");
+        check(BackProgress.edgeSwipe(-threshold-1,0f,10,slop,lp)==BackProgress.SWIPE_BACK,"toward the edge counts too, as SystemUI takes |dx|");
+        check(threshold+1<10*D,"Back comes before Dot's own 10 dp tab and page slop");
+        check(BackProgress.edgeSwipe(0f,threshold+1,10,slop,lp)==BackProgress.SWIPE_NOT_BACK&&BackProgress.edgeSwipe(threshold,-threshold-1,10,slop,lp)==BackProgress.SWIPE_NOT_BACK,"up or down first: no back");
+        check(BackProgress.edgeSwipe(40f,40f,10,slop,lp)==BackProgress.SWIPE_WAIT,"exactly diagonal decides nothing yet");
+        check(BackProgress.edgeSwipe(threshold+1,0f,250,slop,lp)==BackProgress.SWIPE_BACK&&BackProgress.edgeSwipe(threshold+1,0f,251,slop,lp)==BackProgress.SWIPE_NOT_BACK,"held over 250 ms: no back");
+        check(BackProgress.edgeSwipe(0f,0f,251,slop,lp)==BackProgress.SWIPE_NOT_BACK,"a long press before any move, then a drag of a held icon: no back");
+        check(BackProgress.edgeSwipe(threshold+1,0f,150,slop,120)==BackProgress.SWIPE_NOT_BACK&&BackProgress.edgeSwipe(threshold+1,0f,120,slop,120)==BackProgress.SWIPE_BACK,"a shorter long-press timeout wins");
     }
 
     private static int t(boolean failed,boolean dragging,boolean settings,int page,boolean fromDrawer,boolean drawer,boolean editing,boolean dock,boolean isDefault){
