@@ -85,6 +85,13 @@ final class HomeGridLayout {
         double n=Math.ceil((lengthDp-SLACK_DP)/cellDp);
         return n>=hi?hi:Math.max(1,(int)n);
     }
+    /** Most cells that stay within a maximum length, within 1..max; no maximum (0 or less) allows max. */
+    static int maxSpan(float lengthDp,float cellDp,int max){
+        int hi=Math.max(1,max);
+        if(!(lengthDp>0)||!(cellDp>0))return hi;
+        double n=Math.floor((lengthDp+SLACK_DP)/cellDp);
+        return n>=hi?hi:Math.max(1,(int)n);
+    }
     /** Widget span on one axis: the provider's target cells (Android 12 and later) when set, else from its minimum size. */
     static int widgetSpan(int targetCells,int minDp,float cellDp,int max){
         return targetCells>0?Math.max(1,Math.min(Math.max(1,max),targetCells)):span(minDp,cellDp,max);

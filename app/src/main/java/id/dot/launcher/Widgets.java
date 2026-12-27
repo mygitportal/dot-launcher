@@ -59,7 +59,7 @@ final class Widgets extends Ui {
             index=new WidgetSearchIndex(title,app,pkg);
         }
     }
-    private void selectWidget(){
+    void selectWidget(){
         if(!activity.visible||!activity.widgetsReady)return;
         if(activity.pendingWidgetId>=0)cancelPendingWidget();
         final int request=++activity.widgetPickerRequest,epoch=activity.workEpoch;
@@ -172,6 +172,8 @@ final class Widgets extends Ui {
     void finishPendingWidget(){
         if(activity.pendingWidgetId<0)return;
         try{if(activity.widgetManager.getAppWidgetInfo(activity.pendingWidgetId)==null){cancelPendingWidget();toast("Widget tidak terikat.");return;}}catch(RuntimeException ex){cancelPendingWidget();toast("Widget gagal dimuat.");return;}
+        // The grid places any number of widgets; Klasik keeps its single widget_id.
+        if(activity.gridHome.active()){int id=activity.pendingWidgetId;activity.pendingWidgetId=-1;activity.prefs.edit().remove("pending_widget").apply();activity.gridHome.placeWidget(id);return;}
         activity.widgetId=activity.pendingWidgetId;activity.pendingWidgetId=-1;widgetView=null;activity.invalidateHome();activity.prefs.edit().putInt("widget_id",activity.widgetId).remove("pending_widget").apply();activity.homeScreen.showHome();
     }
     /** The next Klasik render creates a new view, so it receives the widget's updates again. */

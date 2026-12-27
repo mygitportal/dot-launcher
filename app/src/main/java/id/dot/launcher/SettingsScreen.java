@@ -153,7 +153,8 @@ final class SettingsScreen extends Ui {
             motions.addView(toggle("Kurangi animasi launcher",activity.reduceMotion,(b,v)->{activity.reduceMotion=v;activity.prefs.edit().putBoolean("reduce_motion",v).apply();if(v)activity.resetMotion(activity.screen);activity.invalidateBoth();activity.wallpapers.refreshParallaxZoom();}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
         }else if(activity.settingsPage==4){
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
-            settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",activity.widgets::manageWidget);
+            if(activity.gridHome.active())settingRow(appsCard,"Widget Home","Tambah widget; ubah ukuran atau hapus di mode edit Home",activity.gridHome::pickWidget);
+            else settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",activity.widgets::manageWidget);
             settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",activity.appActions::manageHidden);
             settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{activity.scanFailures=0;activity.appsDirty=true;activity.catalog.refreshApps();toast("Memperbarui aplikasi");});
             LinearLayout backup=settingsCard(body,"BACKUP");
@@ -169,7 +170,9 @@ final class SettingsScreen extends Ui {
             data.addView(text("Semua data pengaturan, favorit dan riwayat disimpan lokal. Dot tidak memiliki akses Internet.",12,MUTE,false));
         }else if(activity.settingsPage==6){
             LinearLayout general=settingsCard(body,"JAM DI HOME");
-            general.addView(toggle("Tampilkan jam dan tanggal",activity.showClock,(b,v)->{activity.showClock=v;activity.prefs.edit().putBoolean("show_clock",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            // Grid mode adds or removes the clock block and leaves the Klasik preference alone.
+            if(activity.gridHome.active())general.addView(toggle("Tampilkan jam dan tanggal",activity.gridHome.hasBlock(HomeGrid.CLOCK),(b,v)->{if(!activity.gridHome.setBlock(HomeGrid.CLOCK,v))b.setChecked(!v);}),lp(MATCH,WRAP));
+            else general.addView(toggle("Tampilkan jam dan tanggal",activity.showClock,(b,v)->{activity.showClock=v;activity.prefs.edit().putBoolean("show_clock",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             general.addView(toggle("Efek kaca pada jam",activity.clockGlass,(b,v)->{activity.clockGlass=v;activity.prefs.edit().putBoolean("clock_glass",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             general.addView(text(activity.wallpaperBitmap==null?"Efek kaca paling terlihat setelah memasang wallpaper di Tampilan.":"Berlaku untuk semua model jam di Home.",12,MUTE,false));
             body.addView(sectionTitle("MODEL JAM"));gap(body,8);

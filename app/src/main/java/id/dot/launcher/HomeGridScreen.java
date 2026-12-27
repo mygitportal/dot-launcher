@@ -33,7 +33,7 @@ final class HomeGridScreen extends Ui {
     private final HashMap<Integer,Long> widgetSizes=new HashMap<>();
     private final int[] at=new int[2],childAt=new int[2];
     private boolean swiping,settling,editing,dragging;private int settleTarget=-1;private float swipeBase;
-    private Drawable mark;private View dimmed;
+    private Drawable mark;private View dimmed;private HomeGrid.Item resizing;
 
     boolean active(){return activity.homeLayout==GRID&&!activity.startupFailed;}
     static int sanitize(int layout){return layout==KLASIK?KLASIK:GRID;}
@@ -92,6 +92,7 @@ final class HomeGridScreen extends Ui {
         if(active()){
             HomeGrid g=model();
             settingRow(card,"Ukuran grid",g.columns()+" kolom · "+g.rows()+" baris · "+g.pages()+" halaman",this::showSizeDialog);
+            card.addView(toggle("Tampilkan blok Terakhir dibuka",hasBlock(HomeGrid.RECENTS),(b,v)->{if(!setBlock(HomeGrid.RECENTS,v))b.setChecked(!v);}),lp(MATCH,WRAP));
             settingRow(card,"Edit Home","Pindahkan ikon, folder dan widget; tambah halaman",()->{activity.homeScreen.showHome();enterEdit();});
         }
         card.addView(text(active()?"Susun aplikasi, folder, widget, jam dan Terakhir dibuka bebas di beberapa halaman. Tahan area kosong di Home untuk mengedit.":"Tampilan lama: jam, widget, Pintasan dan Terakhir dibuka. Beralih tidak menghapus susunan Grid bebas.",12,MUTE,false));
@@ -247,20 +248,21 @@ final class HomeGridScreen extends Ui {
     }
     /** Whether a touch may start a page swipe: on the grid, not on a widget, with more than one page. */
     boolean pageSwipe(float rawX,float rawY){
-        return grid!=null&&grid.pages()>1&&inGrid(rawX,rawY)&&!onWidget(rawX,rawY);
+        return grid!=null&&grid.pages()>1&&inGrid(rawX,rawY)&&!onBlock(rawX,rawY,editing());
     }
     /** Whether a swipe up to the drawer may start here: not on a widget, and not on the grid while editing. */
     boolean swipeUpAllowed(float rawX,float rawY){
         if(!active()||frame==null)return true;
-        return !(editing&&inGrid(rawX,rawY))&&!onWidget(rawX,rawY);
+        return !(editing&&inGrid(rawX,rawY))&&!onBlock(rawX,rawY,false);
     }
-    private boolean onWidget(float rawX,float rawY){
+    /** Whether the touch is on a widget, or on any block when every block counts. */
+    private boolean onBlock(float rawX,float rawY,boolean anyBlock){
         Page v=currentPage();
         if(v==null||!v.isAttachedToWindow())return false;
         v.getLocationOnScreen(childAt);
         for(int i=0;i<v.getChildCount();i++){
             View c=v.getChildAt(i);Cell cell=(Cell)c.getLayoutParams();
-            if(cell.item==null||cell.item.kind!=HomeGrid.WIDGET)continue;
+            if(cell.item==null||!(cell.item.kind==HomeGrid.WIDGET||anyBlock&&cell.item.resizable()))continue;
             float x=rawX-childAt[0]-c.getLeft(),y=rawY-childAt[1]-c.getTop();
             if(x>=0&&y>=0&&x<c.getWidth()&&y<c.getHeight())return true;
         }
@@ -336,6 +338,7 @@ final class HomeGridScreen extends Ui {
     }
     private LinearLayout editBar(){
         LinearLayout bar=horizontal();bar.setBackground(rounded(panel(),R_PILL));bar.setPadding(dp(4),dp(4),dp(4),dp(4));
+        barButton(bar,R.drawable.ic_layers,"Widget",false,this::pickWidget);
         barButton(bar,R.drawable.ic_palette,"Wallpaper",false,activity.wallpapers::pickWallpaper);
         barButton(bar,R.drawable.ic_tune,"Pengaturan",false,()->{leaveEdit();activity.settingsScreen.showOptions();});
         barButton(bar,R.drawable.ic_check,"Selesai",true,this::exitEdit);
@@ -359,7 +362,11 @@ final class HomeGridScreen extends Ui {
             if(editBar.getVisibility()!=bar)editBar.setVisibility(bar);
             if(topRow.getVisibility()!=top)topRow.setVisibility(top);
         }
-        if(strip!=null)for(int i=0;i<strip.getChildCount();i++){View v=strip.getChildAt(i);if(v instanceof Page)marks((Page)v);}
+        if(strip!=null)for(int i=0;i<strip.getChildCount();i++){
+            View v=strip.getChildAt(i);if(!(v instanceof Page))continue;
+            Page p=(Page)v;marks(p);
+            for(int j=0;j<p.getChildCount();j++){View c=p.getChildAt(j);if(c instanceof HomePages.Hold)((HomePages.Hold)c).setEditing(on);}
+        }
     }
     private void marks(Page v){
         if(grid==null)return;
@@ -436,6 +443,7 @@ final class HomeGridScreen extends Ui {
     }
     private void blockMenu(HomeGrid.Item item){
         LinearLayout body=vertical();TextView title=text(blockName(item),20,WHITE,true);body.addView(title,lp(MATCH,WRAP));gap(body,10);
+        sheetRow(body,R.drawable.ic_expand,"Ubah ukuran",()->resizeDialog(item));
         sheetRow(body,R.drawable.ic_close,"Hapus",()->removeItem(item));
         sheet(blockName(item),body,false);
     }
@@ -567,12 +575,25 @@ final class HomeGridScreen extends Ui {
             if(item.page()+1<HomeGrid.MAX_PAGES)info.addAction(new AccessibilityAction(R.id.action_home_next_page,"Pindah ke halaman berikutnya"));
             if(item.page()>0)info.addAction(new AccessibilityAction(R.id.action_home_previous_page,"Pindah ke halaman sebelumnya"));
             info.addAction(new AccessibilityAction(R.id.action_home_remove,"Hapus dari Home"));
+            int[] lim=item.resizable()?limits(item):null;
+            if(lim!=null){
+                if(item.spanX()<lim[1]&&grid.canResize(item,item.spanX()+1,item.spanY()))info.addAction(new AccessibilityAction(R.id.action_home_wider,"Lebarkan"));
+                if(item.spanX()>lim[0]&&grid.canResize(item,item.spanX()-1,item.spanY()))info.addAction(new AccessibilityAction(R.id.action_home_narrower,"Sempitkan"));
+                if(item.spanY()<lim[3]&&grid.canResize(item,item.spanX(),item.spanY()+1))info.addAction(new AccessibilityAction(R.id.action_home_taller,"Tinggikan"));
+                if(item.spanY()>lim[2]&&grid.canResize(item,item.spanX(),item.spanY()-1))info.addAction(new AccessibilityAction(R.id.action_home_shorter,"Pendekkan"));
+            }
         }
         @Override public boolean performAccessibilityAction(View host,int action,Bundle args){
             HomeGrid.Item item=itemOf(host);
             if(item!=null&&onGrid(item)){
                 if(action==R.id.action_home_next_page||action==R.id.action_home_previous_page){movePage(item,item.page()+(action==R.id.action_home_next_page?1:-1));return true;}
                 if(action==R.id.action_home_remove){if(item.kind==HomeGrid.APP)removeFromHome(item.key);else confirmRemove(item);return true;}
+                int dx=action==R.id.action_home_wider?1:action==R.id.action_home_narrower?-1:0,dy=action==R.id.action_home_taller?1:action==R.id.action_home_shorter?-1:0;
+                if(dx!=0||dy!=0){
+                    if(grid.resize(item,item.spanX()+dx,item.spanY()+dy)){save();relayout(item);finishResize(item);toast("Lebar "+item.spanX()+", tinggi "+item.spanY());}
+                    else toast("Tidak muat");
+                    return true;
+                }
             }
             return super.performAccessibilityAction(host,action,args);
         }
@@ -695,18 +716,166 @@ final class HomeGridScreen extends Ui {
         cell.addView(tile,new FrameLayout.LayoutParams(MATCH,MATCH));
         return cell;
     }
-    private View widgetCell(HomeGrid.Item item){
+    /**
+     * Widgets, the clock and recents sit in a Hold: a long press holds the block, and edit mode adds an outline, resize
+     * handles at the right and bottom edges for the axes the block may grow on, and a menu button.
+     */
+    private HomePages.Hold blockCell(HomeGrid.Item item,View content){
         HomePages.Hold box=new HomePages.Hold(activity);
+        box.addView(content,new FrameLayout.LayoutParams(MATCH,MATCH));
         box.onHold=()->hold(item,box);box.setOnLongClickListener(v->{itemMenu(item,box);return true;});
+        GradientDrawable outline=rounded(android.graphics.Color.TRANSPARENT,R_LG);outline.setStroke(Math.max(1,dp(1.5f)),accent(),dp(6),dp(4));
+        ArrayList<View> controls=new ArrayList<>();int[] lim=limits(item);
+        if(lim==null||lim[0]<lim[1]){View right=handle(item,true);box.addView(right,new FrameLayout.LayoutParams(dp(32),dp(48),Gravity.END|Gravity.CENTER_VERTICAL));controls.add(right);}
+        if(lim==null||lim[2]<lim[3]){View bottom=handle(item,false);box.addView(bottom,new FrameLayout.LayoutParams(dp(48),dp(32),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));controls.add(bottom);}
+        FrameLayout menu=iconButton(R.drawable.ic_tune,"Menu "+blockName(item),primary(),()->blockMenu(item));
+        GradientDrawable bubble=new GradientDrawable();bubble.setShape(GradientDrawable.OVAL);bubble.setColor(panel());bubble.setStroke(Math.max(1,dp(1)),accent());menu.setBackground(bubble);
+        box.addView(menu,new FrameLayout.LayoutParams(dp(40),dp(40),Gravity.TOP|Gravity.END));controls.add(menu);
+        box.setOverlays(outline,controls.toArray(new View[0]));box.setEditing(editing());
+        return box;
+    }
+    /** A resize handle: dragging it snaps the span to whole cells; HomeGrid.resize decides what fits. */
+    private View handle(HomeGrid.Item item,boolean horizontal){
+        FrameLayout touch=new FrameLayout(activity);View pill=new View(activity);pill.setBackground(rounded(accent(),3));
+        touch.addView(pill,new FrameLayout.LayoutParams(horizontal?dp(6):dp(28),horizontal?dp(28):dp(6),Gravity.CENTER));
+        touch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        final float[] down=new float[1];final int[] range=new int[3];
+        touch.setOnTouchListener((v,e)->{
+            switch(e.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:{
+                    int[] lim=onGrid(item)&&editing()?limits(item):null;
+                    if(lim==null||currentPage()==null)return false;
+                    down[0]=horizontal?e.getRawX():e.getRawY();range[0]=horizontal?item.spanX():item.spanY();range[1]=horizontal?lim[0]:lim[2];range[2]=horizontal?lim[1]:lim[3];
+                    if(v.getParent()!=null)v.getParent().requestDisallowInterceptTouchEvent(true);
+                    resizing=item;return true;
+                }
+                case MotionEvent.ACTION_MOVE:{
+                    Page p=currentPage();
+                    if(resizing!=item||p==null||!onGrid(item))return true;
+                    float cell=horizontal?p.areaWidth()/(float)grid.columns():p.areaHeight()/(float)grid.rows();
+                    int want=HomeGridLayout.resizeSpan(range[0],(horizontal?e.getRawX():e.getRawY())-down[0],cell,range[1],range[2]),now=horizontal?item.spanX():item.spanY();
+                    // A fast drag may skip cells: take the largest step toward the finger that still fits.
+                    for(int n=want;n!=now;n+=want>now?-1:1){
+                        if(grid.resize(item,horizontal?n:item.spanX(),horizontal?item.spanY():n)){relayout(item);v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);break;}
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:
+                    if(resizing==item){resizing=null;save();finishResize(item);}
+                    return true;
+                default:return true;
+            }
+        });
+        return touch;
+    }
+    /** {minX,maxX,minY,maxY} spans a block may take; a widget follows its provider's resize mode and limits. */
+    private int[] limits(HomeGrid.Item item){
+        if(grid==null||!item.resizable())return null;
+        int cols=grid.columns(),rows=grid.rows();
+        int[] lim=item.kind==HomeGrid.CLOCK?new int[]{2,cols,1,rows}:new int[]{1,cols,1,rows};
+        AppWidgetProviderInfo info=item.kind==HomeGrid.WIDGET?providerInfo(item.widgetId):null;
+        if(info!=null){
+            float density=activity.getResources().getDisplayMetrics().density;float[] cell=cellDp();
+            boolean h=(info.resizeMode&AppWidgetProviderInfo.RESIZE_HORIZONTAL)!=0,v=(info.resizeMode&AppWidgetProviderInfo.RESIZE_VERTICAL)!=0;
+            int minW=info.minResizeWidth>0&&info.minResizeWidth<=info.minWidth?info.minResizeWidth:info.minWidth,minH=info.minResizeHeight>0&&info.minResizeHeight<=info.minHeight?info.minResizeHeight:info.minHeight;
+            int maxW=Build.VERSION.SDK_INT>=31?info.maxResizeWidth:0,maxH=Build.VERSION.SDK_INT>=31?info.maxResizeHeight:0;
+            lim[0]=h?HomeGridLayout.span(minW/density,cell[0],cols):item.spanX();lim[1]=h?HomeGridLayout.maxSpan(maxW/density,cell[0],cols):item.spanX();
+            lim[2]=v?HomeGridLayout.span(minH/density,cell[1],rows):item.spanY();lim[3]=v?HomeGridLayout.maxSpan(maxH/density,cell[1],rows):item.spanY();
+        }
+        // The current size always stays allowed, so a block placed outside the range can still be resized back.
+        lim[0]=Math.min(lim[0],item.spanX());lim[1]=Math.max(lim[1],item.spanX());lim[2]=Math.min(lim[2],item.spanY());lim[3]=Math.max(lim[3],item.spanY());
+        return lim;
+    }
+    private AppWidgetProviderInfo providerInfo(int id){
+        if(!activity.widgetsReady)return null;
+        try{return activity.widgetManager.getAppWidgetInfo(id);}catch(RuntimeException e){return null;}
+    }
+    /** Cell size in dp: measured from the shown page, or estimated from the screen before Home has been laid out. */
+    private float[] cellDp(){
+        float density=activity.getResources().getDisplayMetrics().density;
+        for(Page v:pages)if(v!=null&&v.areaWidth()>0&&v.areaHeight()>0)return new float[]{v.areaWidth()/density/grid.columns(),v.areaHeight()/density/grid.rows()};
+        android.content.res.Configuration c=activity.getResources().getConfiguration();
+        return new float[]{HomeGridLayout.estimateCellDp(c.screenWidthDp,32,grid.columns()),HomeGridLayout.estimateCellDp(c.screenHeightDp,330,grid.rows())};
+    }
+    /** Moves the item's view to its new cells without rebuilding it. */
+    private void relayout(HomeGrid.Item item){
+        View v=viewOf(item);if(v==null)return;
+        place((Cell)v.getLayoutParams(),item);describe(v,item);
+        if(v.getParent() instanceof View)((View)v.getParent()).requestLayout();
+    }
+    /** After a resize: a widget hears its new size once laid out, and recents shows one app per column again. */
+    private void finishResize(HomeGrid.Item item){
+        View v=viewOf(item);
+        if(item.kind==HomeGrid.WIDGET&&v!=null){final int id=item.widgetId;v.post(()->sizeWidget(id,v.getWidth(),v.getHeight()));}
+        refresh();
+    }
+    /** Ubah ukuran: width and height in cells, within what the block allows. */
+    private void resizeDialog(HomeGrid.Item item){
+        int[] lim=onGrid(item)?limits(item):null;
+        if(lim==null)return;
+        if(lim[0]==lim[1]&&lim[2]==lim[3]){toast("Ukuran widget ini tidak dapat diubah.");return;}
+        final int[] choice={item.spanX(),item.spanY()};
+        LinearLayout body=vertical();body.setPadding(dp(24),dp(8),dp(24),0);
+        final TextView[] widths=new TextView[lim[1]-lim[0]+1],heights=new TextView[lim[3]-lim[2]+1];
+        final Runnable restyle=()->{for(int i=0;i<widths.length;i++)styleSegment(widths[i],choice[0]==lim[0]+i);for(int i=0;i<heights.length;i++)styleSegment(heights[i],choice[1]==lim[2]+i);};
+        LinearLayout across=segmentTrack(),down=segmentTrack();
+        for(int i=0;i<widths.length;i++){final int n=lim[0]+i;widths[i]=segment(across,String.valueOf(n),()->{choice[0]=n;restyle.run();});widths[i].setContentDescription("Lebar "+n+" kolom");}
+        for(int i=0;i<heights.length;i++){final int n=lim[2]+i;heights[i]=segment(down,String.valueOf(n),()->{choice[1]=n;restyle.run();});heights[i].setContentDescription("Tinggi "+n+" baris");}
+        restyle.run();
+        body.addView(text("Lebar (kolom)",14,MUTE,true));gap(body,8);body.addView(across,lp(MATCH,48));gap(body,16);
+        body.addView(text("Tinggi (baris)",14,MUTE,true));gap(body,8);body.addView(down,lp(MATCH,48));gap(body,8);
+        dialog().setTitle("Ukuran "+blockName(item).toLowerCase(Locale.ROOT)).setView(body).setNegativeButton("Batal",null).setPositiveButton("Terapkan",(d,w)->{
+            if(!onGrid(item)||choice[0]==item.spanX()&&choice[1]==item.spanY())return;
+            if(grid.resize(item,choice[0],choice[1])){save();relayout(item);finishResize(item);}
+            else toast("Tidak muat: ada item lain di sebelahnya. Pindahkan dulu atau pilih ukuran lain.");
+        }).show();
+    }
+
+    // Clock and recents blocks
+    boolean hasBlock(int kind){return active()&&model().block(kind)!=null;}
+    /** Adds the block (the clock at the top of page 0 when free) or removes it; false when Home has no room. */
+    boolean setBlock(int kind,boolean on){
+        HomeGrid g=model();HomeGrid.Item current=g.block(kind);
+        if(on==(current!=null))return true;
+        if(!on){g.remove(current);if(!editing)g.dropEmptyPages();save();activity.invalidateHome();return true;}
+        HomeGrid.Item item=kind==HomeGrid.CLOCK?HomeGrid.clock(g.columns(),2):HomeGrid.recents(g.columns(),1);
+        if(!(kind==HomeGrid.CLOCK&&g.place(item,0,0,0))&&!g.add(item)){toast("Home penuh. Kosongkan tempat dulu.");return false;}
+        save();activity.invalidateHome();toast((kind==HomeGrid.CLOCK?"Jam":"Terakhir dibuka")+" ada di halaman "+(item.page()+1));
+        return true;
+    }
+
+    // Widgets in the grid
+    /** Opens the widget picker; the bound widget lands in the first free area (Widgets.finishPendingWidget). */
+    void pickWidget(){
+        if(!activity.widgetsReady){toast("Layanan widget tidak tersedia");return;}
+        activity.widgets.selectWidget();
+    }
+    /** A newly bound widget: its span comes from the provider's size and the cell size, bounded by the grid. */
+    void placeWidget(int id){
+        HomeGrid g=model();AppWidgetProviderInfo info=providerInfo(id);
+        if(info==null){deleteWidgetId(id);toast("Widget tidak terikat.");return;}
+        float density=activity.getResources().getDisplayMetrics().density;float[] cell=cellDp();
+        int sx=HomeGridLayout.widgetSpan(Build.VERSION.SDK_INT>=31?info.targetCellWidth:0,Math.round(info.minWidth/density),cell[0],g.columns());
+        int sy=HomeGridLayout.widgetSpan(Build.VERSION.SDK_INT>=31?info.targetCellHeight:0,Math.round(info.minHeight/density),cell[1],g.rows());
+        HomeGrid.Item item=HomeGrid.widget(id,sx,sy);
+        if(item==null||!g.add(item)){deleteWidgetId(id);toast("Home penuh. Tidak ada tempat untuk widget ini.");return;}
+        save();page=item.page();toast("Widget ditambahkan · halaman "+(item.page()+1));
+        activity.homeScreen.showHome();
+    }
+    private void deleteWidgetId(int id){if(activity.widgetHost!=null&&id!=activity.widgetId)try{activity.widgetHost.deleteAppWidgetId(id);}catch(RuntimeException ignored){}}
+    private View widgetCell(HomeGrid.Item item){
         AppWidgetHostView view=hostView(item.widgetId);
         if(view==null){
-            LinearLayout card=vertical();card.setGravity(Gravity.CENTER);card.setBackground(rounded(card(),R_LG));card.setPadding(dp(12),dp(8),dp(12),dp(8));
-            TextView note=text("Widget tidak tersedia",13,MUTE,false);note.setGravity(Gravity.CENTER);card.addView(note,lp(MATCH,WRAP));
-            box.addView(card,new FrameLayout.LayoutParams(MATCH,MATCH));return box;
+            // The provider is gone: a small card that can take the widget off Home.
+            LinearLayout card=vertical();card.setGravity(Gravity.CENTER);card.setBackground(rounded(card(),R_LG));card.setPadding(dp(8),dp(6),dp(8),dp(6));
+            TextView note=text("Widget tidak tersedia",12,MUTE,false);note.setGravity(Gravity.CENTER);note.setMaxLines(2);note.setEllipsize(TextUtils.TruncateAt.END);card.addView(note,lp(MATCH,WRAP));
+            TextView remove=text("Hapus",13,accent(),true);remove.setGravity(Gravity.CENTER);remove.setPadding(dp(12),0,dp(12),0);remove.setMinHeight(dp(40));remove.setContentDescription("Hapus widget yang tidak tersedia");press(remove,R_PILL,()->removeItem(item));
+            card.addView(remove,lp(WRAP,WRAP));
+            return blockCell(item,card);
         }
         ViewParent old=view.getParent();if(old instanceof ViewGroup)((ViewGroup)old).removeView(view);
         view.setBackground(rounded(card(),R_LG));view.setClipToOutline(true);
-        box.addView(view,new FrameLayout.LayoutParams(MATCH,MATCH));
+        HomePages.Hold box=blockCell(item,view);
         final int id=item.widgetId;
         box.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)sizeWidget(id,r-l,b-t);});
         return box;
@@ -727,7 +896,7 @@ final class HomeGridScreen extends Ui {
     private void sizeWidget(int id,int widthPx,int heightPx){
         float density=activity.getResources().getDisplayMetrics().density;
         int w=Math.round(widthPx/density),h=Math.round(heightPx/density);
-        if(w<=0||h<=0)return;
+        if(w<=0||h<=0||resizing!=null&&resizing.widgetId==id)return;
         long packed=((long)w<<32)|h;Long sent=widgetSizes.get(id);
         if(sent!=null&&sent==packed)return;
         widgetSizes.put(id,packed);
@@ -747,26 +916,25 @@ final class HomeGridScreen extends Ui {
         if(activity.clockGlass){fit.setPadding(dp(18),dp(16),dp(18),dp(16));fit.setBackground(activity.wallpapers.glassOrFill(fit,card(),65,true,R_LG+4));}
         else fit.setPadding(dp(4),dp(4),dp(4),dp(4));
         fit.addView(block,new FrameLayout.LayoutParams(MATCH,WRAP));
-        fit.setOnLongClickListener(v->hold(item,fit));
-        return fit;
+        return blockCell(item,fit);
     }
     /** One recent app per column of the block; a hint card when there is none yet. */
     private View recentsCell(HomeGrid.Item item){
         LinearLayout row=horizontal();row.setGravity(Gravity.CENTER);
-        row.setOnLongClickListener(v->hold(item,row));
         ArrayList<App> list=recentApps(item.spanX());
         if(list.isEmpty()){
             TextView hint=text(activity.recordHistory?"Aplikasi yang dibuka lewat Dot muncul di sini.":"Pencatatan riwayat nonaktif. Aktifkan di Aplikasi & data.",13,MUTE,false);
             hint.setGravity(Gravity.CENTER_VERTICAL);hint.setPadding(dp(16),dp(8),dp(16),dp(8));hint.setBackground(rounded(card(),R_MD));
-            row.addView(hint,new LinearLayout.LayoutParams(0,MATCH,1));return row;
+            row.addView(hint,new LinearLayout.LayoutParams(0,MATCH,1));return blockCell(item,row);
         }
         for(int i=0;i<item.spanX();i++){
             if(i>=list.size()){row.addView(new View(activity),new LinearLayout.LayoutParams(0,MATCH,1));continue;}
             App a=list.get(i);Tile t=activity.appIcons.createTile(true);activity.appIcons.bindTile(t,a);
-            press(t.view,()->activity.launch(a,t.view));t.view.setOnLongClickListener(v->hold(item,row));
+            // A long press on a recent app holds the whole block (its Hold), like any other spot of it.
+            press(t.view,()->activity.launch(a,t.view));t.view.setLongClickable(false);
             row.addView(tileCell(t),new LinearLayout.LayoutParams(0,MATCH,1));
         }
-        return row;
+        return blockCell(item,row);
     }
     /** Spoken position: page, row and column, counted from one; the item's actions come with it. */
     private void describe(View view,HomeGrid.Item item){

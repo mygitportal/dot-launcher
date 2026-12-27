@@ -134,12 +134,24 @@ final class HomePages {
      */
     static final class Hold extends FrameLayout {
         Runnable onHold;
-        private boolean fired;private float downX,downY;private final int slop;
+        private boolean fired,editing;private float downX,downY;private final int slop;
+        private View[] overlays=new View[0];private Drawable outline;
         private final Runnable fire=()->{fired=true;performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);if(onHold!=null)onHold.run();};
         Hold(Context context){super(context);slop=ViewConfiguration.get(context).getScaledTouchSlop();}
+        /** Controls shown in edit mode (resize handles, menu) with an outline; a touch that starts on one is no long press. */
+        void setOverlays(Drawable frame,View... views){outline=frame;overlays=views;applyEditing();}
+        void setEditing(boolean on){if(editing!=on){editing=on;applyEditing();}}
+        private void applyEditing(){
+            setForeground(editing?outline:null);
+            for(View v:overlays)v.setVisibility(editing?VISIBLE:GONE);
+        }
+        private boolean onOverlay(float x,float y){
+            for(View v:overlays)if(v.getVisibility()==VISIBLE&&x>=v.getLeft()&&x<v.getRight()&&y>=v.getTop()&&y<v.getBottom())return true;
+            return false;
+        }
         private void track(MotionEvent e){
             switch(e.getActionMasked()){
-                case MotionEvent.ACTION_DOWN:fired=false;downX=e.getX();downY=e.getY();removeCallbacks(fire);postDelayed(fire,ViewConfiguration.getLongPressTimeout());break;
+                case MotionEvent.ACTION_DOWN:fired=false;downX=e.getX();downY=e.getY();removeCallbacks(fire);if(!onOverlay(downX,downY))postDelayed(fire,ViewConfiguration.getLongPressTimeout());break;
                 case MotionEvent.ACTION_MOVE:if(Math.abs(e.getX()-downX)>slop||Math.abs(e.getY()-downY)>slop)removeCallbacks(fire);break;
                 case MotionEvent.ACTION_POINTER_DOWN:case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:removeCallbacks(fire);break;
                 default:

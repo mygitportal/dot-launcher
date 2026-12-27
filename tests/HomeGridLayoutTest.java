@@ -88,6 +88,9 @@ public final class HomeGridLayoutTest {
         check(HomeGridLayout.span(250,90,4)==3&&HomeGridLayout.span(1000,90,4)==4,"bounded by the grid");
         check(HomeGridLayout.span(0,90,4)==1&&HomeGridLayout.span(-5,90,4)==1&&HomeGridLayout.span(100,0,4)==1&&HomeGridLayout.span(100,Float.NaN,4)==1&&HomeGridLayout.span(100,90,0)==1,"degenerate input is one cell");
         check(HomeGridLayout.span(Integer.MAX_VALUE,1,6)==6,"huge size capped");
+        check(HomeGridLayout.maxSpan(0,90,4)==4&&HomeGridLayout.maxSpan(-1,90,6)==6&&HomeGridLayout.maxSpan(100,0,4)==4,"no maximum allows the whole grid");
+        check(HomeGridLayout.maxSpan(175,90,4)==1&&HomeGridLayout.maxSpan(176,90,4)==2&&HomeGridLayout.maxSpan(60,90,4)==1&&HomeGridLayout.maxSpan(5000,90,4)==4,"maximum length in cells");
+        for(int len=1;len<600;len+=7){int lo=HomeGridLayout.span(len,90,6),hi=HomeGridLayout.maxSpan(len,90,6);check(hi>=lo-1&&hi>=1&&hi<=6,"max span near min span at "+len);}
         check(HomeGridLayout.widgetSpan(3,40,90,4)==3&&HomeGridLayout.widgetSpan(9,40,90,4)==4&&HomeGridLayout.widgetSpan(0,180,90,4)==2,"target cells win over min size");
         check(HomeGridLayout.resizeSpan(2,0,100,1,4)==2&&HomeGridLayout.resizeSpan(2,149,100,1,4)==3&&HomeGridLayout.resizeSpan(2,151,100,1,4)==4,"snaps to the nearest cell");
         check(HomeGridLayout.resizeSpan(2,-500,100,1,4)==1&&HomeGridLayout.resizeSpan(2,900,100,1,4)==4,"within min and max");
