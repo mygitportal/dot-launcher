@@ -48,24 +48,50 @@ final class AppCatalog extends Ui {
         for(String key:members){ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(!ProfileKey.additional(key)&&c!=null&&pkg.equals(c.getPackageName()))foldersTouched|=activity.drawerFolders.remove(key);}
         if(foldersTouched)activity.folderSheets.saveFolders();
     }
-    /** Drops folder members uninstalled while Dot was not running. Other profiles may simply not be visible yet. */
+    /**
+     * Drops folder members uninstalled while Dot was not running. Other profiles may simply not be visible yet.
+     * PackageManager is asked on the loader thread, once per package; removals and saves happen back on the main thread.
+     */
     private void pruneFolderMembers(){
-        ArrayList<String> members=new ArrayList<>();for(DrawerFolders.Folder f:activity.drawerFolders.all())members.addAll(f.apps);for(DockModel.Folder f:activity.homeDock.allFolders())members.addAll(f.apps);
+        LinkedHashSet<String> members=new LinkedHashSet<>();for(DrawerFolders.Folder f:activity.drawerFolders.all())members.addAll(f.apps);for(DockModel.Folder f:activity.homeDock.allFolders())members.addAll(f.apps);
         members.addAll(activity.gridHome.appKeys());
-        boolean drawerTouched=false,dockTouched=false;
+        final HashMap<String,ArrayList<String>> missing=new HashMap<>();
         for(String key:members){
             if(ProfileKey.additional(key)||activity.appByKey.containsKey(key))continue;
-            ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(c==null)continue;
-            try{activity.getPackageManager().getPackageInfo(c.getPackageName(),0);}
-            catch(PackageManager.NameNotFoundException gone){
-                if(activity.updatingPackages.contains(c.getPackageName()))continue;
-                drawerTouched|=activity.drawerFolders.remove(key);
-                if(activity.homeDock.indexOf(key)<0)dockTouched|=activity.homeDock.remove(key);
-                activity.gridHome.removeApp(key);
-            }catch(RuntimeException ignored){}
+            ComponentName c=ComponentName.unflattenFromString(ProfileKey.component(key));if(c==null||activity.updatingPackages.contains(c.getPackageName()))continue;
+            missing.computeIfAbsent(c.getPackageName(),p->new ArrayList<>()).add(key);
         }
-        if(drawerTouched){activity.folderSheets.saveFolders();activity.drawerDataDirty=true;}
-        if(dockTouched){activity.dockBar.saveDock();activity.drawerDataDirty=true;}
+        if(missing.isEmpty())return;
+        final ArrayList<String> packages=new ArrayList<>(missing.keySet());
+        // Every package event bumps iconGeneration; if one arrives before the removal, a reinstall may be in flight, so let the next scan decide.
+        final int generation=activity.iconGeneration;
+        try{activity.loader.execute(()->{
+            ArrayList<String> uninstalled=new ArrayList<>();
+            for(String pkg:packages){
+                try{activity.getPackageManager().getPackageInfo(pkg,0);}
+                catch(PackageManager.NameNotFoundException gone){uninstalled.add(pkg);}
+                catch(RuntimeException ignored){}
+            }
+            if(!uninstalled.isEmpty())activity.runOnUiThread(()->{
+                if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed||activity.iconGeneration!=generation)return;
+                try{
+                boolean drawerTouched=false,dockTouched=false,gridTouched=false;
+                for(String pkg:uninstalled){
+                    if(activity.updatingPackages.contains(pkg))continue;
+                    // The folders may have changed since the scan: each remove only touches a folder that still holds the key, and a key now in a Dock slot stays.
+                    for(String key:missing.get(pkg)){
+                        drawerTouched|=activity.drawerFolders.remove(key);
+                        if(activity.homeDock.indexOf(key)<0)dockTouched|=activity.homeDock.remove(key);
+                        if(activity.gridHome.appKeys().contains(key)){activity.gridHome.removeApp(key);gridTouched=true;}
+                    }
+                }
+                if(drawerTouched){activity.folderSheets.saveFolders();activity.drawerDataDirty=true;}
+                if(dockTouched){activity.dockBar.saveDock();activity.drawerDataDirty=true;}
+                // The scan already rendered; show the removals now.
+                if((drawerTouched||dockTouched||gridTouched)&&activity.visible)activity.refreshVisible();
+                }catch(RuntimeException|LinkageError ex){activity.showFailure(ex);}
+            });
+        });}catch(RejectedExecutionException ignored){}
     }
     void checkScanEpoch(int epoch){
         if(!BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch)||Thread.currentThread().isInterrupted())throw new CancellationException();

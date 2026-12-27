@@ -58,9 +58,15 @@ final class Wallpapers extends Ui {
             if(activity.screenHost.getBackground()!=activity.backdrop)activity.screenHost.setBackground(activity.backdrop);
         }else activity.screenHost.setBackgroundColor(surface());
     }
+    /** The only refresh ever posted: it retries every 500 ms while a Dock drag runs. */
+    private final Runnable deferredRefresh=this::refreshWallpaperUi;
+    /** A drag held back a refresh that has not run yet. */
+    private boolean refreshOwed;
     /** Rebuilds only what shows the wallpaper, and never under a drag or a search being typed. */
     private void refreshWallpaperUi(){
-        if(activity.activeDockDrag!=null){activity.mainHandler.postDelayed(this::refreshWallpaperUi,500);return;}
+        activity.mainHandler.removeCallbacks(deferredRefresh);refreshOwed=false;
+        if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;
+        if(activity.activeDockDrag!=null){refreshOwed=true;activity.mainHandler.postDelayed(deferredRefresh,500);return;}
         applyBackdrop(activity.root);
         boolean typing=activity.drawer&&activity.search!=null&&activity.search.hasFocus();
         if(activity.wallpaperInDrawer&&!typing)activity.invalidateDrawer();else if(activity.wallpaperInDrawer)activity.drawerWallpaperStale=true;
@@ -69,6 +75,10 @@ final class Wallpapers extends Ui {
         else if(!activity.drawer)activity.homeScreen.showHomeContent();
         else if(activity.wallpaperInDrawer&&!typing)activity.drawerScreen.showDrawerContent(false);
     }
+    /** onPause and onDestroy: nothing stays posted. A refresh still owed waits for the next resume. */
+    void cancelDeferredRefresh(){activity.mainHandler.removeCallbacks(deferredRefresh);}
+    /** onResume: onPause ended any drag, so a refresh it held back runs now. */
+    void resumeDeferredRefresh(){if(refreshOwed)refreshWallpaperUi();}
     void loadWallpaperAsync(){
         final java.io.File file=wallpaperFile();if(!file.exists())return;
         activity.loader.execute(()->{

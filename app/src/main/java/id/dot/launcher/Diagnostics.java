@@ -60,6 +60,8 @@ final class Diagnostics extends Ui {
     private final Runnable captureEnd=()->stopFrameCapture(true);
     void stopFrameCapture(boolean save){
         activity.mainHandler.removeCallbacks(captureEnd);
+        // quitSafely() does not wait for the metrics thread, so end the sample first: a frame it still delivers cannot reach the report.
+        if(captureStats!=null)captureStats.finish();
         if(metricListener!=null){try{activity.getWindow().removeOnFrameMetricsAvailableListener(metricListener);}catch(RuntimeException ignored){}metricListener=null;}
         if(metricThread!=null){metricThread.quitSafely();metricThread=null;}
         if(save&&captureStats!=null){
