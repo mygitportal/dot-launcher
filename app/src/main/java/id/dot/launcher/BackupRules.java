@@ -58,6 +58,12 @@ final class BackupRules {
         for(String key:ThemePacks.KEYS)if(!inFile.contains(key))absent.add(key);
         return absent;
     }
+    /**
+     * Whether a restore writes the file's photo_palette: only when the file's theme_mode is Dari foto. The photo is never in
+     * a backup, so with another palette the file's colours would describe a photo that is not on this phone; the current
+     * photo palette stays.
+     */
+    static boolean restoresPhotoPalette(Object fileThemeMode){return fileThemeMode instanceof Integer&&(Integer)fileThemeMode==LauncherPalette.PHOTO;}
     /** 'b', 'i' or 's'; 0 for keys that must not be exported or restored. */
     static char type(String key){
         if(key==null||key.isEmpty()||key.indexOf(' ')>=0)return 0;

@@ -72,8 +72,11 @@ final class BackupFiles extends Ui {
     private void restoreBackup(JSONObject values){
         SharedPreferences.Editor editor=activity.prefs.edit();
         Iterator<String> keys=values.keys();HashSet<String> inFile=new HashSet<>();
+        // Dari foto's palette comes back only with Dari foto; otherwise the palette of the photo on this phone stays.
+        boolean palette=BackupRules.restoresPhotoPalette(values.opt("theme_mode"));
         while(keys.hasNext()){
             String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);inFile.add(key);
+            if(PhotoPalette.PREF.equals(key)&&!palette)continue;
             if(type=='b')editor.putBoolean(key,(Boolean)value);
             else if(type=='i')editor.putInt(key,(Integer)value);
             else if(type=='s'){String text=BackupRules.restoreValue(key,(String)value);if(text!=null)editor.putString(key,text);}

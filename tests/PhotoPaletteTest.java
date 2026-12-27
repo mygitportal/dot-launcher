@@ -264,6 +264,9 @@ public final class PhotoPaletteTest {
         int work=set.indexOf("activity.documents.execute("),ui=set.indexOf("activity.runOnUiThread(");
         check(work>0&&ui>work&&set.substring(0,work).contains("final int fallback=accent();"),"the fallback accent is the one in use when the pick ends");
         check(set.substring(work,ui).contains("colors=PhotoPalette.of(cropped,fallback);"),"a new photo's colours are computed on the documents thread from the cropped photo");
+        String job=set.substring(work,ui);
+        int of=job.indexOf("colors=PhotoPalette.of(cropped,fallback);"),again=job.indexOf("if(colors==null)colors=PhotoPalette.fromFile(photoFile(),fallback);"),blur=job.indexOf("soft=blurredCopy(cropped);");
+        check(job.indexOf("result=cropped;")<of&&of<again&&again<blur&&job.contains("if(colors==null)android.util.Log.w("),"the colours come before the blur, from the saved file when the photo in memory fails, and a double failure is logged");
         String result=set.substring(ui);
         int saving=result.indexOf("if(saved!=null&&found!=null)PhotoPalette.save(activity.prefs,found);"),destroyed=result.indexOf("if(activity.isDestroyed()){");
         check(saving>0&&saving<destroyed,"saved on the main thread with the photo, before an activity created meanwhile looks");

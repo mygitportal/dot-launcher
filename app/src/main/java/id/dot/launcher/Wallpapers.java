@@ -287,7 +287,13 @@ final class Wallpapers extends Ui {
                 boolean written;try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){written=cropped.compress(Bitmap.CompressFormat.JPEG,90,out);}
                 if(!written){temp.delete();throw new java.io.IOException("Cannot write image");}
                 if(!temp.renameTo(photoFile()))throw new java.io.IOException("Cannot save");
-                result=cropped;soft=blurredCopy(cropped);colors=PhotoPalette.of(cropped,fallback);
+                result=cropped;
+                // The colours come before the blur, so a blur that fails cannot leave the previous photo's palette in place.
+                // The photo in memory first, else the file just written; when both fail the previous palette stays.
+                colors=PhotoPalette.of(cropped,fallback);
+                if(colors==null)colors=PhotoPalette.fromFile(photoFile(),fallback);
+                if(colors==null)android.util.Log.w("DotLauncher","Photo colours unavailable for the new photo; the previous photo palette stays");
+                soft=blurredCopy(cropped);
             }catch(Exception|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper failed",e);}
             final Bitmap saved=result,blur=soft;final LauncherPalette found=colors;
             activity.runOnUiThread(()->{
