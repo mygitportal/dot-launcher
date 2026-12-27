@@ -288,7 +288,7 @@ final class SettingsScreen extends Ui {
             final DockPreview strip=activity.lookPreviews.dockStrip(dockSettings);
             int max=DockLayout.maxSlots(activity.getResources().getConfiguration().screenWidthDp,activity.getResources().getConfiguration().smallestScreenWidthDp,activity.dockVertical);
             settingRow(dockSettings,"Jumlah slot",""+activity.requestedDockSlots+" slot · "+activity.homeDock.limit()+" terlihat",()->{String[] values=new String[max-3];for(int j=0;j<values.length;j++)values[j]=(j+4)+" slot";dialog().setTitle("Jumlah slot Dock").setSingleChoiceItems(values,Math.max(0,Math.min(values.length-1,activity.requestedDockSlots-4)),(d,idx)->{activity.requestedDockSlots=idx+4;activity.prefs.edit().putInt("dock_count",activity.requestedDockSlots).apply();activity.dockBar.computeDockLayout();activity.invalidateHome();d.dismiss();redisplaySettings();}).setNegativeButton("Batal",null).show();});
-            final TextView dockLevel=text("Transparansi Dock "+activity.dockTransparency+"%",15,WHITE,false);dockLevel.setPadding(0,dp(12),0,0);dockSettings.addView(dockLevel,lp(MATCH,WRAP));
+            final TextView dockLevel=text("Transparansi Dock "+activity.dockTransparency+"%",TEXT_ROW_TITLE,WHITE,false);dockLevel.setPadding(0,dp(12),0,0);dockSettings.addView(dockLevel,lp(MATCH,WRAP));
             dockSettings.addView(slider("Transparansi Dock",100,activity.dockTransparency,value->{dockLevel.setText("Transparansi Dock "+value+"%");strip.setTransparency(value);},value->{activity.dockTransparency=value;activity.prefs.edit().putInt("dock_transparency",value).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Efek kaca Dock",activity.dockGlass,(b,v)->{
                 activity.dockGlass=v;SharedPreferences.Editor edit=activity.prefs.edit().putBoolean("dock_glass",v);
@@ -313,7 +313,7 @@ final class SettingsScreen extends Ui {
             accessCard.addView(access,lp(MATCH,WRAP));settingRow(accessCard,"Buka laci sekarang","Akses cadangan dari pengaturan",()->activity.drawerScreen.openDrawerFilter(0));
         }else if(activity.settingsPage==2){
             LinearLayout tabs=settingsCard(body,"TAB DRAWER");
-            TextView always=text("Semua  ·  selalu aktif",15,MUTE,true);always.setMinHeight(dp(48));always.setGravity(Gravity.CENTER_VERTICAL);tabs.addView(always,lp(MATCH,WRAP));
+            TextView always=text("Semua  ·  selalu aktif",TEXT_ROW_TITLE,MUTE,true);always.setMinHeight(dp(48));always.setGravity(Gravity.CENTER_VERTICAL);tabs.addView(always,lp(MATCH,WRAP));
             String[] labels={"","Favorit","Terakhir","Kategori"};
             for(int i=1;i<DrawerTabs.COUNT;i++){final int tab=i;tabs.addView(toggle("Tampilkan "+labels[tab],DrawerTabs.enabled(activity.drawerTabMask,tab),(b,v)->{activity.drawerTabMask=DrawerTabs.toggle(activity.drawerTabMask,tab,v);activity.prefs.edit().putInt("drawer_tabs",activity.drawerTabMask).apply();activity.invalidateDrawer();activity.invalidateHome();}),lp(MATCH,WRAP));}
             tabs.addView(text("Geser horizontal hanya melalui tab yang aktif. Data tetap tersimpan meskipun tab disembunyikan.",12,MUTE,false));
@@ -408,7 +408,7 @@ final class SettingsScreen extends Ui {
         for(int i=0;i<LauncherPalette.THEMES.length;i++){
             final int value=i;LauncherPalette preview=LauncherPalette.get(i);LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
             row.addView(swatch(preview),lp(44,44));
-            TextView name=text(names[i],15,WHITE,activity.themeMode==i);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);row.addView(name,np);
+            TextView name=text(names[i],TEXT_ROW_TITLE,WHITE,activity.themeMode==i);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);row.addView(name,np);
             ImageView check=icon(R.drawable.ic_check,accent());check.setVisibility(activity.themeMode==i?View.VISIBLE:View.INVISIBLE);row.addView(check,lp(22,22));
             row.setSelected(activity.themeMode==i);row.setContentDescription(names[i]+(activity.themeMode==i?", dipilih":""));press(row,R_SM,()->selectTheme(value));themes.addView(row,lp(MATCH,WRAP));
         }
@@ -422,7 +422,7 @@ final class SettingsScreen extends Ui {
                 View preview=new View(activity);final WallpaperDrawable shown=new WallpaperDrawable(activity.wallpaperBitmap,activity.wallpaperDim);preview.setBackground(shown);
                 preview.setOutlineProvider(new ViewOutlineProvider(){@Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(R_MD));}});preview.setClipToOutline(true);
                 preview.setContentDescription("Pratinjau wallpaper");LinearLayout.LayoutParams previewParams=lp(100,220);previewParams.gravity=Gravity.CENTER_HORIZONTAL;previewParams.topMargin=dp(8);wall.addView(preview,previewParams);gap(wall,12);
-                final TextView level=text("Kegelapan "+activity.wallpaperDim+"%",15,WHITE,false);wall.addView(level,lp(MATCH,WRAP));gap(wall,4);
+                final TextView level=text("Kegelapan "+activity.wallpaperDim+"%",TEXT_ROW_TITLE,WHITE,false);wall.addView(level,lp(MATCH,WRAP));gap(wall,4);
                 SeekBar bar=new SeekBar(activity);bar.setMax(WallpaperPolicy.MAX_DIM);bar.setProgress(activity.wallpaperDim);bar.setContentDescription("Kegelapan wallpaper");bar.setMinimumHeight(dp(48));
                 bar.setProgressTintList(ColorStateList.valueOf(accent()));bar.setThumbTintList(ColorStateList.valueOf(accent()));bar.setProgressBackgroundTintList(ColorStateList.valueOf(palette().stroke));
                 bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -499,7 +499,7 @@ final class SettingsScreen extends Ui {
         if(colors!=null)swatch=swatch(colors);
         else{swatch=new View(activity);GradientDrawable empty=rounded(card(),R_SM);empty.setStroke(dp(1),secondary(),dp(4),dp(3));swatch.setBackground(empty);}
         row.addView(swatch,lp(44,44));
-        TextView title=text(name,15,WHITE,on);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);
+        TextView title=text(name,TEXT_ROW_TITLE,WHITE,on);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);
         if(note==null)row.addView(title,np);
         else{LinearLayout words=vertical();words.addView(title);gap(words,4);TextView small=text(note,13,MUTE,false);small.setMaxLines(3);words.addView(small);row.addView(words,np);}
         ImageView check=icon(R.drawable.ic_check,accent());check.setVisibility(on?View.VISIBLE:View.INVISIBLE);row.addView(check,lp(22,22));

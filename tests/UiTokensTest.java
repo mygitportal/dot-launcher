@@ -43,7 +43,40 @@ public final class UiTokensTest {
         check(bodies.get("final Switch toggle(").contains("sw.setTextSize(TEXT_ROW_TITLE);"),"Switch labels are row titles");
         check(bodies.get("final void settingRow(").contains("text(title,TEXT_ROW_TITLE,WHITE,false)")&&bodies.get("final void sheetRow(").contains("text(label,TEXT_ROW_TITLE,WHITE,false)"),"row and sheet row titles");
         check(bodies.get("final SearchBox searchBox(").contains("field.setTextSize(TEXT_ROW_TITLE);"),"search text");
+        // Which token each helper uses, in order: a helper moved to another role's size or spacing fails here.
+        String[][] pins={
+            {"final TextView pill(","TEXT_BUTTON","SPACE_M SPACE_M"},
+            {"final TextView sectionTitle(","TEXT_SECTION",""},
+            {"final LinearLayout settingsCard(","","SPACE_XS SPACE_S SPACE_L SPACE_S SPACE_L SPACE_M SPACE_XL"},
+            {"final void settingRow(","TEXT_ROW_TITLE TEXT_BODY","SPACE_M SPACE_M SPACE_XS SPACE_S"},
+            {"final Switch toggle(","TEXT_ROW_TITLE","SPACE_M"},
+            {"final SeekBar slider(","",""},
+            {"final TextView segment(","TEXT_BODY",""},
+            {"final LinearLayout segmentTrack(","",""},
+            {"final void sheetRow(","TEXT_ROW_TITLE","SPACE_XS SPACE_XS SPACE_L SPACE_XS SPACE_S SPACE_XS SPACE_S"},
+            {"final void quickAction(","TEXT_CAPTION",""},
+            {"final SearchBox searchBox(","TEXT_ROW_TITLE","SPACE_L SPACE_XS SPACE_M SPACE_S"}};
+        check(pins.length==HELPERS.length,"every helper is pinned");
+        for(String[] pin:pins){
+            String body=bodies.get(pin[0]);check(body!=null,"pinned helper is listed: "+pin[0]);
+            check(tokens(body,"TEXT_").equals(pin[1]),pin[0]+" text tokens "+tokens(body,"TEXT_")+", pinned "+pin[1]);
+            check(tokens(body,"SPACE_").equals(pin[2]),pin[0]+" spacing tokens "+tokens(body,"SPACE_")+", pinned "+pin[2]);
+        }
+        // Labels that act as row titles next to switches on Settings pages share the row-title size (16 sp).
+        String settings=new String(Files.readAllBytes(Paths.get("app/src/main/java/id/dot/launcher/SettingsScreen.java")),StandardCharsets.UTF_8);
+        for(String label:new String[]{"text(\"Transparansi Dock \"+activity.dockTransparency+\"%\",TEXT_ROW_TITLE,WHITE,false)","text(\"Semua  ·  selalu aktif\",TEXT_ROW_TITLE,MUTE,true)",
+                "text(names[i],TEXT_ROW_TITLE,WHITE,activity.themeMode==i)","text(\"Kegelapan \"+activity.wallpaperDim+\"%\",TEXT_ROW_TITLE,WHITE,false)","text(name,TEXT_ROW_TITLE,WHITE,on)"})
+            check(settings.contains(label),"a row title at 16 sp: "+label);
+        Matcher fifteen=Pattern.compile("(?<![\\w.])text\\(([^;]*?),15,").matcher(settings);List<String> left=new ArrayList<>();
+        while(fifteen.find())left.add(fifteen.group(1));
+        check(left.size()==1&&left.get(0).startsWith("\"Dot Launcher \""),"only TENTANG DOT's title line keeps 15 sp: "+left);
         System.out.println("UiTokens: "+n+" checks passed");
+    }
+    /** The tokens with this prefix in code, in order, separated by spaces. */
+    private static String tokens(String code,String prefix){
+        Matcher m=Pattern.compile(prefix+"[A-Z_]+").matcher(code);StringBuilder b=new StringBuilder();
+        while(m.find()){if(b.length()>0)b.append(' ');b.append(m.group());}
+        return b.toString();
     }
     /** The body of the method whose declaration starts with signature, braces included. */
     private static String body(String code,String signature){
