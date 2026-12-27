@@ -162,6 +162,7 @@ final class HomeGridScreen extends Ui {
     }
     /** Called on every Home render; cheap when nothing changed. */
     void render(){
+        lastKey=Integer.MIN_VALUE;
         if(frame==null||strip==null)return;
         if(migrationPending&&activity.initialized&&activity.dockInitialized){grid=migrate();save();layoutSignature="";}
         HomeGrid g=model();
@@ -304,7 +305,7 @@ final class HomeGridScreen extends Ui {
         spring(strip,.86f,400,Math.min(12f,Math.abs(velocityX)/Math.max(1f,distance))).translationX(to).withEndAction(()->{if(settling&&settleTarget==target)finishSettle(target);}).start();
     }
     private void finishSettle(int target){
-        settling=false;settleTarget=-1;swiping=false;
+        settling=false;settleTarget=-1;swiping=false;lastKey=Integer.MIN_VALUE;
         if(strip==null)return;
         page=Math.max(0,Math.min(grid==null?0:grid.pages()-1,target));
         strip.setTranslationX(0);attachOnly(page);updateDots();
@@ -415,7 +416,40 @@ final class HomeGridScreen extends Ui {
         save();toast("Dihapus dari Home");refresh();
     }
     /** Hiding an app also takes it off Home. */
-    void forgetApp(String key){if(grid!=null&&grid.removeApp(key)){if(!editing)grid.dropEmptyPages();save();}}
+    void forgetApp(String key){removeApp(key);}
+    /** App keys on the loaded grid, for the catalog's prune of apps uninstalled while Dot was not running. */
+    List<String> appKeys(){return grid==null?Collections.<String>emptyList():grid.allApps();}
+    void removeApp(String key){if(grid!=null&&grid.removeApp(key)){if(!editing)grid.dropEmptyPages();save();}}
+    /**
+     * An uninstalled package leaves Home: its primary-profile apps go, and its widgets rebuild as unavailable cards.
+     * With the grid not loaded (Klasik) the stored grid is cleaned too, so switching to it later shows no gaps.
+     */
+    void removePackage(String pkg){
+        if(pkg==null)return;
+        java.util.function.Predicate<String> ofPackage=key->{
+            if(ProfileKey.additional(key))return false;
+            android.content.ComponentName c=android.content.ComponentName.unflattenFromString(ProfileKey.component(key));
+            return c!=null&&pkg.equals(c.getPackageName());
+        };
+        if(grid==null){
+            HomeGrid stored=null;
+            try{stored=HomeGrid.parse(activity.prefs.getString("home_grid",null));}catch(ClassCastException ignored){}
+            if(stored!=null&&stored.removeApps(ofPackage)>0){stored.dropEmptyPages();activity.prefs.edit().putString("home_grid",stored.serialize()).apply();}
+            return;
+        }
+        for(Iterator<Map.Entry<Integer,AppWidgetHostView>> it=widgetViews.entrySet().iterator();it.hasNext();){
+            AppWidgetProviderInfo info=it.next().getValue().getAppWidgetInfo();
+            if(info!=null&&info.provider!=null&&pkg.equals(info.provider.getPackageName()))it.remove();
+        }
+        if(grid.removeApps(ofPackage)>0){if(!editing)grid.dropEmptyPages();save();}
+    }
+    /** A restore replaces home_grid without widgets; the current grid's widget ids are released first. */
+    void releaseWidgetsForRestore(){
+        HomeGrid g=grid;
+        if(g==null)try{g=HomeGrid.parse(activity.prefs.getString("home_grid",null));}catch(ClassCastException ignored){}
+        if(g==null)return;
+        for(HomeGrid.Item i:g.items())if(i.kind==HomeGrid.WIDGET)releaseWidget(i.widgetId);
+    }
     private void openFolder(HomeGrid.Item folder,View origin){
         if(!onGrid(folder))return;
         activity.folderSheets.showFolderPopup(folder.name(),visibleApps(folder.apps()),origin,
@@ -466,6 +500,8 @@ final class HomeGridScreen extends Ui {
     static final int NONE=0,FREE=1,MERGE=2,JOIN=3,SAME=4,BLOCKED=5;
     /** Where a drop would land: a free footprint, an icon to merge with, a folder to join, or nowhere. */
     static final class Target {int kind,page,x,y,spanX=1,spanY=1;HomeGrid.Item over;}
+    /** The last answer of target(), reused while the finger stays over the same cells: drag events come every frame. */
+    private final Target lastTarget=new Target();private DockDrag lastDrag;private int lastKey=Integer.MIN_VALUE;
     /** The app a drag carries: a Home icon, a Drawer app or a Dock app; null for folders and blocks. */
     String draggedApp(DockDrag drag){
         if(drag.homeItem!=null)return drag.homeItem.kind==HomeGrid.APP?drag.homeItem.key:null;
@@ -483,19 +519,23 @@ final class HomeGridScreen extends Ui {
         // Icon shadows ride above the finger; blocks are held at their centre.
         float lift=item==null||!item.resizable()?dp(16):0;
         float px=Math.max(0,Math.min(w-1,rawX-childAt[0]-v.getPaddingLeft())),py=Math.max(0,Math.min(h-1,rawY-lift-childAt[1]-v.getPaddingTop()));
-        out.page=v.index;out.spanX=sx;out.spanY=sy;
-        out.x=HomeGridLayout.footprint(px,w,grid.columns(),sx);out.y=HomeGridLayout.footprint(py,h,grid.rows(),sy);
-        if(grid.canPlace(v.index,out.x,out.y,sx,sy,item)){out.kind=item!=null&&item.page()==v.index&&item.x()==out.x&&item.y()==out.y?SAME:FREE;return true;}
-        String key=draggedApp(drag);
-        HomeGrid.Item over=grid.cellAt(v.index,HomeGridLayout.cellAt(px,w,grid.columns()),HomeGridLayout.cellAt(py,h,grid.rows()));
-        if(key!=null&&over!=null&&over!=item&&(over.kind==HomeGrid.APP||over.kind==HomeGrid.FOLDER)){
-            out.over=over;out.x=over.x();out.y=over.y();out.spanX=1;out.spanY=1;
-            if(over.kind==HomeGrid.APP)out.kind=over.key.equals(key)?SAME:MERGE;
-            else out.kind=over.apps().contains(key)?SAME:over.apps().size()<HomeGrid.MAX_FOLDER?JOIN:BLOCKED;
-            return true;
+        int x=HomeGridLayout.footprint(px,w,grid.columns(),sx),y=HomeGridLayout.footprint(py,h,grid.rows(),sy),cx=HomeGridLayout.cellAt(px,w,grid.columns()),cy=HomeGridLayout.cellAt(py,h,grid.rows());
+        int key=(((v.index*8+x)*8+y)*8+cx)*8+cy;
+        if(drag==lastDrag&&key==lastKey){copy(lastTarget,out);return true;}
+        out.page=v.index;out.spanX=sx;out.spanY=sy;out.x=x;out.y=y;
+        if(grid.canPlace(v.index,x,y,sx,sy,item))out.kind=item!=null&&item.page()==v.index&&item.x()==x&&item.y()==y?SAME:FREE;
+        else{
+            String app=draggedApp(drag);HomeGrid.Item over=grid.cellAt(v.index,cx,cy);
+            if(app!=null&&over!=null&&over!=item&&(over.kind==HomeGrid.APP||over.kind==HomeGrid.FOLDER)){
+                out.over=over;out.x=over.x();out.y=over.y();out.spanX=1;out.spanY=1;
+                if(over.kind==HomeGrid.APP)out.kind=over.key.equals(app)?SAME:MERGE;
+                else out.kind=over.apps().contains(app)?SAME:over.apps().size()<HomeGrid.MAX_FOLDER?JOIN:BLOCKED;
+            }else out.kind=BLOCKED;
         }
-        out.kind=BLOCKED;return true;
+        lastDrag=drag;lastKey=key;copy(out,lastTarget);
+        return true;
     }
+    private static void copy(Target from,Target to){to.kind=from.kind;to.page=from.page;to.x=from.x;to.y=from.y;to.spanX=from.spanX;to.spanY=from.spanY;to.over=from.over;}
     void highlight(Target t){
         Page v=currentPage();if(v==null)return;
         if(t==null||t.kind==NONE||t.kind==SAME){v.clearHighlight();return;}
@@ -547,7 +587,7 @@ final class HomeGridScreen extends Ui {
         applyEditUi();
     }
     void dragEnded(){
-        dragging=false;
+        dragging=false;lastDrag=null;lastKey=Integer.MIN_VALUE;
         if(dimmed!=null){dimmed.setAlpha(1f);dimmed=null;}
         clearHighlight();
         if(grid!=null&&grid.dropEmptyPages()>0)save();
@@ -651,7 +691,7 @@ final class HomeGridScreen extends Ui {
         switch(item.kind){
             case HomeGrid.APP:appPart(b,item.key);break;
             case HomeGrid.FOLDER:b.append(item.name());for(String key:item.apps())appPart(b,key);break;
-            case HomeGrid.WIDGET:b.append(item.widgetId);break;
+            case HomeGrid.WIDGET:b.append(item.widgetId).append(widgetViews.containsKey(item.widgetId));break;
             case HomeGrid.CLOCK:b.append(activity.homeScreen.clockStyle()).append(activity.clockGlass);break;
             default:b.append(item.spanX()).append(activity.recordHistory);for(App a:recentApps(item.spanX()))b.append('|').append(a.key()).append(a.label);
         }

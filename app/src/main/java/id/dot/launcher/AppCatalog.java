@@ -32,7 +32,7 @@ final class AppCatalog extends Ui {
             else activity.appIcons.invalidatePackageIcons(pkg);
             if(pkg!=null){
                 if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())){
-                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))activity.updatingPackages.add(pkg);else removeUninstalledDockApps(pkg);
+                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))activity.updatingPackages.add(pkg);else{removeUninstalledDockApps(pkg);activity.gridHome.removePackage(pkg);}
                 }else if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())||Intent.ACTION_PACKAGE_REPLACED.equals(i.getAction()))activity.updatingPackages.remove(pkg);
                 activity.lastDockRender="";if(activity.visible&&!activity.drawer&&!activity.settingsOpen)activity.homeScreen.renderFavorites();
             }
@@ -51,6 +51,7 @@ final class AppCatalog extends Ui {
     /** Drops folder members uninstalled while Dot was not running. Other profiles may simply not be visible yet. */
     private void pruneFolderMembers(){
         ArrayList<String> members=new ArrayList<>();for(DrawerFolders.Folder f:activity.drawerFolders.all())members.addAll(f.apps);for(DockModel.Folder f:activity.homeDock.allFolders())members.addAll(f.apps);
+        members.addAll(activity.gridHome.appKeys());
         boolean drawerTouched=false,dockTouched=false;
         for(String key:members){
             if(ProfileKey.additional(key)||activity.appByKey.containsKey(key))continue;
@@ -60,6 +61,7 @@ final class AppCatalog extends Ui {
                 if(activity.updatingPackages.contains(c.getPackageName()))continue;
                 drawerTouched|=activity.drawerFolders.remove(key);
                 if(activity.homeDock.indexOf(key)<0)dockTouched|=activity.homeDock.remove(key);
+                activity.gridHome.removeApp(key);
             }catch(RuntimeException ignored){}
         }
         if(drawerTouched){activity.folderSheets.saveFolders();activity.drawerDataDirty=true;}

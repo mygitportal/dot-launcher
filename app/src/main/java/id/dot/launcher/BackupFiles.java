@@ -59,6 +59,7 @@ final class BackupFiles extends Ui {
             if(type==0)continue;
             if(type=='b'?!(value instanceof Boolean):type=='i'?!(value instanceof Integer):!(value instanceof String))return false;
             char shape=BackupRules.shape(key);
+            if(type=='s'&&!BackupRules.readable(key,(String)value))return false;
             if(shape!=0){
                 String json=((String)value).trim();
                 if(!BackupRules.shallow(json)||json.isEmpty()||json.charAt(0)!=shape)return false;
@@ -75,8 +76,10 @@ final class BackupFiles extends Ui {
             String key=keys.next();Object value=values.opt(key);char type=BackupRules.type(key);
             if(type=='b')editor.putBoolean(key,(Boolean)value);
             else if(type=='i')editor.putInt(key,(Integer)value);
-            else if(type=='s')editor.putString(key,(String)value);
+            else if(type=='s'){String text=BackupRules.restoreValue(key,(String)value);if(text!=null)editor.putString(key,text);}
         }
+        // The restored grid has no widgets; the current grid's widget ids would otherwise stay bound with nothing showing them.
+        if(values.has("home_grid"))activity.gridHome.releaseWidgetsForRestore();
         editor.putLong("reset_epoch",System.currentTimeMillis()).apply();
         toast("Backup dipulihkan");activity.recreate();
     }

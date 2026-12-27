@@ -38,6 +38,7 @@ final class HomePages {
         int row(float y){return HomeGridLayout.cellAt(y-getPaddingTop(),areaHeight(),rows);}
         /** Faint marks in free cells while editing or dragging; used is indexed y*columns+x. */
         void setMarks(boolean show,Drawable drawable,int size,boolean[] occupied){
+            if(!show&&!marks)return;
             marks=show;mark=drawable;markSize=size;used=occupied==null?new boolean[0]:occupied;invalidate();
         }
         void setHighlight(int x,int y,int spanX,int spanY,int kind){

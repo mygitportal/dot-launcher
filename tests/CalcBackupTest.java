@@ -17,6 +17,28 @@ public final class CalcBackupTest {
         check(BackupRules.shallow("['[[[[[[[[[[[[']"),"single quoted text ignored");
         check(!BackupRules.shallow("/*\"*/[[[[[[[[[[[[")&&!BackupRules.shallow(null)&&!BackupRules.shallow("[\"open"),"comments and broken text rejected");
         check(BackupRules.shape("favorites")=='['&&BackupRules.shape("dock_folders")=='{'&&BackupRules.shape("icon_pack")==0,"shapes");
+        homeGrid();
         System.out.println("CalcBackup: "+n+" checks passed");
+    }
+
+    /** The grid Home is backed up as text that must parse; a restore brings it back without widgets. */
+    private static void homeGrid(){
+        check(BackupRules.type("home_layout")=='i'&&BackupRules.type("home_grid")=='s'&&BackupRules.shape("home_grid")==0,"grid settings are backed up");
+        HomeGrid g=new HomeGrid(5,6);g.addPage();g.addPage();
+        g.place(HomeGrid.clock(5,2),0,0,0);g.place(HomeGrid.widget(41,5,2),0,0,2);g.place(HomeGrid.app("com.a/.A"),0,0,4);
+        g.place(HomeGrid.widget(42,4,4),1,0,0);
+        g.place(HomeGrid.folder("home:1","Kerja",java.util.Arrays.asList("com.b/.B","com.c/.C")),2,1,1);g.place(HomeGrid.recents(5,1),2,0,5);
+        String text=g.serialize();
+        check(BackupRules.readable("home_grid",text)&&BackupRules.readable("favorites","[]")&&BackupRules.readable("icon_pack","x"),"readable values");
+        for(String bad:new String[]{"","garbage","dot-home 2 4 6 1","[]"})check(!BackupRules.readable("home_grid",bad),"unreadable grid rejected: "+bad);
+        String restored=BackupRules.restoreValue("home_grid",text);HomeGrid back=HomeGrid.parse(restored);
+        check(back!=null&&back.columns()==5&&back.rows()==6,"restored grid keeps its size");
+        boolean widgets=false;for(HomeGrid.Item i:back.items())widgets|=i.kind==HomeGrid.WIDGET;
+        check(!widgets&&back.items().size()==4,"widgets stripped, everything else kept");
+        check(back.pages()==2&&back.block(HomeGrid.CLOCK)!=null&&back.find("com.a/.A").page()==0&&back.find("com.c/.C").page()==1&&back.block(HomeGrid.RECENTS).page()==1,"a page left empty by its widget goes, later pages move up");
+        check(back.cellAt(0,0,2)==null&&back.cellAt(0,0,0).kind==HomeGrid.CLOCK,"widget cells are free again");
+        check(BackupRules.restoreValue("home_grid","nonsense")==null&&BackupRules.restoreValue("favorites","[\"a\"]").equals("[\"a\"]"),"other text passes through");
+        check(BackupRules.restoreValue("home_grid",restored).equals(restored),"restoring twice changes nothing");
+        n+=HomeGridTest.valid(back,"restored grid");
     }
 }
