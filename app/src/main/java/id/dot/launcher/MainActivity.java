@@ -131,8 +131,15 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);latest=new WeakReference<>(this);if(b!=null)gridHome.page=b.getInt("home_page",0);
-        try { initialize();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(catalog.profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
+        try { initialize();registerBack();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(catalog.profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
     }
+    /** API 33+: the manifest opts in to OnBackInvokedCallback, so Back arrives through BackNavigation, not onBackPressed. */
+    BackNavigation backNavigation;
+    private void registerBack(){
+        if(Build.VERSION.SDK_INT<33)return;
+        try{backNavigation=BackNavigation.register(this);}catch(RuntimeException|LinkageError e){android.util.Log.w("DotLauncher","Back callback unavailable",e);}
+    }
+    private void unregisterBack(){BackNavigation back=backNavigation;backNavigation=null;if(back!=null)back.unregister();}
     private void initialize(){
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
         prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);
@@ -184,7 +191,7 @@ public class MainActivity extends Activity {
         }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Package receiver unavailable; resume TTL remains enabled",ex);}
     }
     void showFailure(Throwable ex){
-        startupFailed=true;
+        startupFailed=true;unregisterBack();
         android.util.Log.e("DotLauncher","Launcher failed",ex);
         String message=android.util.Log.getStackTraceString(ex);
         try{getSharedPreferences("dot_home",MODE_PRIVATE).edit().putString("last_error",message).apply();}catch(Exception ignored){}
@@ -228,9 +235,26 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}gridHome.leaveEdit();if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
-    @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();diagnostics.stopFrameCapture(false);super.onDestroy();}
+    @Override protected void onDestroy(){unregisterBack();if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();diagnostics.stopFrameCapture(false);super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("home_page",gridHome.page);}
-    @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){settingsScreen.backSettings();}else if(drawer)homeScreen.showHome();else if(gridHome.editing())gridHome.exitEdit();else if(dockEdit)dockBar.setDockEdit(false);else if(!isDefault())finish();}
+    /** API < 33. With the manifest opt-in, API 33+ sends Back to BackNavigation instead. */
+    @Override public void onBackPressed(){backInvoked();}
+    /** A Back without a preview, or the commit of one: a touch still down ends first when Back changes something. */
+    void backInvoked(){if(!startupFailed&&BackProgress.changesState(backTarget()))gestures.yieldToBack();handleBack();}
+    /** Where Back goes now; see BackProgress.target. */
+    int backTarget(){return BackProgress.target(startupFailed,activeDockDrag!=null,settingsOpen,settingsPage,settingsFromDrawer,drawer,gridHome.editing(),dockEdit,this::isDefault);}
+    /** What onBackPressed did, in the same order; a running drag and drop now waits (BackProgress.BUSY). */
+    void handleBack(){
+        switch(backTarget()){
+            case BackProgress.SYSTEM:super.onBackPressed();break;
+            case BackProgress.SETTINGS_PAGE:case BackProgress.SETTINGS_TO_DRAWER:case BackProgress.SETTINGS_TO_HOME:settingsScreen.backSettings();break;
+            case BackProgress.DRAWER_TO_HOME:homeScreen.showHome();break;
+            case BackProgress.EXIT_GRID_EDIT:gridHome.exitEdit();break;
+            case BackProgress.EXIT_DOCK_EDIT:dockBar.setDockEdit(false);break;
+            case BackProgress.FINISH:finish();break;
+            default:break;
+        }
+    }
     Dialog activeSheet;
     void activateScreen(LinearLayout next,boolean isDrawer){
         if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}if(isDrawer||rendersSettings)gridHome.leaveEdit();resetMotion(screen);resetMotion(drawerPage);

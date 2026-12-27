@@ -5,10 +5,14 @@ import android.view.*;
 /** Touch handling for Home and the Drawer: open and close swipes, tab swipes, dock swipe-up actions and drag starts. */
 final class Gestures extends Ui {
     Gestures(MainActivity activity){super(activity);}
+    /** How long the refresh-rate boost outlasts a touch; BackNavigation uses it after a back gesture. */
+    static final long RELAX_DELAY_MS=1500;
     private int gestureDirection;private VelocityTracker gestureVelocity;
     private final int[] touchLocation=new int[2];
     private float downX, downY;
     private long downTime;
+    /** A finger is down; yielded: Back took over this touch, so the rest of it passes through untouched. */
+    private boolean touching,yielded;
     private boolean eligibleGesture(MotionEvent e){
         if(activity.startupFailed||activity.settingsOpen||!activity.visible||activity.screen==null)return false;
         if(activity.drawer){
@@ -45,11 +49,25 @@ final class Gestures extends Ui {
         MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
         activity.dotSuperDispatchTouchEvent(cancel);cancel.recycle();
     }
+    /**
+     * Back takes over while a finger is down: a back gesture started (Android 15+ keeps sending its moves to the window,
+     * where DecorView reads the progress), or a back key changes the screen. The touch ends here as a cancel would end it
+     * (swipes settle, a held icon drops, a resize handle saves) and the rest of it passes through untouched.
+     */
+    void yieldToBack(){
+        if(!touching||yielded)return;
+        MotionEvent cancel=MotionEvent.obtain(downTime,android.os.SystemClock.uptimeMillis(),MotionEvent.ACTION_CANCEL,downX,downY,0);
+        cancel.setSource(InputDevice.SOURCE_TOUCHSCREEN);dispatchTouchEvent(cancel);cancel.recycle();
+        touching=true;yielded=true;
+    }
     /** MainActivity.dispatchTouchEvent hands every event to this method. */
     boolean dispatchTouchEvent(MotionEvent e){
         final int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);float rate=activity.smoothRate();if(rate>0)activity.applyRefreshRate(rate);}
-        else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,1500);}
+        else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,RELAX_DELAY_MS);}
+        if(action==MotionEvent.ACTION_DOWN){touching=true;yielded=false;}
+        else if(yielded){if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){touching=false;yielded=false;}return activity.dotSuperDispatchTouchEvent(e);}
+        else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)touching=false;
         if(action==MotionEvent.ACTION_DOWN){
             activity.diagnostics.stopIdleTest(true);
             if(activity.activeDockDrag!=null){activity.dockBar.highlightDock(-1);activity.activeDockDrag=null;}
