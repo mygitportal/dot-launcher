@@ -16,6 +16,28 @@ public final class ThemePacksTest {
         check(p.palette==palette&&p.clock==clock&&p.backdrop==backdrop&&p.decor==decor&&p.glass==glass&&p.transparency==transparency&&p.motion==motion,"values of "+id);
         check(p.description!=null&&!p.description.trim().isEmpty()&&p.description.indexOf('\n')<0,"one-line description of "+id);
     }
+    private static int number(Map<String,Object> prefs,String key,int absent){Object v=prefs.get(key);return v instanceof Integer?(Integer)v:absent;}
+    /** The look in effect from raw prefs without a photo, as MainActivity.readLook and the derived defaults resolve it. */
+    private static int[] look(Map<String,Object> prefs){
+        int palette=LauncherPalette.migrate(number(prefs,"theme_mode",-1),false);
+        return new int[]{palette,ClockStyle.resolve(number(prefs,"clock_style",-1),palette==LauncherPalette.MONO,LauncherPalette.cosmic(palette)),
+            WallpaperPolicy.backdrop(number(prefs,"backdrop_mode",-1),false,palette),Decor.resolve(number(prefs,"decor",-1),palette),
+            Boolean.TRUE.equals(prefs.get("dock_glass"))?1:0,Math.max(0,Math.min(100,number(prefs,"dock_transparency",0))),MotionStyle.sanitize(number(prefs,"motion_style",-1))};
+    }
+    private static ThemePacks.Pack active(Map<String,Object> prefs){int[] v=look(prefs);return ThemePacks.match(v[0],v[1],v[2],v[3],v[4]==1,v[5],v[6]);}
+    /** ThemePackSettings.apply on a map of raw prefs. */
+    private static void applyPack(Map<String,Object> prefs,ThemePacks.Pack pack){
+        Object[] before=new Object[ThemePacks.KEYS.length],values=pack.values();
+        for(int i=0;i<before.length;i++)before[i]=prefs.get(ThemePacks.KEYS[i]);
+        prefs.put("pack_undo",ThemePacks.undoAfterApply(pack,active(prefs),(String)prefs.get("pack_undo"),before));
+        for(int i=0;i<values.length;i++)prefs.put(ThemePacks.KEYS[i],values[i]);
+    }
+    /** ThemePackSettings.undo on a map of raw prefs. */
+    private static void undo(Map<String,Object> prefs){
+        ThemePacks.Undo snapshot=ThemePacks.parseUndo((String)prefs.remove("pack_undo"));
+        check(snapshot!=null,"a snapshot to undo");
+        for(int i=0;i<ThemePacks.KEYS.length;i++){if(snapshot.values[i]==null)prefs.remove(ThemePacks.KEYS[i]);else prefs.put(ThemePacks.KEYS[i],snapshot.values[i]);}
+    }
     public static void main(String[] args)throws Exception{
         int sky=WallpaperPolicy.BACKDROP_SKY,theme=WallpaperPolicy.BACKDROP_THEME,cosmic=Decor.COSMIC,plain=Decor.PLAIN;
         // The table, in order.
@@ -85,6 +107,30 @@ public final class ThemePacksTest {
                 "1|kosmos|Kosmos|i|-|i1|-|b0|i0|-","1|kosmos|Kosmos|ix|-|i1|-|b0|i0|-","1|kosmos|Kosmos|4|-|i1|-|b0|i0|-","1|kosmos|Kosmos|i4|-|i1|-|b2|i0|-"})
             check(ThemePacks.parseUndo(bad)==null,"unreadable snapshot: "+bad);
         check(BackupRules.type("pack_undo")==0,"the snapshot is never backed up");
+
+        // Undo keeps the user's own look: a new snapshot only from a look that is no pack, or when there is none.
+        ThemePacks.Pack nebula=ThemePacks.byId("nebula"),mars=ThemePacks.byId("mars"),midnight=ThemePacks.byId("midnight");
+        String own=ThemePacks.undoText(kosmos,before);
+        check(ThemePacks.undoAfterApply(nebula,null,null,all).equals(ThemePacks.undoText(nebula,all)),"Kustom, no snapshot: new");
+        check(ThemePacks.undoAfterApply(nebula,null,own,all).equals(ThemePacks.undoText(nebula,all)),"Kustom with a snapshot: new, the look now is the user's");
+        check(ThemePacks.undoAfterApply(nebula,midnight,null,none).equals(ThemePacks.undoText(nebula,none)),"a pack look, no snapshot: new");
+        check(ThemePacks.undoAfterApply(nebula,kosmos,own,all)==own,"a pack look with a snapshot: kept");
+        check(ThemePacks.undoAfterApply(nebula,kosmos,"garbage",all).equals(ThemePacks.undoText(nebula,all)),"an unreadable snapshot is replaced");
+        // Trying packs in a row and undoing returns to the look from before the first one.
+        Map<String,Object> prefs=new HashMap<>();
+        applyPack(prefs,kosmos);applyPack(prefs,nebula);applyPack(prefs,mars);
+        undo(prefs);
+        check(active(prefs)==midnight&&!prefs.containsKey("pack_undo"),"default Midnight, three packs, undo: Midnight");
+        for(String key:ThemePacks.KEYS)check(!prefs.containsKey(key),"back to the derived "+key);
+        prefs.put("theme_mode",LauncherPalette.FOREST);prefs.put("clock_style",ClockStyle.STACKED);
+        int[] mine=look(prefs);
+        applyPack(prefs,kosmos);applyPack(prefs,midnight);undo(prefs);
+        check(java.util.Arrays.equals(look(prefs),mine)&&prefs.get("clock_style").equals(ClockStyle.STACKED),"a custom look survives two packs");
+        // A look changed after a pack is the user's own again: the next pack snapshots it.
+        applyPack(prefs,kosmos);prefs.put("clock_style",ClockStyle.ANALOG);int[] tuned=look(prefs);
+        check(active(prefs)==null,"a pack with its clock changed is Kustom");
+        applyPack(prefs,nebula);undo(prefs);
+        check(java.util.Arrays.equals(look(prefs),tuned),"undo returns to the tuned look, not to the pack or the older one");
         for(int i=0;i<ThemePacks.KEYS.length;i++)check(BackupRules.type(ThemePacks.KEYS[i])==(i==ThemePacks.GLASS?'b':'i'),"a backup carries "+ThemePacks.KEYS[i]+" with its type");
         String backupCode=read("app/src/main/java/id/dot/launcher/BackupFiles.java");
         check(backupCode.contains("editor.remove(\"pack_undo\");"),"a restore drops the snapshot");
@@ -100,7 +146,8 @@ public final class ThemePacksTest {
         check(written.equals(expected),"apply writes "+written);
         check(!ui.contains("delete(")&&!ui.contains("removeWallpaper"),"a pack keeps the photo file");
         check(ui.contains("if(value==null)edit.remove(key)")&&ui.contains("remove(\"pack_undo\")"),"undo removes absent keys and the snapshot");
-        check(ui.contains("\"Foto wallpaper Anda tidak dihapus.\"")&&ui.contains("\"Kustom · tema, jam atau latar sudah diubah\"")&&ui.contains("\"Kembalikan sebelum \"")&&ui.contains("\", dipakai\""),"sheet and card texts");
+        check(ui.contains("\"Foto wallpaper Anda tidak dihapus.\"")&&ui.contains("\"Kustom · tema, jam atau latar sudah diubah\"")&&ui.contains("settingRow(group,\"Kembalikan tampilan sebelumnya\",")&&ui.contains("\", dipakai\""),"sheet and card texts");
+        check(ui.contains("ThemePacks.undoAfterApply(pack,active(),kept instanceof String?(String)kept:null,before)"),"apply keeps a snapshot of the user's own look");
 
         // Tampilan: PAKET TEMA first, then WARNA, LATAR, HIASAN, ICON PACK and GERAKAN; the old titles are gone.
         String settings=read("app/src/main/java/id/dot/launcher/SettingsScreen.java");

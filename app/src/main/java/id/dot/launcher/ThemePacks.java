@@ -65,6 +65,14 @@ final class ThemePacks {
         }
         return b.toString();
     }
+    /**
+     * The pack_undo text after applying pack. A new snapshot of before (the seven raw prefs now) is taken only when the
+     * look in effect matches no pack (active null) or there is no readable snapshot; otherwise the kept one stays, so undo
+     * brings back the user's own look, not a pack, which is one tap away anyway.
+     */
+    static String undoAfterApply(Pack pack,Pack active,String kept,Object[] before){
+        return active!=null&&parseUndo(kept)!=null?kept:undoText(pack,before);
+    }
     /** The snapshot in text, or null when it is missing or unreadable; then there is nothing to undo. */
     static Undo parseUndo(String text){
         if(text==null)return null;

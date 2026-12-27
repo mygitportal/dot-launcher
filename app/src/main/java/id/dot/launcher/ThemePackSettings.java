@@ -65,7 +65,7 @@ final class ThemePackSettings extends Ui {
         scroll.setOnScrollChangeListener((v,x,y,ox,oy)->rowScroll=x);
         if(active==null){TextView custom=text("Kustom · tema, jam atau latar sudah diubah",13,MUTE,false);custom.setPadding(dp(2),dp(6),dp(2),dp(4));group.addView(custom,lp(MATCH,WRAP));}
         ThemePacks.Undo undo=snapshot();
-        if(undo!=null)settingRow(group,"Kembalikan sebelum "+undo.name,"Warna, jam, latar, Dock, hiasan dan gerak seperti sebelumnya",this::undo);
+        if(undo!=null)settingRow(group,"Kembalikan tampilan sebelumnya","Warna, jam, latar, Dock, hiasan dan gerak seperti sebelumnya",this::undo);
     }
 
     /** A larger preview, what the pack is and what it changes, and Pakai. */
@@ -90,12 +90,16 @@ final class ThemePackSettings extends Ui {
         sheet("Paket "+pack.name,scroll,false);
     }
 
-    /** Saves what the seven prefs hold now (present or absent) as the one undo snapshot, then writes the pack. */
+    /**
+     * Writes the pack. The one undo snapshot keeps the user's own look: what the seven prefs hold now (present or absent)
+     * is saved only when that look matches no pack or there is no snapshot yet (ThemePacks.undoAfterApply).
+     */
     void apply(ThemePacks.Pack pack){
         if(activity.startupFailed)return;
         Map<String,?> all=activity.prefs.getAll();Object[] before=new Object[ThemePacks.KEYS.length];
         for(int i=0;i<before.length;i++)before[i]=all.get(ThemePacks.KEYS[i]);
-        activity.prefs.edit().putString("pack_undo",ThemePacks.undoText(pack,before))
+        Object kept=all.get("pack_undo");
+        activity.prefs.edit().putString("pack_undo",ThemePacks.undoAfterApply(pack,active(),kept instanceof String?(String)kept:null,before))
             .putInt("theme_mode",pack.palette).putInt("clock_style",pack.clock).putInt("backdrop_mode",pack.backdrop).putInt("decor",pack.decor)
             .putBoolean("dock_glass",pack.glass).putInt("dock_transparency",pack.transparency).putInt("motion_style",pack.motion).apply();
         Wallpapers.latarChanged();changed();toast("Paket "+pack.name+" dipakai");
