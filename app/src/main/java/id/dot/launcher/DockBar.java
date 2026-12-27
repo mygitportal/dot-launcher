@@ -152,10 +152,15 @@ final class DockBar extends Ui {
             if(rawX>=slotPos[0]&&rawX<slotPos[0]+slot.getWidth()&&rawY>=slotPos[1]&&rawY<slotPos[1]+slot.getHeight())return i;}
         return -1;
     }
-    void highlightDock(int index){
+    void highlightDock(int index){highlightDock(index,-1);}
+    /**
+     * Highlights the slot at index (-1: none) with a HOVER tick, except on quiet: the dragged entry's own slot, where a
+     * drop changes nothing. So the first drag move after the long press, still over that slot, does not tick.
+     */
+    private void highlightDock(int index,int quiet){
         if(activity.highlightedDockSlot==index)return;
         if(activity.highlightedDockSlot>=0&&activity.highlightedDockSlot<activity.dockSlotViews.size()){activity.dockSlotViews.get(activity.highlightedDockSlot).setBackground(null);scaleTo(slotIcon(activity.highlightedDockSlot),1f);}
-        activity.highlightedDockSlot=index;if(index>=0&&index<activity.dockSlotViews.size()){GradientDrawable highlight=rounded(0x337C94B8,R_MD);highlight.setStroke(dp(1),accent());activity.dockSlotViews.get(index).setBackground(highlight);scaleTo(slotIcon(index),1.18f);haptic(activity.dockSlotViews.get(index),Haptics.HOVER);}
+        activity.highlightedDockSlot=index;if(index>=0&&index<activity.dockSlotViews.size()){GradientDrawable highlight=rounded(0x337C94B8,R_MD);highlight.setStroke(dp(1),accent());activity.dockSlotViews.get(index).setBackground(highlight);scaleTo(slotIcon(index),1.18f);if(index!=quiet)haptic(activity.dockSlotViews.get(index),Haptics.HOVER);}
     }
     View liftView(View source){return source!=null&&source.getTag() instanceof Tile?((Tile)source.getTag()).icon:source;}
     void clearHeld(){if(activity.heldDrawerSource!=null)scaleTo(liftView(activity.heldDrawerSource),1f);activity.heldDrawerApp=null;activity.heldDockEntry=null;activity.heldDrawerSource=null;activity.drawerTouchDown=false;activity.homeDockTouchDown=false;activity.dragAttempted=false;activity.heldHomeItem=null;activity.homeGridTouchDown=false;}
@@ -196,7 +201,7 @@ final class DockBar extends Ui {
         if(!(token instanceof DockDrag)||token!=activity.activeDockDrag)return false;DockDrag drag=(DockDrag)token;
         switch(event.getAction()){
             case DragEvent.ACTION_DRAG_STARTED:return true;
-            case DragEvent.ACTION_DRAG_LOCATION:highlightDock(dockSlotAt(event.getX(),event.getY()));return true;
+            case DragEvent.ACTION_DRAG_LOCATION:highlightDock(dockSlotAt(event.getX(),event.getY()),activity.homeDock.indexOf(drag.key));return true;
             case DragEvent.ACTION_DRAG_EXITED:highlightDock(-1);return true;
             case DragEvent.ACTION_DROP:
                 int slot=dockSlotAt(event.getX(),event.getY());App app=activity.find(drag.key);highlightDock(-1);
