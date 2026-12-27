@@ -326,6 +326,16 @@ public final class PhotoPaletteTest {
         check(row.contains("if(colors!=null)press(row,R_SM,()->selectTheme(value));")&&row.contains("row.setEnabled(false);"),"selectable only with a palette");
         String page=method(settings,"private void tampilan(LinearLayout body){");
         check(page.indexOf("photoRow(themes);")>page.indexOf("settingsCard(body,\"WARNA\")")&&page.indexOf("photoRow(themes);")<page.indexOf("settingsCard(body,\"LATAR\")"),"Dari foto ends the WARNA card");
+        // Dari foto dialogs: the controls that would show the borrowed style's accent take the photo's; other palettes keep their style.
+        String uiCode=read("app/src/main/java/id/dot/launcher/Ui.java");
+        String style=method(uiCode,"private void styleDialog(AlertDialog d){");
+        check(style.contains("if(activity.themeMode==LauncherPalette.PHOTO&&w!=null)tintControls(w.getDecorView());"),"only Dari foto dialogs are tinted");
+        String tint=method(uiCode,"private void tintControls(View v){");
+        check(tint.contains("c.setCheckMarkTintList(checkedTint());")&&tint.contains("v instanceof CompoundButton&&!(v instanceof Switch)")&&tint.contains("b.setButtonTintList(checkedTint());")&&tint.contains("tintField((EditText)v);"),"check marks, radio buttons, check boxes and text fields");
+        check(tint.contains("if(c.getCheckMarkTintList()==null)")&&tint.contains("if(b.getButtonTintList()==null)"),"a control tinted by Dot keeps its tint");
+        check(tint.contains("group instanceof AbsListView)group.setOnHierarchyChangeListener(")&&tint.contains("public void onChildViewAdded(View parent,View child){tintControls(child);}"),"list rows made while scrolling are tinted too");
+        String field=method(uiCode,"private void tintField(EditText field){");
+        check(field.contains("setBackgroundTintList(")&&field.contains("if(android.os.Build.VERSION.SDK_INT<29)return;")&&field.contains("field.setTextCursorDrawable(cursor);")&&field.contains("field.setTextSelectHandle(handle);")&&field.contains("field.setTextSelectHandleLeft(left);")&&field.contains("field.setTextSelectHandleRight(right);"),"the underline, and from API 29 the cursor and its handles");
         String backups=read("app/src/main/java/id/dot/launcher/BackupFiles.java");
         check(backups.contains("if(type=='s'&&!BackupRules.readable(key,(String)value))return false;"),"the backup check reads every text setting, the photo palette included");
     }

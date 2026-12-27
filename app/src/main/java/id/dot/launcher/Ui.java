@@ -89,6 +89,36 @@ class Ui {
     private void styleDialog(AlertDialog d){
         Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(card(),R_LG),dp(16)));
         for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){Button b=d.getButton(which);if(b!=null)b.setTextColor(accent());}
+        // Dari foto borrows the fixed style nearest in hue; the controls that would show that style's accent get the photo's.
+        if(activity.themeMode==LauncherPalette.PHOTO&&w!=null)tintControls(w.getDecorView());
+    }
+    /**
+     * Dari foto dialogs: list check marks, radio buttons, check boxes and text fields in the photo accent, unchecked in its
+     * secondary colour. A control with a tint of its own keeps it. A list tints the rows it adds while it scrolls.
+     */
+    private void tintControls(View v){
+        if(v instanceof CheckedTextView){CheckedTextView c=(CheckedTextView)v;if(c.getCheckMarkTintList()==null)c.setCheckMarkTintList(checkedTint());}
+        else if(v instanceof CompoundButton&&!(v instanceof Switch)){CompoundButton b=(CompoundButton)v;if(b.getButtonTintList()==null)b.setButtonTintList(checkedTint());}
+        else if(v instanceof EditText)tintField((EditText)v);
+        if(!(v instanceof ViewGroup))return;
+        ViewGroup group=(ViewGroup)v;
+        if(group instanceof AbsListView)group.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener(){
+            @Override public void onChildViewAdded(View parent,View child){tintControls(child);}
+            @Override public void onChildViewRemoved(View parent,View child){}
+        });
+        for(int i=0;i<group.getChildCount();i++)tintControls(group.getChildAt(i));
+    }
+    private ColorStateList checkedTint(){return new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent(),secondary()});}
+    /** The underline in the accent while focused, the cursor, its handles (API 29+) and the selection in the accent. */
+    private void tintField(EditText field){
+        int accent=accent();
+        if(field.getBackgroundTintList()==null)field.setBackgroundTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_focused},new int[]{android.R.attr.state_pressed},new int[]{}},new int[]{accent,accent,secondary()}));
+        field.setHighlightColor((accent&0xFFFFFF)|0x66000000);
+        if(android.os.Build.VERSION.SDK_INT<29)return;
+        Drawable cursor=field.getTextCursorDrawable();if(cursor!=null){cursor=cursor.mutate();cursor.setTint(accent);field.setTextCursorDrawable(cursor);}
+        Drawable handle=field.getTextSelectHandle();if(handle!=null){handle=handle.mutate();handle.setTint(accent);field.setTextSelectHandle(handle);}
+        Drawable left=field.getTextSelectHandleLeft();if(left!=null){left=left.mutate();left.setTint(accent);field.setTextSelectHandleLeft(left);}
+        Drawable right=field.getTextSelectHandleRight();if(right!=null){right=right.mutate();right.setTint(accent);field.setTextSelectHandleRight(right);}
     }
     /** Animates with a spring; velocity carries the gesture speed into the motion. Gaya gerak adjusts the spring. */
     final ViewPropertyAnimator spring(View v,float damping,float stiffness,float velocity){
