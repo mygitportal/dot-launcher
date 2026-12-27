@@ -22,6 +22,11 @@ import static id.dot.launcher.MainActivity.REQ_WIDGET_CONFIG;
 /** The Home widget: provider picker, binding, configuration and display. */
 final class Widgets extends Ui {
     Widgets(MainActivity activity){super(activity);}
+    /** Dot's widget host. forgetViews() unregisters every view created so far, so views nobody shows stop applying updates. */
+    static final class Host extends AppWidgetHost {
+        Host(Context context,int hostId){super(context,hostId);}
+        void forgetViews(){clearViews();}
+    }
     private AppWidgetHostView widgetView;
     private Bundle widgetOptions(){
         Bundle opts=new Bundle();int width=(int)(activity.getResources().getDisplayMetrics().widthPixels/activity.getResources().getDisplayMetrics().density)-48;

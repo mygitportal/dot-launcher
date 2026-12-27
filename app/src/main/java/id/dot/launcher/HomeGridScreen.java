@@ -31,9 +31,20 @@ final class HomeGridScreen extends Ui {
     private String layoutSignature="";
     private final HashMap<Integer,AppWidgetHostView> widgetViews=new HashMap<>();
     private final HashMap<Integer,Long> widgetSizes=new HashMap<>();
+    /**
+     * Provider info per widget id (null for a widget without a provider) and its label, read once instead of over binder for
+     * every accessibility query; package broadcasts (iconGeneration) clear them. The primary-profile provider package of
+     * each widget outlives them, so an uninstall can still be matched after the system has deleted the widget.
+     */
+    private final HashMap<Integer,AppWidgetProviderInfo> providers=new HashMap<>();
+    private final HashMap<Integer,String> widgetLabels=new HashMap<>(),widgetPackages=new HashMap<>();
+    private int providerGeneration;
     private final int[] at=new int[2],childAt=new int[2];
     private boolean swiping,settling,editing,dragging;private int settleTarget=-1;private float swipeBase;
     private Drawable mark;private View dimmed;private HomeGrid.Item resizing;
+    /** A widget bound before Home was laid out, placed once the cell size is known; -1 when none. */
+    private int deferredWidget=-1;
+    private final Runnable placeDeferred=()->{int id=deferredWidget;if(id>=0&&!activity.isDestroyed()&&measuredCell()!=null){deferredWidget=-1;placeWidget(id);}};
 
     boolean active(){return activity.homeLayout==GRID&&!activity.startupFailed;}
     static int sanitize(int layout){return layout==KLASIK?KLASIK:GRID;}
@@ -57,6 +68,8 @@ final class HomeGridScreen extends Ui {
             if(changed)save();
         }
         page=Math.max(0,Math.min(grid.pages()-1,page));
+        // Each widget's provider package is known before an uninstall can delete the widget.
+        for(HomeGrid.Item i:grid.items())if(i.kind==HomeGrid.WIDGET)providerInfo(i.widgetId);
         return grid;
     }
     /** Today's Home as a grid: favorites not hidden and not in the Dock (Klasik hid those too), clock, widget and recents. */
@@ -79,7 +92,8 @@ final class HomeGridScreen extends Ui {
     void setLayout(int layout){
         int next=sanitize(layout);if(next==activity.homeLayout)return;
         leaveEdit();activity.homeLayout=next;activity.prefs.edit().putInt("home_layout",next).apply();
-        // A widget id may be shown by both layouts; the next view created for it is the one that receives updates.
+        // The hidden layout's widget views stop receiving updates; the next render creates views for the shown one.
+        if(activity.widgetHost!=null)activity.widgetHost.forgetViews();
         activity.widgets.forgetView();widgetViews.clear();widgetSizes.clear();
         if(next==GRID)model();
         activity.invalidateHome();
@@ -168,7 +182,7 @@ final class HomeGridScreen extends Ui {
             }
         });
         homeContent.addView(dots,lp(MATCH,18));
-        frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)placePages();});
+        frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)placePages();if(deferredWidget>=0)activity.mainHandler.post(placeDeferred);});
         // Empty Home enters edit mode; the wordmark keeps its Settings long press.
         homeContent.setOnLongClickListener(this::emptyLongPress);activity.screen.setOnLongClickListener(this::emptyLongPress);
         layoutSignature="";page=Math.max(0,Math.min(g.pages()-1,page));mark=null;
@@ -481,27 +495,25 @@ final class HomeGridScreen extends Ui {
     List<String> appKeys(){return grid==null?Collections.<String>emptyList():grid.allApps();}
     void removeApp(String key){if(grid!=null&&grid.removeApp(key)){if(!editing)compact();save();}}
     /**
-     * An uninstalled package leaves Home: its primary-profile apps go, and its widgets rebuild as unavailable cards.
-     * With the grid not loaded (Klasik) the stored grid is cleaned too, so switching to it later shows no gaps.
+     * An uninstalled package leaves Home: its primary-profile apps and the widgets it provided go (the system deletes those
+     * widgets; a provider that is missing while its package stays keeps its unavailable card). With the grid not loaded
+     * (Klasik) the stored grid is cleaned too, so switching to it later shows no gaps.
      */
     void removePackage(String pkg){
         if(pkg==null)return;
-        java.util.function.Predicate<String> ofPackage=key->{
-            if(ProfileKey.additional(key))return false;
-            android.content.ComponentName c=android.content.ComponentName.unflattenFromString(ProfileKey.component(key));
-            return c!=null&&pkg.equals(c.getPackageName());
-        };
+        java.util.function.Predicate<String> ofPackage=key->!ProfileKey.additional(key)&&pkg.equals(HomeGrid.packageOf(key));
         if(grid==null){
             HomeGrid stored=null;
             try{stored=HomeGrid.parse(activity.prefs.getString("home_grid",null));}catch(ClassCastException ignored){}
-            if(stored!=null&&stored.removeApps(ofPackage)>0){stored.dropEmptyPages();activity.prefs.edit().putString("home_grid",stored.serialize()).apply();}
+            if(stored==null)return;
+            boolean changed=stored.removeApps(ofPackage)>0;
+            for(HomeGrid.Item i:stored.items())if(i.kind==HomeGrid.WIDGET&&pkg.equals(widgetPackage(i.widgetId))){stored.remove(i);forgetWidget(i.widgetId);changed=true;}
+            if(changed){stored.dropEmptyPages();activity.prefs.edit().putString("home_grid",stored.serialize()).apply();}
             return;
         }
-        for(Iterator<Map.Entry<Integer,AppWidgetHostView>> it=widgetViews.entrySet().iterator();it.hasNext();){
-            AppWidgetProviderInfo info=it.next().getValue().getAppWidgetInfo();
-            if(info!=null&&info.provider!=null&&pkg.equals(info.provider.getPackageName()))it.remove();
-        }
-        if(grid.removeApps(ofPackage)>0){if(!editing)grid.dropEmptyPages();save();}
+        boolean changed=grid.removeApps(ofPackage)>0;
+        for(HomeGrid.Item i:grid.items())if(i.kind==HomeGrid.WIDGET&&pkg.equals(widgetPackage(i.widgetId))){grid.remove(i);forgetWidget(i.widgetId);changed=true;}
+        if(changed){if(!editing)compact();save();}
     }
     /** A restore replaces home_grid without widgets; the current grid's widget ids are released first. */
     void releaseWidgetsForRestore(){
@@ -551,9 +563,13 @@ final class HomeGridScreen extends Ui {
         save();refresh();
     }
     private void releaseWidget(int id){
-        AppWidgetHostView view=widgetViews.remove(id);widgetSizes.remove(id);
-        if(view!=null&&view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
+        forgetWidget(id);
         if(id!=activity.widgetId&&activity.widgetHost!=null)try{activity.widgetHost.deleteAppWidgetId(id);}catch(RuntimeException ignored){}
+    }
+    /** Drops what Dot keeps for a widget that left Home; its id is left to the caller. */
+    private void forgetWidget(int id){
+        AppWidgetHostView view=widgetViews.remove(id);widgetSizes.remove(id);providers.remove(id);widgetLabels.remove(id);widgetPackages.remove(id);
+        if(view!=null&&view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
     }
 
     // Drag and drop support for HomeGridDrag.
@@ -905,16 +921,46 @@ final class HomeGridScreen extends Ui {
         lim[0]=Math.min(lim[0],item.spanX());lim[1]=Math.max(lim[1],item.spanX());lim[2]=Math.min(lim[2],item.spanY());lim[3]=Math.max(lim[3],item.spanY());
         return lim;
     }
+    /** The widget's provider, cached per id until the next package change; null when it has none. */
     private AppWidgetProviderInfo providerInfo(int id){
         if(!activity.widgetsReady)return null;
-        try{return activity.widgetManager.getAppWidgetInfo(id);}catch(RuntimeException e){return null;}
+        if(providerGeneration!=activity.iconGeneration){providerGeneration=activity.iconGeneration;providers.clear();widgetLabels.clear();}
+        if(providers.containsKey(id))return providers.get(id);
+        AppWidgetProviderInfo info;
+        try{info=activity.widgetManager.getAppWidgetInfo(id);}catch(RuntimeException e){return null;}
+        providers.put(id,info);
+        if(info!=null&&info.provider!=null&&android.os.Process.myUserHandle().equals(info.getProfile()))widgetPackages.put(id,info.provider.getPackageName());
+        return info;
+    }
+    /** The package of the widget's provider in this profile, as last known; null when unknown or in another profile. */
+    private String widgetPackage(int id){
+        if(!widgetPackages.containsKey(id))providerInfo(id);
+        return widgetPackages.get(id);
+    }
+    /** The provider's label for the widget, or null. */
+    private String widgetLabel(int id){
+        AppWidgetProviderInfo info=providerInfo(id);
+        if(info==null)return null;
+        if(!widgetLabels.containsKey(id)){
+            String label=null;
+            try{CharSequence l=info.loadLabel(activity.getPackageManager());if(l!=null&&l.length()>0)label=l.toString();}catch(RuntimeException ignored){}
+            widgetLabels.put(id,label);
+        }
+        return widgetLabels.get(id);
     }
     /** Cell size in dp: measured from the shown page, or estimated from the screen before Home has been laid out. */
     private float[] cellDp(){
-        float density=activity.getResources().getDisplayMetrics().density;
-        for(Page v:pages)if(v!=null&&v.areaWidth()>0&&v.areaHeight()>0)return new float[]{v.areaWidth()/density/grid.columns(),v.areaHeight()/density/grid.rows()};
+        float[] measured=measuredCell();
+        if(measured!=null)return measured;
         android.content.res.Configuration c=activity.getResources().getConfiguration();
         return new float[]{HomeGridLayout.estimateCellDp(c.screenWidthDp,32,grid.columns()),HomeGridLayout.estimateCellDp(c.screenHeightDp,330,grid.rows())};
+    }
+    /** Cell size in dp of a page that has been laid out, or null before the first layout. */
+    private float[] measuredCell(){
+        if(grid==null)return null;
+        float density=activity.getResources().getDisplayMetrics().density;
+        for(Page v:pages)if(v!=null&&v.areaWidth()>0&&v.areaHeight()>0)return new float[]{v.areaWidth()/density/grid.columns(),v.areaHeight()/density/grid.rows()};
+        return null;
     }
     /** Moves the item's view to its new cells without rebuilding it. */
     private void relayout(HomeGrid.Item item){
@@ -969,15 +1015,23 @@ final class HomeGridScreen extends Ui {
         if(!activity.widgetsReady){toast("Layanan widget tidak tersedia");return;}
         activity.widgets.selectWidget();
     }
-    /** A newly bound widget: its span comes from the provider's size and the cell size, bounded by the grid. */
+    /**
+     * A newly bound widget: its span comes from the provider's size and the measured cell size, bounded by the grid, and it
+     * goes to the current page when there is room. Before Home has been laid out (a configure activity that outlived Dot's
+     * process) it waits for the first layout, because an estimate would get the rows wrong.
+     */
     void placeWidget(int id){
         HomeGrid g=model();AppWidgetProviderInfo info=providerInfo(id);
         if(info==null){deleteWidgetId(id);toast("Widget tidak terikat.");return;}
-        float density=activity.getResources().getDisplayMetrics().density;float[] cell=cellDp();
+        float[] cell=measuredCell();
+        if(cell==null&&deferredWidget<0){deferredWidget=id;activity.homeScreen.showHome();return;}
+        // A second widget while one still waits takes the estimate rather than replacing the first.
+        if(cell==null)cell=cellDp();
+        float density=activity.getResources().getDisplayMetrics().density;
         int sx=HomeGridLayout.widgetSpan(Build.VERSION.SDK_INT>=31?info.targetCellWidth:0,Math.round(info.minWidth/density),cell[0],g.columns());
         int sy=HomeGridLayout.widgetSpan(Build.VERSION.SDK_INT>=31?info.targetCellHeight:0,Math.round(info.minHeight/density),cell[1],g.rows());
         HomeGrid.Item item=HomeGrid.widget(id,sx,sy);
-        if(item==null||!g.add(item)){deleteWidgetId(id);toast("Home penuh. Tidak ada tempat untuk widget ini.");return;}
+        if(item==null||!g.add(item,page)){deleteWidgetId(id);toast("Home penuh. Tidak ada tempat untuk widget ini.");return;}
         save();page=item.page();toast("Widget ditambahkan · halaman "+(item.page()+1));
         activity.homeScreen.showHome();
     }
@@ -1000,9 +1054,7 @@ final class HomeGridScreen extends Ui {
         return box;
     }
     private AppWidgetHostView hostView(int id){
-        if(!activity.widgetsReady)return null;
-        AppWidgetProviderInfo info;
-        try{info=activity.widgetManager.getAppWidgetInfo(id);}catch(RuntimeException e){return null;}
+        AppWidgetProviderInfo info=providerInfo(id);
         if(info==null)return null;
         AppWidgetHostView view=widgetViews.get(id);
         if(view==null||view.getAppWidgetId()!=id){
@@ -1021,6 +1073,10 @@ final class HomeGridScreen extends Ui {
         widgetSizes.put(id,packed);
         activity.mainHandler.post(()->{
             if(!activity.widgetsReady||activity.isDestroyed())return;
+            // The system broadcasts and stores every update, so a size it already has is not sent again (cold starts, layout switches).
+            Bundle current=null;
+            try{current=activity.widgetManager.getAppWidgetOptions(id);}catch(RuntimeException ignored){}
+            if(hasSize(current,w,h))return;
             Bundle options=new Bundle();
             options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,w);options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,w);
             options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,h);options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,h);
@@ -1028,6 +1084,15 @@ final class HomeGridScreen extends Ui {
             if(Build.VERSION.SDK_INT>=31){ArrayList<android.util.SizeF> sizes=new ArrayList<>();sizes.add(new android.util.SizeF(w,h));options.putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES,sizes);}
             try{activity.widgetManager.updateAppWidgetOptions(id,options);}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget options not updated",e);}
         });
+    }
+    /** Whether stored widget options already hold exactly what sizeWidget would send for w by h dp. */
+    private static boolean hasSize(Bundle o,int w,int h){
+        if(o==null||o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,-1)!=w||o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,-1)!=w
+            ||o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,-1)!=h||o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,-1)!=h
+            ||o.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,-1)!=AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)return false;
+        if(Build.VERSION.SDK_INT<31)return true;
+        ArrayList<android.util.SizeF> sizes=o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+        return sizes!=null&&sizes.size()==1&&new android.util.SizeF(w,h).equals(sizes.get(0));
     }
     private View clockCell(HomeGrid.Item item){
         HomePages.Fit fit=new HomePages.Fit(activity);

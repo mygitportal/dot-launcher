@@ -86,7 +86,7 @@ public class MainActivity extends Activity {
     int motionTransitions=0, motionSettles=0, gestureOpens=0,gestureCloses=0,tabSwipes=0;
     final LinkedHashSet<String> recent=new LinkedHashSet<>();
     final LinkedHashSet<String> hidden=new LinkedHashSet<>();
-    AppWidgetHost widgetHost; AppWidgetManager widgetManager;
+    Widgets.Host widgetHost; AppWidgetManager widgetManager;
     int widgetId=-1,pendingWidgetId=-1,widgetHeight=140;
     static final int REQ_WIDGET_BIND=71,REQ_WIDGET_CONFIG=72,HOST_ID=181;
     boolean widgetsReady=false;
@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
         homeDock.pruneOrphanFolders();
         try{JSONArray list=new JSONArray(prefs.getString("drawer_folders","[]"));for(int i=0;i<list.length();i++){JSONObject f=list.optJSONObject(i);if(f==null)continue;JSONArray members=f.optJSONArray("apps");if(members!=null)for(int j=0;j<members.length();j++)drawerFolders.add(f.optString("id",""),f.optString("name",""),members.optString(j,""));}}catch(JSONException ignored){}
         widgetId=prefs.getInt("widget_id",-1);pendingWidgetId=prefs.getInt("pending_widget",-1);widgetHeight=Math.min(260,Math.max(96,prefs.getInt("widget_height",140)));
-        try{widgetManager=AppWidgetManager.getInstance(this);widgetHost=new AppWidgetHost(this,HOST_ID);widgetsReady=widgetManager!=null;}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget service unavailable",e);}
+        try{widgetManager=AppWidgetManager.getInstance(this);widgetHost=new Widgets.Host(this,HOST_ID);widgetsReady=widgetManager!=null;}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget service unavailable",e);}
         // Fully opaque surface: never request wallpaper/translucent backing or a preview snapshot.
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         getWindow().setBackgroundDrawable(new ColorDrawable(INK));
