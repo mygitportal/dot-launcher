@@ -111,7 +111,7 @@ class Ui {
         SheetDialog(){super(activity);}
         @Override protected void onStart(){
             super.onStart();activity.endBackPreview();
-            // After super.onStart(): Dialog registers its own default there, and this one must sit above it.
+            // Dialog.onStart registers its own default at PRIORITY_SYSTEM; this one, at PRIORITY_DEFAULT, is above it in any order.
             if(android.os.Build.VERSION.SDK_INT>=34&&back==null)try{back=new BackNavigation.Sheet(activity,this);}catch(RuntimeException e){android.util.Log.w("DotLauncher","Sheet back unavailable",e);}
         }
         @Override protected void onStop(){if(back!=null){back.unregister();back=null;}super.onStop();}

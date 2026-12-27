@@ -251,7 +251,7 @@ public class MainActivity extends Activity {
     void backInvoked(){if(!startupFailed&&BackProgress.changesState(backTarget()))gestures.yieldToBack();handleBack();}
     /** Where Back goes now; see BackProgress.target. */
     int backTarget(){return BackProgress.target(startupFailed,activeDockDrag!=null,settingsOpen,settingsPage,settingsFromDrawer,drawer,gridHome.editing(),dockEdit,this::isDefault);}
-    /** What onBackPressed did, in the same order; a running drag and drop now waits (BackProgress.BUSY). */
+    /** What onBackPressed did, in the same order; a Back during a drag and drop is now dropped (BackProgress.BUSY). */
     void handleBack(){
         switch(backTarget()){
             case BackProgress.SYSTEM:super.onBackPressed();break;

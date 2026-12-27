@@ -175,10 +175,11 @@ final class BackNavigation {
     }
 
     /**
-     * A sheet's own callback (API 34+) on the dialog's dispatcher, registered after Dialog.onStart so it is above
-     * Dialog's default. The gesture scales the sheet toward 0.9, a bottom sheet anchored at its bottom centre and a popup
-     * around its centre; a commit runs the sheet's cancel() animation from there, a cancel springs back. Only scale and
-     * pivot change, so the bar's drag and the open and close animations (translation, alpha) are never interrupted.
+     * A sheet's own callback (API 34+) on the dialog's dispatcher at PRIORITY_DEFAULT, above Dialog's own default, which
+     * Dialog.onStart registers at PRIORITY_SYSTEM. The gesture scales the sheet toward 0.9, a bottom sheet anchored at its
+     * bottom centre and a popup around its centre; a commit runs the sheet's cancel() animation from there, a cancel
+     * springs back. Only scale and pivot change, so the bar's drag and the open and close animations (translation, alpha)
+     * are never interrupted.
      */
     static final class Sheet {
         private final MainActivity activity;private final Ui.SheetDialog dialog;private final OnBackInvokedCallback callback;private final float density;

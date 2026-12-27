@@ -13,7 +13,7 @@ final class BackProgress {
 
     /** The error screen after a failed start: the platform's own back, as Activity.onBackPressed does it. */
     static final int SYSTEM=0;
-    /** A drag and drop is running and owns the screen and the Dock edit state; Back waits for it. */
+    /** A drag and drop is running and owns the screen and the Dock edit state; Back is dropped, not applied after the drop. */
     static final int BUSY=1;
     /** A Settings detail page goes to the Settings hub; the hub goes where Settings was opened from. */
     static final int SETTINGS_PAGE=2,SETTINGS_TO_DRAWER=3,SETTINGS_TO_HOME=4;
