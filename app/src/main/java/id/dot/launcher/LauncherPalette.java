@@ -13,6 +13,7 @@ final class LauncherPalette {
     private LauncherPalette(int surface,int card,int panel,int stroke,int primary,int secondary,int accent){
         this.surface=surface;this.card=card;this.panel=panel;this.stroke=stroke;this.primary=primary;this.secondary=secondary;this.accent=accent;
     }
+    static LauncherPalette custom(int surface,int card,int panel,int stroke,int primary,int secondary,int accent){return new LauncherPalette(surface,card,panel,stroke,primary,secondary,accent);}
     static int sanitize(int value){return value>=MIDNIGHT&&value<=KOSMOS?value:MIDNIGHT;}
     static LauncherPalette get(int value){return THEMES[sanitize(value)];}
     static int migrate(int saved, boolean oldForest){return saved<0?(oldForest?FOREST:MIDNIGHT):sanitize(saved);}
