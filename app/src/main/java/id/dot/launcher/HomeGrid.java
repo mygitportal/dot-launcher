@@ -90,6 +90,7 @@ final class HomeGrid {
     int pages(){return pages;}
     /** Every item in reading order: page, then row, then column of the top-left cell. */
     List<Item> items(){ArrayList<Item> list=new ArrayList<>(items);list.sort(READING);return Collections.unmodifiableList(list);}
+    boolean contains(Item item){return item!=null&&items.contains(item);}
     /** The item covering the cell, or null. */
     Item cellAt(int page,int x,int y){
         for(Item i:items)if(i.page==page&&x>=i.x&&x<i.x+i.spanX&&y>=i.y&&y<i.y+i.spanY)return i;
@@ -111,6 +112,37 @@ final class HomeGrid {
         if(at/(rows*columns)==pages)pages++;
         attach(item,at,sx,sy);return true;
     }
+    /** Like add, but the first free place on the given page comes first; without room there the item goes where add puts it. */
+    boolean add(Item item,int page){
+        if(!attachable(item))return false;
+        if(page>=0&&page<pages){
+            int sx=Math.min(item.spanX,columns),sy=Math.min(item.spanY,rows);
+            int at=next(occupied(null),columns,rows,page*rows*columns-1,sx,sy);
+            if(at>=0&&at/(rows*columns)==page){attach(item,at,sx,sy);return true;}
+        }
+        return add(item);
+    }
+    /**
+     * Puts the app's icon with its top-left at the cell. An icon of the app already on Home moves there; an app in a folder
+     * leaves it. False, with nothing changed, when the cell is not free, the key is invalid or the text would outgrow MAX_BYTES.
+     */
+    boolean placeApp(String key,int page,int x,int y){
+        for(Item i:items)if(i.kind==APP&&i.key.equals(key))return move(i,page,x,y);
+        Item icon=app(key);
+        // Leaving a folder only shortens the text, so the check before the change is enough.
+        if(icon==null||items.size()>=MAX_ITEMS||!fits(page,x,y,1,1,null)||bytes()+icon.length()>MAX_BYTES)return false;
+        detach(key,null);attach(icon,(page*rows+y)*columns+x,1,1);return true;
+    }
+    /**
+     * Puts a new folder with its top-left at the cell; its members leave their icons and other folders. False, with nothing
+     * changed, when the cell is not free, the folder is not new or its id is taken, or the text would outgrow MAX_BYTES.
+     */
+    boolean placeFolder(Item folder,int page,int x,int y){
+        if(folder==null||folder.kind!=FOLDER||folder.page>=0||items.size()>=MAX_ITEMS||!fits(page,x,y,1,1,null)||bytes()+folder.length()>MAX_BYTES)return false;
+        for(Item i:items)if(i.kind==FOLDER&&i.key.equals(folder.key))return false;
+        for(String k:folder.apps)detach(k,null);
+        attach(folder,(page*rows+y)*columns+x,1,1);return true;
+    }
     /** Puts a new item with its top-left at the cell; false when it is out of bounds, overlaps or is already on Home. */
     boolean place(Item item,int page,int x,int y){
         if(!attachable(item))return false;
@@ -129,33 +161,215 @@ final class HomeGrid {
         int page=a.page,x=a.x,y=a.y;
         a.page=b.page;a.x=b.x;a.y=b.y;b.page=page;b.x=x;b.y=y;return true;
     }
+    /**
+     * One step left, right, up or down on the item's page (exactly one of dx, dy is 1 or -1). A 1x1 item next to another 1x1
+     * item trades cells with it. False, with nothing changed, at the edge or when the step does not fit.
+     */
+    boolean nudge(Item item,int dx,int dy){return step(item,dx,dy,true);}
+    /** Whether nudge would move the item. */
+    boolean canNudge(Item item,int dx,int dy){return step(item,dx,dy,false);}
+    private boolean step(Item item,int dx,int dy,boolean apply){
+        if(item==null||!items.contains(item)||Math.abs(dx)+Math.abs(dy)!=1)return false;
+        int x=item.x+dx,y=item.y+dy;
+        if(fits(item.page,x,y,item.spanX,item.spanY,item)){if(apply){item.x=x;item.y=y;}return true;}
+        Item other=item.spanX==1&&item.spanY==1&&x>=0&&y>=0&&x<columns&&y<rows?cellAt(item.page,x,y):null;
+        if(other==null||other.spanX!=1||other.spanY!=1)return false;
+        return !apply||swap(item,other);
+    }
     /** New spans for a widget or block, keeping its top-left cell; false when out of bounds, overlapping or unchanged. */
     boolean resize(Item item,int spanX,int spanY){
-        if(!items.contains(item)||!item.resizable()||spanX<1||spanY<1||spanX==item.spanX&&spanY==item.spanY)return false;
-        if(!fits(item.page,item.x,item.y,spanX,spanY,item))return false;
+        if(!canResize(item,spanX,spanY))return false;
         item.spanX=spanX;item.spanY=spanY;return true;
     }
+    /** Whether resize would accept these spans. */
+    boolean canResize(Item item,int spanX,int spanY){
+        if(item==null||!items.contains(item)||!item.resizable()||spanX<1||spanY<1||spanX==item.spanX&&spanY==item.spanY)return false;
+        return fits(item.page,item.x,item.y,spanX,spanY,item);
+    }
+    /** Whether an item of these spans could have its top-left at the cell; ignore counts as absent. */
+    boolean canPlace(int page,int x,int y,int spanX,int spanY,Item ignore){return spanX>=1&&spanY>=1&&fits(page,x,y,spanX,spanY,ignore);}
     boolean remove(Item item){
         if(item==null||!items.remove(item))return false;
         item.page=-1;return true;
     }
     /** Removes the app's icon and its folder membership; a folder left empty is removed too. */
-    boolean removeApp(String key){
-        if(key==null||key.isEmpty())return false;
-        boolean changed=false;
-        for(Iterator<Item> it=items.iterator();it.hasNext();){
-            Item i=it.next();boolean drop=i.kind==APP&&i.key.equals(key);
-            if(i.kind==FOLDER&&i.apps.remove(key)){changed=true;if(i.apps.isEmpty())drop=true;else i.encode();}
-            if(drop){it.remove();i.page=-1;changed=true;}
-        }
-        return changed;
+    boolean removeApp(String key){return detach(key,null);}
+    /** Removes every app whose key matches, icons and folder members alike. Returns how many keys went. */
+    int removeApps(java.util.function.Predicate<String> match){
+        int removed=0;
+        if(match!=null)for(String key:allApps())if(match.test(key)&&removeApp(key))removed++;
+        return removed;
     }
     boolean removeWidget(int appWidgetId){
         for(Item i:items)if(i.kind==WIDGET&&i.widgetId==appWidgetId)return remove(i);
         return false;
     }
+    /** Items of one page in reading order. */
+    List<Item> items(int page){
+        ArrayList<Item> list=new ArrayList<>();
+        for(Item i:items)if(i.page==page)list.add(i);
+        list.sort(READING);return list;
+    }
+    boolean pageEmpty(int page){
+        for(Item i:items)if(i.page==page)return false;
+        return true;
+    }
+    /** The clock or recents block, or null. */
+    Item block(int kind){
+        if(kind==CLOCK||kind==RECENTS)for(Item i:items)if(i.kind==kind)return i;
+        return null;
+    }
+    /** Every app key on Home, icons and folder members, in reading order. */
+    List<String> allApps(){
+        ArrayList<String> keys=new ArrayList<>();
+        for(Item i:items()){if(i.kind==APP)keys.add(i.key);keys.addAll(i.apps);}
+        return keys;
+    }
+    /** Moves the item to the first free place on another page, in reading order; false when that page has no room. */
+    boolean moveToPage(Item item,int page){
+        if(item==null||!items.contains(item)||page<0||page>=pages||page==item.page)return false;
+        int at=next(occupied(item),columns,rows,page*rows*columns-1,item.spanX,item.spanY);
+        if(at<0||at/(rows*columns)!=page)return false;
+        setCell(item,at);return true;
+    }
+    /** Trimmed, capped name, "Folder" when blank; false when unchanged, not a folder on this grid, or over the text budget. */
+    boolean rename(Item folder,String name){
+        if(folder==null||folder.kind!=FOLDER||!items.contains(folder))return false;
+        String next=clean(name),old=folder.name;
+        if(next.equals(old))return false;
+        folder.name=next;folder.encode();
+        if(bytes()>MAX_BYTES){folder.name=old;folder.encode();return false;}
+        return true;
+    }
+    /**
+     * Moves the app into the folder: its icon or its place in another folder goes, and a folder left empty is removed.
+     * False when the folder is full, already holds the app, the key is invalid or the text would outgrow MAX_BYTES.
+     */
+    boolean addToFolder(Item folder,String key){
+        if(folder==null||folder.kind!=FOLDER||!items.contains(folder)||!validKey(key)||folder.apps.contains(key)||folder.apps.size()>=MAX_FOLDER)return false;
+        if(bytes()+1+escape(key).length()>MAX_BYTES)return false;
+        detach(key,folder);folder.apps.add(key);folder.encode();return true;
+    }
+    /**
+     * Replaces the app icon target with a new folder holding target's app, then key, in the same cell. The key leaves its
+     * icon or other folder first. Null, with nothing changed, when target is not an app icon on this grid, the key is
+     * invalid or the same app, the folder id is invalid or taken, or the text would outgrow MAX_BYTES.
+     */
+    Item merge(Item target,String key,String folderId,String name){
+        if(target==null||target.kind!=APP||!items.contains(target)||!validKey(key)||key.equals(target.key)||!validKey(folderId))return null;
+        for(Item i:items)if(i.kind==FOLDER&&i.key.equals(folderId))return null;
+        Item f=folder(folderId,name,Arrays.asList(target.key,key));
+        if(f==null||bytes()-target.length()+f.length()>MAX_BYTES)return null;
+        int page=target.page,x=target.x,y=target.y;
+        detach(key,null);items.remove(target);target.page=-1;
+        f.page=page;f.x=x;f.y=y;items.add(f);return f;
+    }
+    /**
+     * Replaces the app icon with a new folder in the same cell: the icon's app first, then the other members, which leave
+     * their icons and folders. Null, with nothing changed, when icon is not an app icon on this grid, the folder id is
+     * invalid or taken, or the text would outgrow MAX_BYTES.
+     */
+    Item makeFolder(Item icon,String folderId,String name,Collection<String> members){
+        if(icon==null||icon.kind!=APP||!items.contains(icon)||!validKey(folderId))return null;
+        for(Item i:items)if(i.kind==FOLDER&&i.key.equals(folderId))return null;
+        ArrayList<String> keys=new ArrayList<>();keys.add(icon.key);
+        if(members!=null)for(String k:members)if(keys.size()<MAX_FOLDER&&validKey(k)&&!keys.contains(k))keys.add(k);
+        Item f=folder(folderId,name,keys);
+        // Members leaving other places only shorten the text.
+        if(f==null||bytes()-icon.length()+f.length()>MAX_BYTES)return null;
+        int page=icon.page,x=icon.x,y=icon.y;
+        for(String k:keys)if(!k.equals(icon.key))detach(k,null);
+        items.remove(icon);icon.page=-1;
+        f.page=page;f.x=x;f.y=y;items.add(f);return f;
+    }
+    /**
+     * Puts newKey where oldKey is: an icon keeps its cell, a folder member its folder and place there. newKey leaves its own
+     * icon or folder first. False, with nothing changed, when oldKey is not on Home, a key is invalid, both are the same or
+     * the text would outgrow MAX_BYTES.
+     */
+    boolean replaceApp(String oldKey,String newKey){
+        if(!validKey(oldKey)||!validKey(newKey)||oldKey.equals(newKey))return false;
+        Item holder=find(oldKey);
+        if(holder==null||bytes()+escape(newKey).length()-escape(oldKey).length()>MAX_BYTES)return false;
+        if(holder.kind==APP){
+            Item icon=app(newKey);int page=holder.page,x=holder.x,y=holder.y;
+            detach(newKey,null);items.remove(holder);holder.page=-1;
+            icon.page=page;icon.x=x;icon.y=y;items.add(icon);return true;
+        }
+        detach(newKey,holder);
+        if(holder.apps.contains(newKey))holder.apps.remove(oldKey);else holder.apps.set(holder.apps.indexOf(oldKey),newKey);
+        holder.encode();return true;
+    }
+    /**
+     * Finishes a migration whose favorites were not known yet: the first LEGACY_FAVORITES distinct valid keys, as fromLegacy
+     * takes them, are added as icons at the first free places in reading order unless already on Home. Returns how many.
+     */
+    int addLegacyFavorites(List<String> favorites){
+        int added=0;HashSet<String> seen=new HashSet<>();
+        if(favorites!=null)for(String key:favorites){
+            if(seen.size()>=LEGACY_FAVORITES)break;
+            Item a=app(key);
+            if(a!=null&&seen.add(key)&&find(key)==null&&add(a))added++;
+        }
+        return added;
+    }
+    /**
+     * Home keys that no longer resolve, each mapped to the only launchable activity its package has in the catalog now (an
+     * icon alias switch or a renamed launcher activity). Only primary-profile keys of packages not being updated qualify;
+     * the replacement must not be hidden or on Home already, and no two keys get the same one. Keys are ProfileKey keys.
+     */
+    static LinkedHashMap<String,String> remaps(Collection<String> home,Collection<String> catalog,Set<String> updating,Set<String> hidden){
+        HashMap<String,String> only=new HashMap<>();HashSet<String> several=new HashSet<>(),known=new HashSet<>(catalog);
+        for(String k:catalog){
+            String p=ProfileKey.additional(k)?null:packageOf(k);
+            if(p==null||several.contains(p))continue;
+            if(only.remove(p)!=null)several.add(p);else only.put(p,k);
+        }
+        HashSet<String> taken=new HashSet<>(home);LinkedHashMap<String,String> out=new LinkedHashMap<>();
+        for(String k:home){
+            if(ProfileKey.additional(k)||known.contains(k))continue;
+            String p=packageOf(k),to=p==null||updating.contains(p)?null:only.get(p);
+            if(to!=null&&!hidden.contains(to)&&taken.add(to))out.put(k,to);
+        }
+        return out;
+    }
+    /** Package of a ProfileKey key: the part of its component before '/', or null. */
+    static String packageOf(String key){
+        String c=ProfileKey.component(key);int slash=c.indexOf('/');
+        return slash>0&&slash+1<c.length()?c.substring(0,slash):null;
+    }
+    /**
+     * Sets the folder's members in the given order, without duplicates and at most MAX_FOLDER. Chosen apps leave their
+     * icons and other folders; an empty choice removes the folder. False, with nothing changed, for a folder not on this
+     * grid, an unchanged choice or text over MAX_BYTES.
+     */
+    boolean setFolderApps(Item folder,Collection<String> members){
+        if(folder==null||folder.kind!=FOLDER||!items.contains(folder)||members==null)return false;
+        ArrayList<String> next=new ArrayList<>();
+        for(String k:members){
+            if(next.size()>=MAX_FOLDER)break;
+            if(validKey(k)&&!next.contains(k))next.add(k);
+        }
+        if(next.isEmpty())return remove(folder);
+        if(next.equals(folder.apps))return false;
+        ArrayList<String> old=new ArrayList<>(folder.apps);
+        folder.apps.clear();folder.apps.addAll(next);folder.encode();
+        if(bytes()>MAX_BYTES){folder.apps.clear();folder.apps.addAll(old);folder.encode();return false;}
+        for(String k:next)detach(k,folder);
+        return true;
+    }
     /** Appends an empty page and returns its index, or -1 at MAX_PAGES. */
     int addPage(){return pages<MAX_PAGES?pages++:-1;}
+    /**
+     * dropEmptyPages(), returning where the given page index is afterwards: lower by the empty pages removed before it, so
+     * the screen keeps showing the same content. A removed page itself gives the page that took its place, within the pages left.
+     */
+    int dropEmptyPagesKeeping(int page){
+        int before=0;
+        for(int p=1;p<page&&p<pages;p++)if(pageEmpty(p))before++;
+        dropEmptyPages();
+        return Math.max(0,Math.min(pages-1,page-before));
+    }
     /** Removes empty pages after the first; later pages move down. Returns how many were removed. */
     int dropEmptyPages(){
         int dropped=0;
@@ -296,17 +510,41 @@ final class HomeGrid {
         for(Item i:items){if(i.kind==APP)keys.add(i.key);keys.addAll(i.apps);}
         return keys;
     }
+    /** Removes the app's icon and its membership in every folder except keep; folders left empty go too. */
+    private boolean detach(String key,Item keep){
+        if(key==null||key.isEmpty())return false;
+        boolean changed=false;
+        for(Iterator<Item> it=items.iterator();it.hasNext();){
+            Item i=it.next();boolean drop=i.kind==APP&&i.key.equals(key);
+            if(i.kind==FOLDER&&i!=keep&&i.apps.remove(key)){changed=true;if(i.apps.isEmpty())drop=true;else i.encode();}
+            if(drop){it.remove();i.page=-1;changed=true;}
+        }
+        return changed;
+    }
+    private static boolean validKey(String key){return key!=null&&!key.isEmpty()&&wellFormed(key);}
+    /** Length of the text form; every byte of it is printable ASCII. */
+    private int bytes(){
+        int b=header().length();
+        for(Item i:items)b+=i.length();
+        return b;
+    }
     private void attach(Item item,int at,int sx,int sy){item.spanX=sx;item.spanY=sy;setCell(item,at);items.add(item);}
     private void setCell(Item item,int at){item.page=at/(rows*columns);item.y=at/columns%rows;item.x=at%columns;}
     private String header(){return FORMAT+' '+VERSION+' '+columns+' '+rows+' '+pages+'\n';}
     private boolean fits(int page,int x,int y,int sx,int sy,Item ignore){
         return page>=0&&page<pages&&x>=0&&y>=0&&x+sx<=columns&&y+sy<=rows&&free(occupied(ignore),columns,rows,(page*rows+y)*columns+x,sx,sy);
     }
-    /** Occupied cells of all MAX_PAGES possible pages, indexed (page*rows+y)*columns+x. */
+    /** Reused by occupied(): drags and resize handles ask for room on every touch event. */
+    private boolean[] scratch=new boolean[0];
+    /**
+     * Occupied cells of all MAX_PAGES possible pages, indexed (page*rows+y)*columns+x. The array is reused by the next call,
+     * so callers read it right away and never keep it.
+     */
     private boolean[] occupied(Item ignore){
-        boolean[] used=new boolean[MAX_PAGES*rows*columns];
-        for(Item i:items)if(i!=ignore)mark(used,columns,rows,(i.page*rows+i.y)*columns+i.x,i.spanX,i.spanY);
-        return used;
+        int n=MAX_PAGES*rows*columns;
+        if(scratch.length!=n)scratch=new boolean[n];else Arrays.fill(scratch,false);
+        for(Item i:items)if(i!=ignore)mark(scratch,columns,rows,(i.page*rows+i.y)*columns+i.x,i.spanX,i.spanY);
+        return scratch;
     }
     private static boolean free(boolean[] used,int c,int r,int at,int sx,int sy){
         int x=at%c,y=at/c%r,page=at/(r*c);

@@ -59,13 +59,14 @@ final class SettingsScreen extends Ui {
                 item.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));item.setContentDescription(PAGE_TITLES[i]+". "+PAGE_SUBTITLES[i]);press(item,R_MD,()->renderSettingsPage(next,0));hub.addView(item,lp(MATCH,WRAP));
             }
             body.addView(hub,lp(MATCH,WRAP));gap(body,12);
-            TextView tip=text("Tip: tahan area kosong di Home untuk membuka pengaturan ini.",12,MUTE,false);tip.setPadding(dp(4),0,dp(4),0);body.addView(tip,lp(MATCH,WRAP));
+            TextView tip=text(activity.gridHome.active()?"Tip: tahan logo dot. di Home untuk membuka pengaturan ini; tahan area kosong untuk mengedit Home.":"Tip: tahan area kosong di Home untuk membuka pengaturan ini.",12,MUTE,false);tip.setPadding(dp(4),0,dp(4),0);body.addView(tip,lp(MATCH,WRAP));
         }else if(activity.settingsPage==1){
-            LinearLayout home=settingsCard(body,"AREA HOME");
-            home.addView(toggle("Tampilkan Pintasan",activity.showShortcuts,(b,v)->{activity.showShortcuts=v;activity.prefs.edit().putBoolean("show_shortcuts",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            home.addView(toggle("Tampilkan Terakhir Dibuka",activity.showRecents,(b,v)->{activity.showRecents=v;activity.prefs.edit().putBoolean("show_recents",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            activity.gridHome.settingsRows(settingsCard(body,"TATA LETAK HOME"));
+            LinearLayout home=settingsCard(body,"AREA HOME");boolean klasik=!activity.gridHome.active();
+            if(klasik)home.addView(toggle("Tampilkan Pintasan",activity.showShortcuts,(b,v)->{activity.showShortcuts=v;activity.prefs.edit().putBoolean("show_shortcuts",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            if(klasik)home.addView(toggle("Tampilkan Terakhir Dibuka",activity.showRecents,(b,v)->{activity.showRecents=v;activity.prefs.edit().putBoolean("show_recents",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             home.addView(toggle("Search bar Home",activity.homeSearchEnabled,(b,v)->{activity.homeSearchEnabled=v;activity.prefs.edit().putBoolean("home_search",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            home.addView(toggle("Nama ikon pintasan Home",activity.showLabels,(b,v)->{activity.showLabels=v;activity.prefs.edit().putBoolean("labels",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
+            home.addView(toggle("Nama ikon Home",activity.showLabels,(b,v)->{activity.showLabels=v;activity.prefs.edit().putBoolean("labels",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
             home.addView(text("Favorit, riwayat dan Dock terpisah. Menyembunyikan bagian Home tidak menghapus datanya.",12,MUTE,false));
             LinearLayout dockSettings=settingsCard(body,"DOCK");
             int max=DockLayout.maxSlots(activity.getResources().getConfiguration().screenWidthDp,activity.getResources().getConfiguration().smallestScreenWidthDp,activity.dockVertical);
@@ -78,7 +79,8 @@ final class SettingsScreen extends Ui {
                 if(v&&activity.dockTransparency==0){activity.dockTransparency=55;edit.putInt("dock_transparency",activity.dockTransparency);}
                 edit.apply();activity.invalidateHome();redisplaySettings();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Label ikon Dock",activity.dockLabels,(b,v)->{activity.dockLabels=v;activity.prefs.edit().putBoolean("dock_labels",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            dockSettings.addView(toggle("Dock landscape di kiri",activity.dockLeft,(b,v)->{activity.dockLeft=v;activity.prefs.edit().putBoolean("dock_left",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            // The grid keeps Dot in portrait, so the landscape Dock side only matters in Klasik.
+            if(klasik)dockSettings.addView(toggle("Dock landscape di kiri",activity.dockLeft,(b,v)->{activity.dockLeft=v;activity.prefs.edit().putBoolean("dock_left",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Aksi kedua swipe up ikon",activity.dockSecondary,(b,v)->{activity.dockSecondary=v;activity.prefs.edit().putBoolean("dock_secondary",v).apply();}),lp(MATCH,WRAP));
             settingRow(dockSettings,"Kelola aplikasi Dock","Slot independen, tambah / ganti / hapus",activity.dockBar::manageDock);
             settingRow(dockSettings,"Edit Dock di Home","Tampilkan slot kosong; tekan Back untuk selesai",activity.dockBar::openDockEdit);
@@ -158,7 +160,8 @@ final class SettingsScreen extends Ui {
             motions.addView(toggle("Kurangi animasi launcher",activity.reduceMotion,(b,v)->{activity.reduceMotion=v;activity.prefs.edit().putBoolean("reduce_motion",v).apply();if(v)activity.resetMotion(activity.screen);activity.invalidateBoth();activity.wallpapers.refreshParallaxZoom();}),lp(MATCH,WRAP));motions.addView(text("Mengikuti pengaturan gerakan Android. Tidak mengubah animasi sistem HyperOS.",12,MUTE,false));
         }else if(activity.settingsPage==4){
             LinearLayout appsCard=settingsCard(body,"APLIKASI & WIDGET");
-            settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",activity.widgets::manageWidget);
+            if(activity.gridHome.active())settingRow(appsCard,"Widget Home","Tambah widget; ubah ukuran atau hapus di mode edit Home",activity.gridHome::pickWidget);
+            else settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",activity.widgets::manageWidget);
             settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",activity.appActions::manageHidden);
             settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{activity.scanFailures=0;activity.appsDirty=true;activity.catalog.refreshApps();toast("Memperbarui aplikasi");});
             LinearLayout backup=settingsCard(body,"BACKUP");
@@ -174,7 +177,9 @@ final class SettingsScreen extends Ui {
             data.addView(text("Semua data pengaturan, favorit dan riwayat disimpan lokal. Dot tidak memiliki akses Internet.",12,MUTE,false));
         }else if(activity.settingsPage==6){
             LinearLayout general=settingsCard(body,"JAM DI HOME");
-            general.addView(toggle("Tampilkan jam dan tanggal",activity.showClock,(b,v)->{activity.showClock=v;activity.prefs.edit().putBoolean("show_clock",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            // Grid mode adds or removes the clock block and leaves the Klasik preference alone.
+            if(activity.gridHome.active())general.addView(toggle("Tampilkan jam dan tanggal",activity.gridHome.hasBlock(HomeGrid.CLOCK),(b,v)->{if(!activity.gridHome.setBlock(HomeGrid.CLOCK,v))b.setChecked(!v);}),lp(MATCH,WRAP));
+            else general.addView(toggle("Tampilkan jam dan tanggal",activity.showClock,(b,v)->{activity.showClock=v;activity.prefs.edit().putBoolean("show_clock",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             general.addView(toggle("Efek kaca pada jam",activity.clockGlass,(b,v)->{activity.clockGlass=v;activity.prefs.edit().putBoolean("clock_glass",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             general.addView(text(activity.wallpaperBitmap==null?"Efek kaca paling terlihat setelah memasang wallpaper di Tampilan.":"Berlaku untuk semua model jam di Home.",12,MUTE,false));
             body.addView(sectionTitle("MODEL JAM"));gap(body,8);

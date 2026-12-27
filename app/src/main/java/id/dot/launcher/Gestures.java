@@ -21,7 +21,7 @@ final class Gestures extends Ui {
                     &&e.getRawY()<touchLocation[1]+activity.drawerPage.getHeight()
                     &&e.getRawX()<touchLocation[0]+activity.drawerPage.getWidth()-dp(5);
         }
-        if(!DrawerAccess.swipe(activity.drawerAccess))return false;
+        if(!DrawerAccess.swipe(activity.drawerAccess)||!activity.gridHome.swipeUpAllowed(e.getRawX(),e.getRawY()))return false;
         if(activity.homeScroll!=null&&(activity.homeScroll.canScrollVertically(1)||activity.homeScroll.canScrollVertically(-1)||activity.widgetId>=0)){
             activity.homeScroll.getLocationOnScreen(touchLocation);
             if(e.getRawY()>=touchLocation[1]&&e.getRawY()<touchLocation[1]+activity.homeScroll.getHeight())return false;
@@ -36,6 +36,8 @@ final class Gestures extends Ui {
                 &&e.getRawX()<touchLocation[0]+activity.drawerPage.getWidth()-dp(5));
     }
     void resetGesture(){
+        if(activity.pageDragging){activity.pageDragging=false;activity.gridHome.cancelPageDrag();}
+        activity.pageCandidate=false;
         activity.gestureCandidate=false;activity.gestureDragging=false;activity.consumeGesture=false;activity.verticalCandidate=false;activity.tabCandidate=false;activity.tabDragging=false;
         if(gestureVelocity!=null){gestureVelocity.recycle();gestureVelocity=null;}
     }
@@ -51,28 +53,30 @@ final class Gestures extends Ui {
         if(action==MotionEvent.ACTION_DOWN){
             activity.diagnostics.stopIdleTest(true);
             if(activity.activeDockDrag!=null){activity.dockBar.highlightDock(-1);activity.activeDockDrag=null;}
-            activity.dockBar.clearHeld();activity.drawerTouchDown=activity.drawer&&!activity.settingsOpen&&activity.grid!=null;int dockAt=activity.dockBar.dockSlotAtRaw(e.getRawX(),e.getRawY());activity.homeDockTouchDown=dockAt>=0;
+            activity.dockBar.clearHeld();activity.drawerTouchDown=activity.drawer&&!activity.settingsOpen&&activity.grid!=null;int dockAt=activity.dockBar.dockSlotAtRaw(e.getRawX(),e.getRawY());activity.homeDockTouchDown=dockAt>=0;activity.homeGridTouchDown=!activity.drawer&&activity.gridHome.inGrid(e.getRawX(),e.getRawY());
             activity.dockSwipeTarget=null;if(activity.homeDockTouchDown&&activity.dockSecondary){String target=activity.dockSwipeActions.get(activity.homeDock.get(dockAt));if(target!=null&&!activity.hidden.contains(target))activity.dockSwipeTarget=activity.find(target);}
             resetGesture();activity.resetMotion(activity.screen);activity.resetMotion(activity.drawerPage);
             gestureDirection=activity.drawer?1:-1;
-            activity.verticalCandidate=eligibleGesture(e)||activity.dockSwipeTarget!=null;activity.tabCandidate=eligibleTabGesture(e);activity.gestureCandidate=activity.verticalCandidate||activity.tabCandidate;
+            activity.verticalCandidate=eligibleGesture(e)||activity.dockSwipeTarget!=null;activity.tabCandidate=eligibleTabGesture(e);
+            activity.pageCandidate=!activity.drawer&&!activity.homeDockTouchDown&&activity.gridHome.pageSwipe(e.getRawX(),e.getRawY());
+            activity.gestureCandidate=activity.verticalCandidate||activity.tabCandidate||activity.pageCandidate;
             downX=e.getX();downY=e.getY();downTime=e.getEventTime();
             if(activity.gestureCandidate){gestureVelocity=VelocityTracker.obtain();gestureVelocity.addMovement(e);}
             return activity.dotSuperDispatchTouchEvent(e);
         }
         if(activity.activeDockDrag!=null)return true;
-        if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null)&&action==MotionEvent.ACTION_MOVE){
+        if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null||activity.heldHomeItem!=null)&&action==MotionEvent.ACTION_MOVE){
             float dx=e.getX()-downX,dy=e.getY()-downY,slop=dp(14);
-            if(!activity.dragAttempted&&dx*dx+dy*dy>slop*slop&&activity.dockBar.startDockDrag())return true;
+            if(!activity.dragAttempted&&dx*dx+dy*dy>slop*slop&&(activity.heldHomeItem!=null?activity.homeDrag.start():activity.dockBar.startDockDrag()))return true;
             return activity.dotSuperDispatchTouchEvent(e);
         }
-        if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null)&&action==MotionEvent.ACTION_UP){
-            App app=activity.heldDrawerApp;String entry=activity.heldDockEntry;activity.dockBar.clearHeld();resetGesture();cancelChildTouch(e);
-            if(!activity.settingsOpen){if(entry!=null&&activity.homeDock.folder(entry)!=null)activity.folderSheets.folderMenu(activity.homeDock.folder(entry));else if(app!=null&&activity.find(app.key())!=null)activity.appActions.appMenu(app);}return true;
+        if((activity.heldDrawerApp!=null||activity.heldDockEntry!=null||activity.heldHomeItem!=null)&&action==MotionEvent.ACTION_UP){
+            App app=activity.heldDrawerApp;String entry=activity.heldDockEntry;HomeGrid.Item item=activity.heldHomeItem;View source=activity.heldDrawerSource;activity.dockBar.clearHeld();resetGesture();cancelChildTouch(e);
+            if(!activity.settingsOpen){if(item!=null)activity.gridHome.itemMenu(item,source);else if(entry!=null&&activity.homeDock.folder(entry)!=null)activity.folderSheets.folderMenu(activity.homeDock.folder(entry));else if(app!=null&&activity.find(app.key())!=null)activity.appActions.appMenu(app);}return true;
         }
         if(action==MotionEvent.ACTION_POINTER_DOWN){
             activity.dockBar.clearHeld();boolean swallowed=activity.gestureDragging||activity.consumeGesture;
-            if(activity.gestureDragging){if(activity.tabDragging)activity.drawerScreen.settleTab();else activity.settleMotion();}
+            if(activity.gestureDragging){if(activity.tabDragging)activity.drawerScreen.settleTab();else if(!activity.pageDragging)activity.settleMotion();}
             resetGesture();activity.consumeGesture=swallowed;
             return swallowed||activity.dotSuperDispatchTouchEvent(e);
         }
@@ -81,7 +85,7 @@ final class Gestures extends Ui {
             return true;
         }
         if(action==MotionEvent.ACTION_CANCEL){
-            activity.dockBar.clearHeld();boolean swallowed=activity.gestureDragging;if(swallowed){if(activity.tabDragging)activity.drawerScreen.settleTab();else activity.settleMotion();}
+            activity.dockBar.clearHeld();boolean swallowed=activity.gestureDragging;if(swallowed){if(activity.tabDragging)activity.drawerScreen.settleTab();else if(!activity.pageDragging)activity.settleMotion();}
             resetGesture();return swallowed||activity.dotSuperDispatchTouchEvent(e);
         }
         if(activity.gestureCandidate&&(action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP)){
@@ -95,10 +99,13 @@ final class Gestures extends Ui {
                 }
                 if(activity.tabCandidate&&MotionPolicy.vertical(dy,Math.abs(dx),1,slop)){
                     activity.tabDragging=true;activity.tabDirection=dx<0?-1:1;activity.gestureDragging=true;cancelChildTouch(e);
+                }else if(activity.pageCandidate&&MotionPolicy.vertical(dy,Math.abs(dx),1,slop)){
+                    // Home pages lock horizontally the same way the drawer tabs do.
+                    activity.pageDragging=true;activity.gestureDragging=true;cancelChildTouch(e);activity.gridHome.beginPageDrag();
                 }else if(activity.verticalCandidate&&MotionPolicy.vertical(dx,dy,gestureDirection,slop)){
                     activity.gestureDragging=true;cancelChildTouch(e);
                 }else if((Math.abs(dy)>slop&&Math.abs(dy)>=Math.abs(dx))
-                        ||(!activity.tabCandidate&&MotionPolicy.reject(dx,dy,gestureDirection,slop))){
+                        ||(!activity.tabCandidate&&!activity.pageCandidate&&MotionPolicy.reject(dx,dy,gestureDirection,slop))){
                     // Lock to native vertical scrolling when the gesture is not a valid screen swipe.
                     resetGesture();return activity.dotSuperDispatchTouchEvent(e);
                 }
@@ -106,12 +113,18 @@ final class Gestures extends Ui {
             if(activity.gestureDragging){
                 if(action==MotionEvent.ACTION_MOVE){
                     if(activity.motionEnabled()){
-                        if(activity.tabDragging&&activity.drawerPage!=null){
+                        if(activity.pageDragging)activity.gridHome.dragPages(e.getX()-downX);
+                        else if(activity.tabDragging&&activity.drawerPage!=null){
                             float offset=MotionPolicy.dragOffset(dx,activity.tabDirection)*density;
                             if(DrawerTabs.next(activity.drawerFilter,activity.tabDirection,activity.drawerTabMask)==activity.drawerFilter)offset*=.45f;
                             activity.drawerPage.setTranslationX(offset);
                         }else if(activity.screen!=null){activity.screen.setTranslationY(MotionPolicy.dragOffset(dy,gestureDirection)*density);activity.wallpapers.syncParallax();}
                     }
+                }else if(activity.pageDragging){
+                    float speedX=0;
+                    if(gestureVelocity!=null){gestureVelocity.computeCurrentVelocity(1000);speedX=gestureVelocity.getXVelocity();}
+                    activity.pageDragging=false;activity.dockBar.clearHeld();resetGesture();
+                    activity.gridHome.endPageDrag(e.getX()-downX,speedX);
                 }else{
                     float speed=0;
                     if(gestureVelocity!=null){gestureVelocity.computeCurrentVelocity(1000);speed=(activity.tabDragging?gestureVelocity.getXVelocity():gestureVelocity.getYVelocity())/density;}

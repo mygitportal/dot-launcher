@@ -99,12 +99,14 @@ final class HomeScreen extends Ui {
         wordmark.setContentDescription("Dot Launcher. Tahan untuk membuka pengaturan launcher");
         bindHomeSettingsLongPress(wordmark);bindHomeSettingsLongPress(top);
         top.addView(wordmark,new LinearLayout.LayoutParams(0,WRAP,1));homeContent.addView(top,lp(MATCH,WRAP));
-        if(activity.showClock){
+        // Grid mode keeps this chrome; the clock and the middle come from the grid.
+        boolean grid=activity.gridHome.active();
+        if(activity.showClock&&!grid){
             gap(homeContent,16);
             LinearLayout timeBlock=clockBlock(clockStyle(),false);
             if(activity.clockGlass){timeBlock.setPadding(dp(18),dp(16),dp(18),dp(16));timeBlock.setBackground(activity.wallpapers.glassOrFill(timeBlock,card(),65,true,R_LG+4));}
             bindHomeSettingsLongPress(timeBlock);homeContent.addView(timeBlock,lp(MATCH,WRAP));gap(homeContent,20);
-        }else gap(homeContent,12);
+        }else gap(homeContent,grid?4:12);
         activity.defaultAtRender=defaultNow;
         if(!activity.defaultAtRender){
             LinearLayout banner=horizontal();banner.setBackground(rounded(card(),R_MD));banner.setPadding(dp(16),dp(8),dp(8),dp(8));
@@ -115,6 +117,8 @@ final class HomeScreen extends Ui {
             else{banner.addView(note,new LinearLayout.LayoutParams(0,WRAP,1));banner.addView(choose,lp(WRAP,WRAP));}
             homeContent.addView(banner,lp(MATCH,WRAP));gap(homeContent,12);
         }
+        if(grid){activity.pins=null;activity.recentRow=null;activity.gridHome.build(homeContent,top);}
+        else{
         // Weighted central area keeps the dock and search at thumb height, even at large font scales.
         ScrollView content=new ScrollView(activity);activity.homeScroll=content;content.setFillViewport(true);content.setVerticalScrollBarEnabled(false);LinearLayout body=vertical();
         if(activity.widgetId>=0)activity.widgets.renderWidget(body);
@@ -131,7 +135,8 @@ final class HomeScreen extends Ui {
         // fillViewport makes the body cover the otherwise empty middle of Home.
         bindHomeSettingsLongPress(body);
         content.addView(body);homeContent.addView(content,new LinearLayout.LayoutParams(MATCH,0,1));
-        gap(homeContent,8);
+        }
+        gap(homeContent,grid?4:8);
         if(DrawerAccess.swipe(activity.drawerAccess)&&!activity.homeSearchEnabled&&!DrawerAccess.button(activity.drawerAccess)){
             TextView hint=text("Geser ke atas untuk aplikasi",12,MUTE,false);hint.setGravity(Gravity.CENTER);endIcon(hint,R.drawable.ic_arrow_up,secondary());hint.setContentDescription("Geser ke atas untuk membuka laci aplikasi");hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,"Buka laci aplikasi"));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){activity.drawerScreen.showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
@@ -164,6 +169,7 @@ final class HomeScreen extends Ui {
     }
     void renderFavorites(){
         if(activity.drawer||activity.settingsOpen||activity.dock==null)return;
+        if(activity.gridHome.active()){activity.gridHome.render();activity.dockBar.renderDock();return;}
         ArrayList<App> selected=new ArrayList<>();
         for(String k:activity.favorites){App a=activity.find(k);if(a!=null&&!activity.hidden.contains(k)&&!activity.homeDock.containsApp(k))selected.add(a);}
         String favoriteSignature=appSignature(selected);

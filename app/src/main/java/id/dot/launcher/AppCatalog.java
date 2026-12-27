@@ -32,7 +32,7 @@ final class AppCatalog extends Ui {
             else activity.appIcons.invalidatePackageIcons(pkg);
             if(pkg!=null){
                 if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())){
-                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))activity.updatingPackages.add(pkg);else removeUninstalledDockApps(pkg);
+                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))activity.updatingPackages.add(pkg);else{removeUninstalledDockApps(pkg);activity.gridHome.removePackage(pkg);}
                 }else if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())||Intent.ACTION_PACKAGE_REPLACED.equals(i.getAction()))activity.updatingPackages.remove(pkg);
                 activity.lastDockRender="";if(activity.visible&&!activity.drawer&&!activity.settingsOpen)activity.homeScreen.renderFavorites();
             }
@@ -54,6 +54,7 @@ final class AppCatalog extends Ui {
      */
     private void pruneFolderMembers(){
         LinkedHashSet<String> members=new LinkedHashSet<>();for(DrawerFolders.Folder f:activity.drawerFolders.all())members.addAll(f.apps);for(DockModel.Folder f:activity.homeDock.allFolders())members.addAll(f.apps);
+        members.addAll(activity.gridHome.appKeys());
         final HashMap<String,ArrayList<String>> missing=new HashMap<>();
         for(String key:members){
             if(ProfileKey.additional(key)||activity.appByKey.containsKey(key))continue;
@@ -74,19 +75,20 @@ final class AppCatalog extends Ui {
             if(!uninstalled.isEmpty())activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed||activity.iconGeneration!=generation)return;
                 try{
-                boolean drawerTouched=false,dockTouched=false;
+                boolean drawerTouched=false,dockTouched=false,gridTouched=false;
                 for(String pkg:uninstalled){
                     if(activity.updatingPackages.contains(pkg))continue;
                     // The folders may have changed since the scan: each remove only touches a folder that still holds the key, and a key now in a Dock slot stays.
                     for(String key:missing.get(pkg)){
                         drawerTouched|=activity.drawerFolders.remove(key);
                         if(activity.homeDock.indexOf(key)<0)dockTouched|=activity.homeDock.remove(key);
+                        if(activity.gridHome.appKeys().contains(key)){activity.gridHome.removeApp(key);gridTouched=true;}
                     }
                 }
                 if(drawerTouched){activity.folderSheets.saveFolders();activity.drawerDataDirty=true;}
                 if(dockTouched){activity.dockBar.saveDock();activity.drawerDataDirty=true;}
                 // The scan already rendered; show the removals now.
-                if((drawerTouched||dockTouched)&&activity.visible)activity.refreshVisible();
+                if((drawerTouched||dockTouched||gridTouched)&&activity.visible)activity.refreshVisible();
                 }catch(RuntimeException|LinkageError ex){activity.showFailure(ex);}
             });
         });}catch(RejectedExecutionException ignored){}
@@ -162,6 +164,7 @@ final class AppCatalog extends Ui {
                     activity.appsLoaded=true;activity.lastAppScan=SystemClock.elapsedRealtime();
                     activity.apps.clear();activity.apps.addAll(list);activity.appByKey.clear();activity.visibleProfileCount=reportedProfiles;activity.profileFailures=reportedFailures;activity.additionalProfileApps=0;for(App app:list){activity.appByKey.put(app.key(),app);if(app.additional)activity.additionalProfileApps++;}
                     if(!activity.apps.isEmpty())pruneFolderMembers();
+                    if(!activity.apps.isEmpty())activity.gridHome.afterScan();
                     if(!activity.initialized&&!activity.apps.isEmpty()){activity.initialized=true;seedFavorites();activity.saveFavorites();changed=true;}
                     if(!activity.dockInitialized&&activity.initialized){activity.dockBar.initializeDockFromFavorites();changed=true;}
                     if(activity.visible)activity.drawerScreen.prebuildDrawer();

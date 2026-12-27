@@ -40,6 +40,8 @@ public class MainActivity extends Activity {
     final DockBar dockBar=new DockBar(this);
     final DrawerScreen drawerScreen=new DrawerScreen(this);
     final HomeScreen homeScreen=new HomeScreen(this);
+    final HomeGridScreen gridHome=new HomeGridScreen(this);
+    final HomeGridDrag homeDrag=new HomeGridDrag(this);
     final Gestures gestures=new Gestures(this);
     final Diagnostics diagnostics=new Diagnostics(this);
     final AppActions appActions=new AppActions(this);
@@ -52,6 +54,8 @@ public class MainActivity extends Activity {
     final HashSet<String> updatingPackages=new HashSet<>();
     final ArrayList<View> dockSlotViews=new ArrayList<>(DockModel.SIZE);
     App heldDrawerApp;String heldDockEntry;View heldDrawerSource;boolean drawerTouchDown,homeDockTouchDown,dragAttempted;
+    /** Grid Home item held by a long press, and whether the current touch started on the grid. */
+    HomeGrid.Item heldHomeItem;boolean homeGridTouchDown;
     DockDrag activeDockDrag;int highlightedDockSlot=-1;
     boolean drawerDataDirty=true;
     volatile boolean visible=false;
@@ -69,7 +73,9 @@ public class MainActivity extends Activity {
     long iconHits=0,iconMisses=0,iconCancelled=0,iconRetained=0;
     final Handler mainHandler=new Handler(Looper.getMainLooper());
     ScrollView homeScroll,settingsScroll;
-    boolean reduceMotion, gestureCandidate, gestureDragging, consumeGesture, verticalCandidate, tabCandidate, tabDragging;
+    boolean reduceMotion, gestureCandidate, gestureDragging, consumeGesture, verticalCandidate, tabCandidate, tabDragging, pageCandidate, pageDragging;
+    /** HomeGridScreen.KLASIK or GRID (pref home_layout). */
+    int homeLayout=HomeGridScreen.GRID;
     boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
     boolean showClock=true,drawerLabels=true,recordHistory=true;int savedClockStyle=-1;
     int drawerIconMode=LauncherOptions.NORMAL;
@@ -80,7 +86,7 @@ public class MainActivity extends Activity {
     int motionTransitions=0, motionSettles=0, gestureOpens=0,gestureCloses=0,tabSwipes=0;
     final LinkedHashSet<String> recent=new LinkedHashSet<>();
     final LinkedHashSet<String> hidden=new LinkedHashSet<>();
-    AppWidgetHost widgetHost; AppWidgetManager widgetManager;
+    Widgets.Host widgetHost; AppWidgetManager widgetManager;
     int widgetId=-1,pendingWidgetId=-1,widgetHeight=140;
     static final int REQ_WIDGET_BIND=71,REQ_WIDGET_CONFIG=72,HOST_ID=181;
     boolean widgetsReady=false;
@@ -124,7 +130,7 @@ public class MainActivity extends Activity {
     String lastQuery="";
 
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);latest=new WeakReference<>(this);
+        super.onCreate(b);latest=new WeakReference<>(this);if(b!=null)gridHome.page=b.getInt("home_page",0);
         try { initialize();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(catalog.profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
     }
     private void initialize(){
@@ -141,6 +147,7 @@ public class MainActivity extends Activity {
         selectedCategory=prefs.getInt("selected_category",AppCategories.ALL);if(selectedCategory<AppCategories.ALL||selectedCategory>=AppCategories.COUNT)selectedCategory=AppCategories.ALL;
         try{JSONObject saved=new JSONObject(prefs.getString("category_overrides","{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()){String key=keys.next();int c=saved.optInt(key,-1);if(c>=0&&c<AppCategories.COUNT)categoryOverrides.put(key,c);}}catch(JSONException ignored){}
         columns=prefs.getInt("columns",4)==5?5:4;
+        homeLayout=HomeGridScreen.sanitize(prefs.getInt("home_layout",HomeGridScreen.GRID));gridHome.applyOrientation();
         smoothMotion=prefs.getBoolean("smooth_motion",true);parallaxEnabled=prefs.getBoolean("parallax",true);dockGlass=prefs.getBoolean("dock_glass",false);clockGlass=prefs.getBoolean("clock_glass",false);dockTransparency=Math.max(0,Math.min(100,prefs.getInt("dock_transparency",0)));wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
         initialized=prefs.getBoolean("fav_initialized",false);
         try{JSONArray a=new JSONArray(prefs.getString("favorites","[]"));for(int i=0;i<a.length()&&favorites.size()<8;i++)favorites.add(a.getString(i));}catch(JSONException ignored){}
@@ -156,7 +163,7 @@ public class MainActivity extends Activity {
         homeDock.pruneOrphanFolders();
         try{JSONArray list=new JSONArray(prefs.getString("drawer_folders","[]"));for(int i=0;i<list.length();i++){JSONObject f=list.optJSONObject(i);if(f==null)continue;JSONArray members=f.optJSONArray("apps");if(members!=null)for(int j=0;j<members.length();j++)drawerFolders.add(f.optString("id",""),f.optString("name",""),members.optString(j,""));}}catch(JSONException ignored){}
         widgetId=prefs.getInt("widget_id",-1);pendingWidgetId=prefs.getInt("pending_widget",-1);widgetHeight=Math.min(260,Math.max(96,prefs.getInt("widget_height",140)));
-        try{widgetManager=AppWidgetManager.getInstance(this);widgetHost=new AppWidgetHost(this,HOST_ID);widgetsReady=widgetManager!=null;}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget service unavailable",e);}
+        try{widgetManager=AppWidgetManager.getInstance(this);widgetHost=new Widgets.Host(this,HOST_ID);widgetsReady=widgetManager!=null;}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget service unavailable",e);}
         // Fully opaque surface: never request wallpaper/translucent backing or a preview snapshot.
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         getWindow().setBackgroundDrawable(new ColorDrawable(INK));
@@ -205,7 +212,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
     @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);if(diagnostics.metricListener!=null)diagnostics.stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;gestures.resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
-    @Override protected void onStop(){visible=false;if(!startupFailed)drawerScreen.resetDrawerSearch();mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
+    @Override protected void onStop(){visible=false;if(!startupFailed){drawerScreen.resetDrawerSearch();gridHome.leaveEdit();}mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
         if(request==50){defaultHomeKnown=false;homeScreen.showHome();return;}
@@ -220,13 +227,14 @@ public class MainActivity extends Activity {
             if(request==REQ_WIDGET_BIND)widgets.configurePendingWidget();else widgets.finishPendingWidget();
         }
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}gridHome.leaveEdit();if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
     @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();diagnostics.stopFrameCapture(false);super.onDestroy();}
-    @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){settingsScreen.backSettings();}else if(drawer)homeScreen.showHome();else if(dockEdit)dockBar.setDockEdit(false);else if(!isDefault())finish();}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("home_page",gridHome.page);}
+    @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){settingsScreen.backSettings();}else if(drawer)homeScreen.showHome();else if(gridHome.editing())gridHome.exitEdit();else if(dockEdit)dockBar.setDockEdit(false);else if(!isDefault())finish();}
     Dialog activeSheet;
     void activateScreen(LinearLayout next,boolean isDrawer){
-        if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}resetMotion(screen);resetMotion(drawerPage);
-        drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);
+        if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}if(isDrawer||rendersSettings)gridHome.leaveEdit();resetMotion(screen);resetMotion(drawerPage);
+        drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);padHost(lastInsets);
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
         if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
             // Do not keep downloading/decoding icons for a detached surface.
@@ -250,7 +258,7 @@ public class MainActivity extends Activity {
         if(prebuilding){drawer=isDrawer;root=next;screen=layer;return;}
         activateScreen(next,isDrawer);
     }
-    void invalidateHome(){appIcons.releaseTileRequests(pins);appIcons.releaseTileRequests(dock);appIcons.releaseTileRequests(recentRow);homeRoot=null;pins=null;dock=null;recentRow=null;homeScroll=null;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();}
+    void invalidateHome(){gridHome.invalidate();appIcons.releaseTileRequests(pins);appIcons.releaseTileRequests(dock);appIcons.releaseTileRequests(recentRow);homeRoot=null;pins=null;dock=null;recentRow=null;homeScroll=null;lastFavoriteRender="";lastRecentRender="";lastDockRender="";dockSlotViews.clear();}
     void invalidateDrawer(){
         if(grid!=null&&lastQuery.trim().isEmpty())tabPositions.save(drawerFilter,grid.getFirstVisiblePosition());
         appIcons.releaseTileRequests(drawerRoot);resetMotion(drawerPage);drawerRoot=null;drawerDataDirty=true;filterChips.clear();filterIds.clear();categoryPicker=null;scrollRail=null;jumpButton=null;search=null;searchShell=null;searchGap=null;grid=null;drawerPage=null;emptyState=null;calcRow=null;adapter=null;resultCount=null;
@@ -350,14 +358,21 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=29){window.setStatusBarContrastEnforced(false);window.setNavigationBarContrastEnforced(false);}
         if(Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false);
         else window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        screenHost.setOnApplyWindowInsetsListener((v,insets)->{
-            if(Build.VERSION.SDK_INT>=30){
-                android.graphics.Insets in=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-                v.setPadding(in.left,in.top,in.right,in.bottom);
-            }else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            return insets;
-        });
+        screenHost.setOnApplyWindowInsetsListener((v,insets)->{lastInsets=insets;padHost(insets);return insets;});
         screenHost.requestApplyInsets();
+    }
+    /** The insets screenHost last received; a screen switch applies the keyboard rule to them without waiting for new ones. */
+    private WindowInsets lastInsets;
+    /** Pads screenHost for the bars and the cutout, and for the keyboard where HomeGridLayout.padsForIme says so. */
+    private void padHost(WindowInsets insets){
+        if(insets==null||screenHost==null)return;
+        if(Build.VERSION.SDK_INT>=30){
+            int types=WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout();
+            // With the grid Home only the Drawer's search sits in the window; dialogs make their own room for the keyboard.
+            if(HomeGridLayout.padsForIme(drawer,gridHome.active()))types|=WindowInsets.Type.ime();
+            android.graphics.Insets in=insets.getInsets(types);
+            screenHost.setPadding(in.left,in.top,in.right,in.bottom);
+        }else screenHost.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
     }
     boolean drawerWallpaperStale;
     boolean dockGlass,clockGlass;int dockTransparency;

@@ -225,3 +225,12 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 ## Kosmos tahap 3–5 (belum dirilis)
 - Tema Kosmos: Dock bertepi cahaya biru, garis orbit tipis di langit, slot kosong berupa bintang, folder Drawer berbentuk planet bercincin (folder Dock berupa planet), dan A–Z sebagai rasi bintang.
 - Drawer Kosmos terbuka sambil naik dan membesar sedikit. Parallax latar (semua tema dengan wallpaper atau langit Kosmos): latar bergeser seperempat kecepatan layar, hanya saat disentuh atau animasi; bisa dimatikan di Tampilan > Gerakan. Tanpa animasi berjalan terus dan tanpa izin baru.
+
+## 4.0 (belum dirilis)
+- **Home grid bebas** (Pengaturan → Home & Dock → Tata letak Home): beberapa halaman dengan geser kiri-kanan dan titik halaman, ikon, folder, banyak widget, blok Jam dan Terakhir dibuka yang bisa dipindah dan diubah ukurannya. Tahan area kosong untuk mode edit (Widget, Wallpaper, Pengaturan, Selesai), tahan lalu seret untuk memindah, taruh aplikasi di atas aplikasi untuk membuat folder, tahan di tepi layar 0,6 detik untuk pindah halaman. Ukuran grid 4–6 kolom × 5–8 baris. Home grid terkunci potret.
+- Mode **Klasik** tetap ada dan tidak berubah. Pindah ke Grid memakai tata letak lama (Pintasan, jam, widget, Terakhir dibuka) tanpa mengubah data Klasik, jadi bisa kembali kapan saja.
+- Aplikasi yang ganti ikon lewat alias (misalnya Telegram) tetap di tempatnya; aplikasi yang tidak tersedia tampil sebagai ikon "?" dengan pilihan Ganti atau Hapus. Widget aplikasi yang di-uninstall ikut hilang.
+- Backup menyimpan tata letak Home tanpa widget.
+- Kode `MainActivity` dipecah menjadi 15 modul tanpa perubahan perilaku; CI dan workflow rilis bertanda tangan lewat GitHub Actions (lihat "Rilis lewat GitHub Actions").
+- Perbaikan: refresh wallpaper saat seret Dock tidak lagi berjalan setelah layar ditutup; laporan kelancaran tidak berubah oleh frame terlambat; daftar shortcut hanya muncul di layar yang sama; pembersihan folder tidak lagi memanggil PackageManager di thread utama. Versi di Pengaturan dan Setup dibaca dari aplikasi.
+- Belum diuji di POCO F7.

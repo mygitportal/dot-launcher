@@ -42,11 +42,13 @@ final class AppActions extends Ui {
         quickAction(second,R.drawable.ic_hide,"Sembunyikan",()->confirmHide(a));
         body.addView(quick,lp(MATCH,WRAP));if(second!=quick)body.addView(second,lp(MATCH,WRAP));gap(body,10);body.addView(divider(),lp(MATCH,1));gap(body,6);
         addShortcutRows(body,a);
+        activity.gridHome.appRows(body,a);
         sheetRow(body,R.drawable.ic_tag,"Ubah kategori",()->changeCategory(a));
         DrawerFolders.Folder current=activity.drawerFolders.of(a.key());
         sheetRow(body,R.drawable.ic_folder,current==null?"Masukkan ke folder":"Pindah folder",()->activity.folderSheets.chooseFolder(a));
         if(current!=null)sheetRow(body,R.drawable.ic_close,"Keluarkan dari "+current.name,()->{activity.drawerFolders.remove(a.key());activity.folderSheets.foldersChanged();});
-        if(pinned){sheetRow(body,R.drawable.ic_chevron_left,"Geser favorit ke kiri",()->moveFavorite(a,-1));sheetRow(body,R.drawable.ic_chevron_right,"Geser favorit ke kanan",()->moveFavorite(a,1));}
+        // The grid does not show the Klasik favorites row; Favorit itself still feeds the Drawer's Favorit tab.
+        if(pinned&&!activity.gridHome.active()){sheetRow(body,R.drawable.ic_chevron_left,"Geser favorit ke kiri",()->moveFavorite(a,-1));sheetRow(body,R.drawable.ic_chevron_right,"Geser favorit ke kanan",()->moveFavorite(a,1));}
         if(docked){
             if(dockIndex>0)sheetRow(body,R.drawable.ic_chevron_left,"Geser di Dock ke kiri",()->activity.dockBar.moveDockEntry(a.key(),dockIndex-1));
             if(dockIndex>=0&&dockIndex<activity.homeDock.limit()-1)sheetRow(body,R.drawable.ic_chevron_right,"Geser di Dock ke kanan",()->activity.dockBar.moveDockEntry(a.key(),dockIndex+1));
@@ -84,7 +86,7 @@ final class AppActions extends Ui {
         activity.saveFavorites();activity.refreshVisible();
     }
     private void confirmHide(App a){
-        dialog().setTitle("Sembunyikan "+a.label+"?").setMessage("Hanya disembunyikan dari tampilan Dot, bukan dihapus dan bukan pengunci aplikasi. Bisa ditampilkan lagi lewat Pengaturan.").setNegativeButton("Batal",null).setPositiveButton("Sembunyikan",(d,w)->{activity.hidden.add(a.key());activity.favorites.remove(a.key());activity.recent.remove(a.key());if(activity.homeDock.remove(a.key()))activity.dockBar.saveDock();activity.saveFavorites();activity.saveHidden();activity.saveHistory();activity.refreshVisible();}).show();
+        dialog().setTitle("Sembunyikan "+a.label+"?").setMessage("Hanya disembunyikan dari tampilan Dot, bukan dihapus dan bukan pengunci aplikasi. Bisa ditampilkan lagi lewat Pengaturan.").setNegativeButton("Batal",null).setPositiveButton("Sembunyikan",(d,w)->{activity.hidden.add(a.key());activity.favorites.remove(a.key());activity.recent.remove(a.key());if(activity.homeDock.remove(a.key()))activity.dockBar.saveDock();activity.gridHome.forgetApp(a.key());activity.saveFavorites();activity.saveHidden();activity.saveHistory();activity.refreshVisible();}).show();
     }
     private void openAppInfo(App a){
         try{if(a.additional){LauncherApps svc=activity.launcherApps();if(svc==null)throw new IllegalStateException();svc.startAppDetailsActivity(a.component,a.user,null,null);}else activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+a.component.getPackageName())));}catch(Exception e){toast("Info aplikasi tidak tersedia.");}

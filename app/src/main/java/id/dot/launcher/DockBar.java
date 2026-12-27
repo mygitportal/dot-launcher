@@ -16,7 +16,9 @@ import id.dot.launcher.AppIcons.Tile;
 final class DockBar extends Ui {
     DockBar(MainActivity activity){super(activity);}
     private static final int DOCK_MOVE_LEFT=R.id.action_dock_move_left,DOCK_MOVE_RIGHT=R.id.action_dock_move_right;
-    static final class DockDrag {final String key;final boolean fromDrawer;boolean dropped;int oldSlot=-1,targetSlot=-1;DockDrag(String key,boolean fromDrawer){this.key=key;this.fromDrawer=fromDrawer;}}
+    static final class DockDrag {final String key;final boolean fromDrawer;boolean dropped;int oldSlot=-1,targetSlot=-1;DockDrag(String key,boolean fromDrawer){this.key=key;this.fromDrawer=fromDrawer;}
+        /** The grid Home item being dragged, or null for drags from the Drawer and the Dock. */
+        HomeGrid.Item homeItem;}
     void computeDockLayout(){
         android.content.res.Configuration c=activity.getResources().getConfiguration();
         activity.dockVertical=c.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE&&c.smallestScreenWidthDp<600;
@@ -139,12 +141,13 @@ final class DockBar extends Ui {
         }else if(activity.homeDock.place(app.key(),slot,false)){dockChanged();toast("Dock diperbarui");}
     }
     void dockChanged(){activity.dockInitialized=true;saveDock();activity.refreshVisible();}
+    /** Reused on every drag location event (main thread only). */
+    private final int[] hostPos=new int[2],slotPos=new int[2];
     private int dockSlotAt(float x,float y){
-        if(activity.screenHost==null)return -1;int[] host=new int[2];activity.screenHost.getLocationOnScreen(host);return dockSlotAtRaw(x+host[0],y+host[1]);
+        if(activity.screenHost==null)return -1;activity.screenHost.getLocationOnScreen(hostPos);return dockSlotAtRaw(x+hostPos[0],y+hostPos[1]);
     }
     int dockSlotAtRaw(float rawX,float rawY){
         if(activity.dock==null||activity.drawer||activity.settingsOpen||activity.screenHost==null)return -1;
-        int[] slotPos=new int[2];
         for(int i=0;i<activity.dockSlotViews.size();i++){View slot=activity.dockSlotViews.get(i);if(!slot.isAttachedToWindow())continue;slot.getLocationOnScreen(slotPos);
             if(rawX>=slotPos[0]&&rawX<slotPos[0]+slot.getWidth()&&rawY>=slotPos[1]&&rawY<slotPos[1]+slot.getHeight())return i;}
         return -1;
@@ -155,7 +158,7 @@ final class DockBar extends Ui {
         activity.highlightedDockSlot=index;if(index>=0&&index<activity.dockSlotViews.size()){GradientDrawable highlight=rounded(0x337C94B8,R_MD);highlight.setStroke(dp(1),accent());activity.dockSlotViews.get(index).setBackground(highlight);scaleTo(slotIcon(index),1.18f);activity.dockSlotViews.get(index).performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);}
     }
     View liftView(View source){return source!=null&&source.getTag() instanceof Tile?((Tile)source.getTag()).icon:source;}
-    void clearHeld(){if(activity.heldDrawerSource!=null)scaleTo(liftView(activity.heldDrawerSource),1f);activity.heldDrawerApp=null;activity.heldDockEntry=null;activity.heldDrawerSource=null;activity.drawerTouchDown=false;activity.homeDockTouchDown=false;activity.dragAttempted=false;}
+    void clearHeld(){if(activity.heldDrawerSource!=null)scaleTo(liftView(activity.heldDrawerSource),1f);activity.heldDrawerApp=null;activity.heldDockEntry=null;activity.heldDrawerSource=null;activity.drawerTouchDown=false;activity.homeDockTouchDown=false;activity.dragAttempted=false;activity.heldHomeItem=null;activity.homeGridTouchDown=false;}
     boolean startDockDrag(){
         App app=activity.heldDrawerApp;View source=activity.heldDrawerSource;String entry=activity.heldDockEntry!=null?activity.heldDockEntry:app==null?null:app.key();
         if(entry==null||source==null||!source.isAttachedToWindow()||activity.settingsOpen||(activity.find(entry)==null&&activity.homeDock.folder(entry)==null))return false;
@@ -171,7 +174,7 @@ final class DockBar extends Ui {
         return true;
     }
     /** Enlarged drag shadow held slightly above the finger so the icon stays visible. */
-    private static final class LiftShadow extends View.DragShadowBuilder {
+    static final class LiftShadow extends View.DragShadowBuilder {
         private static final float SCALE=1.25f;
         LiftShadow(View v){super(v);}
         @Override public void onProvideShadowMetrics(android.graphics.Point size,android.graphics.Point touch){
@@ -184,7 +187,9 @@ final class DockBar extends Ui {
         if(index<0||index>=activity.dockSlotViews.size())return null;View slot=activity.dockSlotViews.get(index);
         return slot instanceof ViewGroup&&((ViewGroup)slot).getChildCount()>0?((ViewGroup)slot).getChildAt(0):null;
     }
-    boolean handleDockDrag(View view,DragEvent event){
+    /** Drag listener of screenHost. The grid Home handles drops on its cells and passes the rest to dockDrag. */
+    boolean handleDockDrag(View view,DragEvent event){return activity.gridHome.active()?activity.homeDrag.onDrag(view,event):dockDrag(view,event);}
+    boolean dockDrag(View view,DragEvent event){
         Object token=event.getLocalState();
         // The OS may omit local state on an ENDED event. Clear any accepted local session safely.
         if(event.getAction()==DragEvent.ACTION_DRAG_ENDED&&token==null&&activity.activeDockDrag!=null)token=activity.activeDockDrag;
