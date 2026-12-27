@@ -5,7 +5,7 @@ import android.view.*;
 /** Touch handling for Home and the Drawer: open and close swipes, tab swipes, dock swipe-up actions and drag starts. */
 final class Gestures extends Ui {
     Gestures(MainActivity activity){super(activity);}
-    /** How long the refresh-rate boost outlasts a touch; BackNavigation uses it after a back gesture. */
+    /** The screen swipe this touch may become: 1 down to close the Drawer, -1 up to open it; and the swipe's velocity. */
     private int gestureDirection;private VelocityTracker gestureVelocity;
     private final int[] touchLocation=new int[2];
     private float downX, downY;

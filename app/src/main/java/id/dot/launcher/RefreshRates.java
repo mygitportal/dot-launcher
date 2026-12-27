@@ -55,4 +55,30 @@ final class RefreshRates {
         return "Mode layar: "+hz(startHz)+" saat mulai, "+hz(endHz)+" saat selesai · tersedia "+(n==0?"-":list+" Hz");
     }
     private static String hz(float rate){return rate>0?Math.round(rate)+" Hz":"-";}
+
+    /**
+     * The high refresh request, kept between touches so a touch reads no mode list. Made for the display's current mode:
+     * the fastest mode at its physical size (fastest, with the current mode as the tie-break), or, with the current mode
+     * unknown or no listed mode of its size, no mode and the highest rate of any mode. It holds while the display runs the
+     * mode it was made in or the mode it chose, which wins its own tie and so would be chosen again; the request's own
+     * switch keeps it, and any other current mode makes a new one.
+     */
+    static final class Choice {
+        /** The mode to name (0: none, the rate alone) and the rate to ask for (0: nothing known). */
+        int modeId;float rate;
+        private int madeIn=-1,chosen=-1;
+        /** Whether the choice holds while the display runs the mode with this id (-1: unknown). */
+        boolean holds(int currentId){return currentId>=0&&(currentId==madeIn||currentId==chosen);}
+        /** Chooses among the modes in the arrays for the current mode currentId (-1: unknown) of size width x height. */
+        void choose(int[] ids,int[] widths,int[] heights,float[] rates,int currentId,int width,int height){
+            int preferred=-1;
+            for(int i=0;i<ids.length;i++)if(ids[i]==currentId)preferred=i;
+            int pick=currentId>=0?fastest(widths,heights,rates,width,height,preferred):-1;
+            if(pick>=0){modeId=ids[pick];rate=rates[pick];chosen=modeId;}
+            else{modeId=0;rate=0;chosen=-1;for(float r:rates)rate=Math.max(rate,r);}
+            madeIn=currentId;
+        }
+        /** The next request chooses again. */
+        void clear(){madeIn=-1;chosen=-1;}
+    }
 }

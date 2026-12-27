@@ -214,6 +214,8 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();if(prefs!=null&&prefs.getLong("reset_epoch",0)!=prefsResetEpoch){recreate();return;}if(startupFailed)return;
         try {
+            // The display may have changed modes or its mode list while Dot was away: the first touch chooses again.
+            refreshChoice.clear();
             visible=true;PowerManager power=getSystemService(PowerManager.class);systemSaver=power!=null&&power.isPowerSaveMode();boolean zoomChanged=wallpapers.refreshParallaxZoom();launchStats.resetGate();mainHandler.removeCallbacks(delayedScan);defaultHomeKnown=false;
             boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;
             wallpapers.resumeDeferredRefresh();
@@ -421,12 +423,25 @@ public class MainActivity extends Activity {
     /** Highest refresh rate at the current resolution, or 0 when the request should not be made. */
     float smoothRate(){
         if(!smoothMotion||!motionEnabled())return 0;
+        // With the current mode unknown this is the highest rate of any mode, which applyRefreshRate asks for on its own.
+        float rate=currentRefreshChoice().rate;
+        return rate>RefreshRates.MIN_HIGH_HZ?rate:0;
+    }
+    /**
+     * The mode request, kept between touches (RefreshRates.Choice). A touch reads only the current mode; the mode list is
+     * read again when the display runs a mode the choice was not made for, and after a resume.
+     */
+    private final RefreshRates.Choice refreshChoice=new RefreshRates.Choice();
+    private RefreshRates.Choice currentRefreshChoice(){
         Display display=getWindowManager().getDefaultDisplay();
-        Display.Mode mode=displayMode(display,0);
-        if(mode!=null)return mode.getRefreshRate()>RefreshRates.MIN_HIGH_HZ?mode.getRefreshRate():0;
-        // The current mode cannot be determined: the highest rate of any mode, which applyRefreshRate asks for on its own.
-        float best=0;for(Display.Mode m:display.getSupportedModes())best=Math.max(best,m.getRefreshRate());
-        return best>RefreshRates.MIN_HIGH_HZ?best:0;
+        Display.Mode current=display.getMode();
+        int id=current==null?-1:current.getModeId();
+        if(refreshChoice.holds(id))return refreshChoice;
+        Display.Mode[] modes=display.getSupportedModes();int n=modes==null?0:modes.length;
+        int[] ids=new int[n],widths=new int[n],heights=new int[n];float[] rates=new float[n];
+        for(int i=0;i<n;i++){Display.Mode m=modes[i];ids[i]=m.getModeId();widths[i]=m.getPhysicalWidth();heights[i]=m.getPhysicalHeight();rates[i]=m.getRefreshRate();}
+        refreshChoice.choose(ids,widths,heights,rates,id,current==null?0:current.getPhysicalWidth(),current==null?0:current.getPhysicalHeight());
+        return refreshChoice;
     }
     void applyRefreshRate(float rate){applyRefreshRate(getWindow(),rate);}
     /**
@@ -436,22 +451,23 @@ public class MainActivity extends Activity {
     void applyRefreshRate(Window window,float rate){
         if(window==null)return;
         int modeId=0;
-        if(rate>0){Display.Mode mode=displayMode(getWindowManager().getDefaultDisplay(),rate);if(mode!=null)modeId=mode.getModeId();}
+        if(rate>0){
+            // smoothRate's rate: the cached choice names its mode. Any other rate looks its mode up.
+            RefreshRates.Choice choice=currentRefreshChoice();
+            if(choice.rate==rate)modeId=choice.modeId;
+            else{Display.Mode mode=matchingMode(getWindowManager().getDefaultDisplay(),rate);if(mode!=null)modeId=mode.getModeId();}
+        }
         WindowManager.LayoutParams attrs=window.getAttributes();
         if(attrs.preferredDisplayModeId==modeId&&attrs.preferredRefreshRate==rate)return;
         attrs.preferredDisplayModeId=modeId;attrs.preferredRefreshRate=rate;window.setAttributes(attrs);
     }
-    /**
-     * A mode with the current mode's physical size: the fastest one (rate 0) or the one with this rate, the current mode on
-     * a tie. Null when the current mode is unknown or no such mode exists.
-     */
-    private static Display.Mode displayMode(Display display,float rate){
+    /** The mode of this rate with the current mode's physical size, the current mode on a tie; null when there is none. */
+    private static Display.Mode matchingMode(Display display,float rate){
         Display.Mode current=display.getMode();Display.Mode[] modes=display.getSupportedModes();
         if(current==null||modes==null||modes.length==0)return null;
         int n=modes.length,preferred=-1;int[] widths=new int[n],heights=new int[n];float[] rates=new float[n];
         for(int i=0;i<n;i++){Display.Mode m=modes[i];widths[i]=m.getPhysicalWidth();heights[i]=m.getPhysicalHeight();rates[i]=m.getRefreshRate();if(m.getModeId()==current.getModeId())preferred=i;}
-        int w=current.getPhysicalWidth(),h=current.getPhysicalHeight();
-        int pick=rate>0?RefreshRates.matching(widths,heights,rates,w,h,rate,preferred):RefreshRates.fastest(widths,heights,rates,w,h,preferred);
+        int pick=RefreshRates.matching(widths,heights,rates,current.getPhysicalWidth(),current.getPhysicalHeight(),rate,preferred);
         return pick<0?null:modes[pick];
     }
     boolean prebuilding;
