@@ -22,9 +22,14 @@ final class DockBar extends Ui {
     void computeDockLayout(){
         android.content.res.Configuration c=activity.getResources().getConfiguration();
         activity.dockVertical=c.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE&&c.smallestScreenWidthDp<600;
-        activity.homeDock.limit(DockLayout.visibleSlots(activity.requestedDockSlots,c.screenWidthDp,c.screenHeightDp,c.smallestScreenWidthDp,activity.dockVertical,activity.dockLabels,DrawerAccess.button(activity.drawerAccess)));
+        activity.homeDock.limit(visibleSlots());
         int extent=activity.dockVertical?Math.max(192,c.screenHeightDp-32):DockLayout.dockWidth(c.screenWidthDp)-12;
         activity.dockIconSize=DockLayout.iconSize(extent,DockLayout.occupiedCells(activity.homeDock.limit(),DrawerAccess.button(activity.drawerAccess)));
+    }
+    /** The app slots Home's Dock shows with the settings now (DockLayout.visibleSlots); changes nothing. The Dock strip draws them. */
+    int visibleSlots(){
+        android.content.res.Configuration c=activity.getResources().getConfiguration();
+        return DockLayout.visibleSlots(activity.requestedDockSlots,c.screenWidthDp,c.screenHeightDp,c.smallestScreenWidthDp,activity.dockVertical,activity.dockLabels,DrawerAccess.button(activity.drawerAccess));
     }
     void initializeDockFromFavorites(){
         if(activity.dockInitialized)return;ArrayList<String> eligible=new ArrayList<>();for(String key:activity.favorites)if(!activity.hidden.contains(key))eligible.add(key);

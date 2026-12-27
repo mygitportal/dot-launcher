@@ -44,6 +44,8 @@ final class SettingsScreen extends Ui {
         if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.homeScreen.showHome();
     }
     private boolean searching(){return !new SearchIndex.Query(query).empty();}
+    /** Settings closed (another screen shows): nothing here keeps its last page, so the page and its preview bitmaps can go. */
+    void closed(){activity.settingsScroll=null;hubField=null;}
     /** The hub's search field while the hub shows, else null. */
     private EditText hubField;
     /** The hub shows and its search field has focus: new Dari foto colours wait (Wallpapers.recolorHeld). */
@@ -189,7 +191,7 @@ final class SettingsScreen extends Ui {
             LinearLayout home=settingsCard(body,"AREA HOME");boolean klasik=!activity.gridHome.active();
             if(klasik)home.addView(toggle("Tampilkan Pintasan",activity.showShortcuts,(b,v)->{activity.showShortcuts=v;activity.prefs.edit().putBoolean("show_shortcuts",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             if(klasik)home.addView(toggle("Tampilkan Terakhir Dibuka",activity.showRecents,(b,v)->{activity.showRecents=v;activity.prefs.edit().putBoolean("show_recents",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            home.addView(toggle("Search bar Home",activity.homeSearchEnabled,(b,v)->{activity.homeSearchEnabled=v;activity.prefs.edit().putBoolean("home_search",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
+            home.addView(toggle("Search bar Home",activity.homeSearchEnabled,(b,v)->{activity.homeSearchEnabled=v;activity.prefs.edit().putBoolean("home_search",v).apply();activity.invalidateHome();activity.lookPreviews.dockMoved();}),lp(MATCH,WRAP));
             home.addView(toggle("Nama ikon Home",activity.showLabels,(b,v)->{activity.showLabels=v;activity.prefs.edit().putBoolean("labels",v).apply();activity.invalidateBoth();}),lp(MATCH,WRAP));
             home.addView(text("Favorit, riwayat dan Dock terpisah. Menyembunyikan bagian Home tidak menghapus datanya.",12,MUTE,false));
             LinearLayout dockSettings=settingsCard(body,"DOCK");
@@ -204,7 +206,7 @@ final class SettingsScreen extends Ui {
                 // A fully opaque dock would hide the glass, so start from a visible level.
                 if(v&&activity.dockTransparency==0){activity.dockTransparency=55;edit.putInt("dock_transparency",activity.dockTransparency);}
                 edit.apply();activity.invalidateHome();redisplaySettings();}),lp(MATCH,WRAP));
-            dockSettings.addView(toggle("Label ikon Dock",activity.dockLabels,(b,v)->{activity.dockLabels=v;activity.prefs.edit().putBoolean("dock_labels",v).apply();activity.invalidateHome();strip.setLabels(v);}),lp(MATCH,WRAP));
+            dockSettings.addView(toggle("Label ikon Dock",activity.dockLabels,(b,v)->{activity.dockLabels=v;activity.prefs.edit().putBoolean("dock_labels",v).apply();activity.invalidateHome();strip.setLabels(v);activity.lookPreviews.dockMoved();}),lp(MATCH,WRAP));
             // The grid keeps Dot in portrait, so the landscape Dock side only matters in Klasik.
             if(klasik)dockSettings.addView(toggle("Dock landscape di kiri",activity.dockLeft,(b,v)->{activity.dockLeft=v;activity.prefs.edit().putBoolean("dock_left",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             dockSettings.addView(toggle("Aksi kedua swipe up ikon",activity.dockSecondary,(b,v)->{activity.dockSecondary=v;activity.prefs.edit().putBoolean("dock_secondary",v).apply();}),lp(MATCH,WRAP));
@@ -218,7 +220,7 @@ final class SettingsScreen extends Ui {
                 RadioButton option=new RadioButton(activity);option.setId(View.generateViewId());option.setText(names[i]);option.setTextColor(primary());option.setTextSize(15);option.setMinHeight(dp(48));option.setTag(i);
                 option.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent(),secondary()}));access.addView(option,new RadioGroup.LayoutParams(MATCH,WRAP));if(i==activity.drawerAccess)access.check(option.getId());
             }
-            access.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice==null||!(choice.getTag() instanceof Integer))return;activity.drawerAccess=DrawerAccess.sanitize((Integer)choice.getTag());activity.prefs.edit().putInt("drawer_access",activity.drawerAccess).apply();activity.invalidateHome();strip.setButton(DrawerAccess.button(activity.drawerAccess));});
+            access.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice==null||!(choice.getTag() instanceof Integer))return;activity.drawerAccess=DrawerAccess.sanitize((Integer)choice.getTag());activity.prefs.edit().putInt("drawer_access",activity.drawerAccess).apply();activity.invalidateHome();strip.setButton(DrawerAccess.button(activity.drawerAccess));strip.setSlots(activity.dockBar.visibleSlots());});
             accessCard.addView(access,lp(MATCH,WRAP));settingRow(accessCard,"Buka laci sekarang","Akses cadangan dari pengaturan",()->activity.drawerScreen.openDrawerFilter(0));
         }else if(activity.settingsPage==2){
             LinearLayout tabs=settingsCard(body,"TAB DRAWER");

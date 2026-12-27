@@ -89,21 +89,34 @@ public final class LivePreviewTest {
         check(home.contains("glassOrFill(activity.dock,DockLayout.opaqueBlend(panel(),surface(),80),activity.dockTransparency,activity.dockGlass,28)")&&dock.contains("dockBase=DockLayout.opaqueBlend(p.panel,p.surface,80);")&&dock.contains("radius=28*k;"),"Home's Dock colour and corner");
         check(walls.contains("int fill=(color&0xFFFFFF)|((100-transparency)*255/100<<24);")&&method(dock,"void setTransparency(int percent){").contains("dockFill=(dockBase&0xFFFFFF)|((100-t)*255/100<<24);invalidateSelf();"),"the transparency as glassOrFill applies it, and a redraw only");
         check(dock.contains("edge.setColor(0x40FFFFFF);")&&dock.contains("0xCC000000|accent,0x18000000|accent")&&dock.contains("0x30000000|accent,accent"),"the glass edge and the Kosmik glow of GlassDrawable and EdgeGlowDrawable");
-        check(dock.contains("static final int APPS=5;")&&draw.contains("insert=button?DockLayout.buttonInsertion(APPS):-1;")&&dock.contains("DockLayout.dockHeight(labels)")&&dock.contains("DockLayout.iconSize(DockLayout.dockWidth(screenDp)-12,cells)"),"five app dots, the drawer button where Home puts it, Home's sizes");
-        for(String setter:new String[]{"void setGlass(boolean on){","void setLabels(boolean on){","void setButton(boolean on){"})check(method(dock,setter).contains("invalidateSelf();"),"redrawn in place: "+setter);
+        check(!dock.contains("APPS")&&draw.contains("int cells=DockLayout.occupiedCells(slots,button),insert=button?DockLayout.buttonInsertion(slots):-1;")&&dock.contains("int cells=DockLayout.occupiedCells(slots,button);\n        radius=28*k;")&&dock.contains("DockLayout.dockHeight(labels)")&&dock.contains("DockLayout.iconSize(DockLayout.dockWidth(screenDp)-12,cells)"),"Home's slot count, the drawer button where Home puts it, Home's sizes");
+        check(home.contains("DockLayout.iconSize(extent,DockLayout.occupiedCells(activity.homeDock.limit(),DrawerAccess.button(activity.drawerAccess)))")||read("app/src/main/java/id/dot/launcher/DockBar.java").contains("activity.dockIconSize=DockLayout.iconSize(extent,DockLayout.occupiedCells(activity.homeDock.limit(),DrawerAccess.button(activity.drawerAccess)));"),"Home's icon size uses the same rule");
+        String bar=read("app/src/main/java/id/dot/launcher/DockBar.java");
+        check(bar.contains("activity.homeDock.limit(visibleSlots());")&&method(bar,"int visibleSlots(){").contains("return DockLayout.visibleSlots(activity.requestedDockSlots,c.screenWidthDp,c.screenHeightDp,c.smallestScreenWidthDp,activity.dockVertical,activity.dockLabels,DrawerAccess.button(activity.drawerAccess));"),"Home and the strip count slots the same way");
+        check(method(dock,"void setSlots(int count){").contains("Math.max(DockLayout.MIN,Math.min(DockModel.SIZE,count))")&&method(dock,"void setSlots(int count){").contains("layout();invalidateSelf();changed();")&&draw.contains("dots[app++%dots.length]"),"any slot count, redrawn in place");
+        for(String setter:new String[]{"void setGlass(boolean on){","void setLabels(boolean on){","void setButton(boolean on){","void setTransparency(int percent){"})check(method(dock,setter).contains("invalidateSelf();changed();"),"redrawn and described again in place: "+setter);
+        // Where the band is cut: Home's Dock as laid out, else Home's layout from the bottom.
+        check(DockLayout.centreAboveBottom(true,false)==112f&&DockLayout.centreAboveBottom(false,false)==56f&&DockLayout.centreAboveBottom(true,true)==120f&&DockLayout.centreAboveBottom(false,true)==64f,"the Dock's middle above the navigation bar");
+        check(home.contains("activity.screen.setPadding(dp(16),dp(10),dp(16),dp(8));")&&home.contains("dockArea.addView(activity.dock,dockParams);\n        }\n        gap(homeContent,8);")&&home.contains("homeContent.addView(finder,lp(MATCH,56));")&&home.contains("homeContent.addView(content,new LinearLayout.LayoutParams(MATCH,0,1));"),"centreAboveBottom follows HomeScreen: 8 dp padding, search 56 dp, 8 dp gap, weighted content");
     }
 
     private static void wiring()throws Exception{
         String looks=read("app/src/main/java/id/dot/launcher/LookPreviews.java");
-        String make=method(looks,"private void make(final Bitmap source){");
-        check(make.contains("if(!making.add(source))return;")&&make.contains("activity.loader.execute(")&&make.contains("thumbnails(source,lookW,lookH,bandW,bandH)"),"thumbnails are made on the loader thread, once per source");
+        String make=method(looks,"private void make(final Bitmap source,final float centre){");
+        check(make.contains("if(!making.add(source))return;")&&make.contains("activity.loader.execute(")&&make.contains("thumbnails(source,lookW,lookH,bandW,bandH,centre)"),"thumbnails are made on the loader thread, once per source and Dock place");
+        String band=method(looks,"private float dockCentre(Bitmap source){");
+        check(band.contains("float y=measuredDock();")&&band.contains("DockLayout.centreAboveBottom(activity.homeSearchEnabled,activity.dockLabels)")&&band.contains("activity.wallpapers.parallaxZoom()")&&band.contains("WallpaperPolicy.cropRect(source.getWidth(),source.getHeight(),w,h)"),"the band follows the Dock: measured, else estimated, through the backdrop's crop and zoom");
+        check(method(looks,"private void showBackdrop(){").contains("if(made==null||dock!=null&&Math.abs(made.centre-centre)>BAND_SLACK)make(source,centre);"),"a band cut elsewhere is cut again");
+        check(looks.contains("drawn.setSlots(activity.dockBar.visibleSlots());")&&looks.contains("drawn.onChange=()->strip.setContentDescription(Look.dockDescription(drawn.slots(),drawn.button(),drawn.transparency(),drawn.glass(),drawn.labels()));drawn.onChange.run();"),"the strip counts Home's slots and describes itself");
+        check(Look.dockDescription(5,false,55,true,false).equals("Pratinjau Dock, 5 slot, transparansi 55%, efek kaca aktif, label ikon nonaktif")&&Look.dockDescription(6,true,0,false,true).equals("Pratinjau Dock, 6 slot dan tombol drawer, transparansi 0%, efek kaca nonaktif, label ikon aktif")&&Look.dockDescription(4,false,140,false,false).contains("transparansi 100%"),"the strip's TalkBack text");
         check(make.contains("if(asked!=visit||activity.isDestroyed())return;")&&make.contains("thumbs.put(source,made);")&&make.contains("if(activity.wallpapers.previewImage()==source)show(made);"),"kept for the visit, shown only while still the backdrop");
         check(looks.contains("java.util.WeakHashMap<Bitmap,Thumbs> thumbs")&&looks.contains("void release(){thumbs.clear();making.clear();look=null;dock=null;visit++;}"),"cached per source image, released when Settings closes");
         check(!looks.contains("decodeFile")&&!looks.contains("SpaceBackdrop")&&!looks.contains("decodeStream"),"no photo decoded and no sky painted for a preview");
         check(method(looks,"void card(LinearLayout body){").contains("activity.themePacks.keepTime(preview);"),"TAMPILAN SEKARANG's clock advances with the minute tick");
         check(looks.contains("settingsCard(body,\"TAMPILAN SEKARANG\")")&&looks.contains("static final int LOOK_W=120,LOOK_H=210"),"the card and its 120 x 210 dp preview");
         String main=read("app/src/main/java/id/dot/launcher/MainActivity.java");
-        check(main.contains("if(!rendersSettings){themePacks.release();lookPreviews.release();}"),"leaving Settings releases the thumbnails");
+        check(main.contains("if(!rendersSettings){themePacks.release();lookPreviews.release();settingsScreen.closed();}"),"leaving Settings releases the thumbnails and the last page");
+        check(read("app/src/main/java/id/dot/launcher/SettingsScreen.java").contains("void closed(){activity.settingsScroll=null;hubField=null;"),"the last page is not kept by settingsScroll or the hub field");
         String walls=read("app/src/main/java/id/dot/launcher/Wallpapers.java");
         String image=method(walls,"Bitmap previewImage(){");
         check(!image.contains("sky()")&&!image.contains("backdropBitmap()")&&image.contains("skies.installed()==skyKeyNow()"),"a preview never paints a sky; it takes the installed one in the colours in effect");
@@ -118,7 +131,8 @@ public final class LivePreviewTest {
         check(dockCard>0&&strip>dockCard&&settings.indexOf("settingRow(dockSettings,\"Jumlah slot\"")>strip,"the strip opens the DOCK card");
         int slider=settings.indexOf("slider(\"Transparansi Dock\"");String move=settings.substring(slider,settings.indexOf("},value->{",slider));
         check(move.contains("strip.setTransparency(value);")&&!move.contains("redisplaySettings")&&!move.contains("invalidateHome"),"onMove moves the strip and nothing else");
-        check(settings.contains("activity.invalidateHome();strip.setLabels(v);")&&settings.contains("strip.setButton(DrawerAccess.button(activity.drawerAccess));"),"the label toggle and the drawer button change it in place");
+        check(settings.contains("activity.invalidateHome();strip.setLabels(v);activity.lookPreviews.dockMoved();")&&settings.contains("strip.setButton(DrawerAccess.button(activity.drawerAccess));strip.setSlots(activity.dockBar.visibleSlots());"),"the label toggle and the drawer button change it in place");
+        check(settings.contains("activity.prefs.edit().putBoolean(\"home_search\",v).apply();activity.invalidateHome();activity.lookPreviews.dockMoved();"),"Search bar Home moves the band with the Dock");
         String glass=settings.substring(settings.indexOf("toggle(\"Efek kaca Dock\""),settings.indexOf("toggle(\"Label ikon Dock\""));
         check(glass.contains("redisplaySettings();"),"the glass toggle draws the page again, the strip with it, as it moves the slider too");
     }

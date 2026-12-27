@@ -35,6 +35,13 @@ final class Look {
             +" · Hiasan "+lower(Decor.NAMES[d])+" · Gerak "+lower(MotionStyle.NAMES[MotionStyle.sanitize(motion)])+" · Jam "+ClockStyle.NAMES[c];
     }
     private static String lower(String s){return s.toLowerCase(Locale.ROOT);}
+    /**
+     * The Dock strip for TalkBack, e.g. "Pratinjau Dock, 5 slot dan tombol drawer, transparansi 55%, efek kaca aktif, label
+     * ikon nonaktif": what Home's Dock shows with the settings on the page.
+     */
+    static String dockDescription(int slots,boolean button,int transparency,boolean glass,boolean labels){
+        return "Pratinjau Dock, "+slots+" slot"+(button?" dan tombol drawer":"")+", transparansi "+Math.max(0,Math.min(100,transparency))+"%, efek kaca "+(glass?"aktif":"nonaktif")+", label ikon "+(labels?"aktif":"nonaktif");
+    }
     /** The colour as Ikon monokrom shows icons (Ui.GRAYSCALE, saturation 0): its luminance in every channel, alpha kept. */
     static int grey(int color){
         int r=(color>>16)&255,g=(color>>8)&255,b=color&255,v=Math.max(0,Math.min(255,Math.round(.213f*r+.715f*g+.072f*b)));

@@ -273,7 +273,7 @@ public class MainActivity extends Activity {
         if(backNavigation!=null)backNavigation.screenSwitched();
         if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}if(isDrawer||rendersSettings)gridHome.leaveEdit();resetMotion(screen);resetMotion(drawerPage);
         drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);padHost(lastInsets);
-        if(!rendersSettings){themePacks.release();lookPreviews.release();}
+        if(!rendersSettings){themePacks.release();lookPreviews.release();settingsScreen.closed();}
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
         if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
             // Do not keep downloading/decoding icons for a detached surface.

@@ -14,7 +14,8 @@ import static id.dot.launcher.MainActivity.latest;
  */
 final class Wallpapers extends Ui {
     Wallpapers(MainActivity activity){super(activity);}
-    private float parallaxZoom(){return activity.parallaxEnabled&&activity.motionEnabled()?WallpaperPolicy.PARALLAX_ZOOM:1f;}
+    /** The zoom the backdrop gets for parallax now; LookPreviews maps the Dock onto the photo with it. */
+    float parallaxZoom(){return activity.parallaxEnabled&&activity.motionEnabled()?WallpaperPolicy.PARALLAX_ZOOM:1f;}
     private float appliedZoom=-1;
     /** Zoom exists only for parallax. Glass reads it when Home is built, so a change rebuilds Home. */
     boolean refreshParallaxZoom(){
