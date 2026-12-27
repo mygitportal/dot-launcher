@@ -47,7 +47,7 @@ final class BackupFiles extends Ui {
             activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed())return;
                 if(values==null){toast("Bukan file backup Dot yang valid.");return;}
-                dialog().setTitle("Pulihkan backup?").setMessage("Pengaturan yang ada di file akan menggantikan yang sekarang. Yang tidak ada di file tetap.").setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(values)).show();
+                dialog().setTitle("Pulihkan backup?").setMessage("Pengaturan di file menggantikan yang sekarang. Tampilan (tema, jam, latar, Dock, hiasan dan gerak) dikembalikan persis seperti di file; pengaturan lain yang tidak ada di file tetap.").setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(values)).show();
             });
         });
     }
