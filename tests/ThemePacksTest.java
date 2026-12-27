@@ -163,7 +163,7 @@ public final class ThemePacksTest {
         check(page.contains("\"Ikon monokrom\"")&&page.contains("\"Gaya gerak\"")&&page.contains("\"Folder planet, Dock bercahaya, slot bintang dan A–Z rasi bintang.\""),"page texts");
         check(page.indexOf("if(mode==WallpaperPolicy.BACKDROP_PHOTO){")<page.indexOf("\"Kegelapan \"")&&page.indexOf("\"Kegelapan \"")<page.indexOf("}else{"),"photo controls only for Foto saya");
         check(settings.contains("if(mode==WallpaperPolicy.BACKDROP_PHOTO&&!activity.photoSaved){activity.wallpapers.pickWallpaper();return;}"),"Foto saya without a photo opens the picker");
-        check(settings.contains("\"Paket \"+pack.name:\"Tema \"+LauncherPalette.NAMES["),"banner names the pack or the palette");
+        check(settings.contains("\"Paket \"+pack.name:activity.themeMode==LauncherPalette.PHOTO?\"Warna dari foto\":\"Tema \"+LauncherPalette.NAMES["),"banner names the pack, the photo colours or the palette");
 
         // PackPreview: everything is prepared before draw; draw and its helpers allocate nothing.
         String preview=read("app/src/main/java/id/dot/launcher/PackPreview.java");

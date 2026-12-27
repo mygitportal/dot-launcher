@@ -160,9 +160,10 @@ final class SettingsIndex {
         t.add(ROW,"Reset kategori manual","atur ulang kategori, kategori otomatis, reset categories");
 
         t.page(3,"appearance, look, gaya, personalisasi");
+        t.card("TAMPILAN SEKARANG","Tampilan sekarang","pratinjau, preview, ringkasan, tampilan saat ini, look sekarang");
         t.card("PAKET TEMA","Paket tema","tema, theme, themes, preset, pack, look, kosmos, nebula, mars, midnight, forest, dot mono, amoled");
         t.add(ROW,"Kembalikan tampilan sebelumnya","undo, batalkan, urungkan, tampilan lama, tema sebelumnya",UNDO);
-        t.card("WARNA","Warna","palet, palette, color, colour, tema warna, aksen, accent, midnight, forest, dot mono, amoled, kosmos, nebula, mars");
+        t.card("WARNA","Warna","palet, palette, color, colour, tema warna, aksen, accent, midnight, forest, dot mono, amoled, kosmos, nebula, mars, dari foto, warna dari foto, warna otomatis, warna wallpaper");
         t.add(SWITCH,"Ikon monokrom","monochrome, hitam putih, abu-abu, grayscale, ikon mono",MONO);
         t.card("LATAR","Latar","wallpaper, foto, gambar, latar belakang, background, backdrop, langit, sky, foto saya, warna tema");
         t.add(SLIDER,"Kegelapan","gelap, redup, dim, gelapkan wallpaper, kecerahan, brightness",PHOTO);

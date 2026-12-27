@@ -19,7 +19,7 @@ final class SettingsScreen extends Ui {
         activity.prefs.edit().putInt("theme_mode",activity.themeMode).apply();activity.lookChanged();redisplaySettings();
     }
     /** "Paket Kosmos" while a pack matches the look, else the palette: "Tema Midnight". */
-    private String bannerLook(){ThemePacks.Pack pack=activity.themePacks.active();return pack!=null?"Paket "+pack.name:"Tema "+LauncherPalette.NAMES[LauncherPalette.sanitize(activity.themeMode)];}
+    private String bannerLook(){ThemePacks.Pack pack=activity.themePacks.active();return pack!=null?"Paket "+pack.name:activity.themeMode==LauncherPalette.PHOTO?"Warna dari foto":"Tema "+LauncherPalette.NAMES[LauncherPalette.sanitize(activity.themeMode)];}
     /** The installed versionName, or an empty label when the system cannot report it. Also used by SetupActivity. */
     static String versionName(Context context){
         try{String name=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;return name==null?"":name;}
