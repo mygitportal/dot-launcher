@@ -85,6 +85,8 @@ public final class ThemePacksTest {
                 "1|kosmos|Kosmos|i|-|i1|-|b0|i0|-","1|kosmos|Kosmos|ix|-|i1|-|b0|i0|-","1|kosmos|Kosmos|4|-|i1|-|b0|i0|-","1|kosmos|Kosmos|i4|-|i1|-|b2|i0|-"})
             check(ThemePacks.parseUndo(bad)==null,"unreadable snapshot: "+bad);
         check(BackupRules.type("pack_undo")==0,"the snapshot is never backed up");
+        for(int i=0;i<ThemePacks.KEYS.length;i++)check(BackupRules.type(ThemePacks.KEYS[i])==(i==ThemePacks.GLASS?'b':'i'),"a backup carries "+ThemePacks.KEYS[i]+" with its type");
+        check(read("app/src/main/java/id/dot/launcher/BackupFiles.java").contains("editor.remove(\"pack_undo\");"),"a restore drops the snapshot");
 
         // Applying writes exactly the seven keys and the snapshot, never the photo; undo removes keys that were absent.
         String ui=read("app/src/main/java/id/dot/launcher/ThemePackSettings.java");

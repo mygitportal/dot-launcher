@@ -80,6 +80,8 @@ final class BackupFiles extends Ui {
         }
         // The restored grid has no widgets; the current grid's widget ids would otherwise stay bound with nothing showing them.
         if(values.has("home_grid"))activity.gridHome.releaseWidgetsForRestore();
+        // A pack's undo snapshot describes the look before the restore; undoing it now would mix the two.
+        editor.remove("pack_undo");
         editor.putLong("reset_epoch",System.currentTimeMillis()).apply();
         toast("Backup dipulihkan");activity.recreate();
     }

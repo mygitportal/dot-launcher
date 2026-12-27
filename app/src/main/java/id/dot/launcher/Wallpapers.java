@@ -53,6 +53,8 @@ final class Wallpapers extends Ui {
         int mode=activity.backdropMode();
         return mode==WallpaperPolicy.BACKDROP_PHOTO?activity.wallpaperBitmap:mode==WallpaperPolicy.BACKDROP_SKY?sky():null;
     }
+    /** Latar shows a photo or a sky now, so glass has something to blur. */
+    boolean showsBackdrop(){return backdropBitmap()!=null;}
     private Bitmap blurOf(Bitmap shown){return shown==null?null:shown==activity.wallpaperBitmap?wallpaperBlur:shown==spaceSky?spaceBlur:null;}
     /** The dim slider darkens the photo only. */
     private int dimOf(Bitmap shown){return shown!=null&&shown==activity.wallpaperBitmap?activity.wallpaperDim:0;}

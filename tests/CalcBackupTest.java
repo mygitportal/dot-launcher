@@ -10,7 +10,8 @@ public final class CalcBackupTest {
         calc("5",null);calc("-5",null);calc("1.1.1.1",null);calc("whatsapp",null);calc("2+",null);calc("1/0",null);calc("(1+2",null);calc("",null);calc(null,null);
         calc("((((((((((((((((((((((((1+1))))))))))))))))))))))))",null);
         check(BackupRules.type("favorites")=='s'&&BackupRules.type("columns")=='i'&&BackupRules.type("show_clock")=='b',"types");
-        for(String key:new String[]{"widget_id","pending_widget","reset_epoch","last_error","frame_report","idle_report","unknown","","a b",null})check(BackupRules.type(key)==0,"excluded "+key);
+        for(String key:new String[]{"widget_id","pending_widget","reset_epoch","last_error","frame_report","idle_report","pack_undo","unknown","","a b",null})check(BackupRules.type(key)==0,"excluded "+key);
+        for(String key:new String[]{"decor","backdrop_mode","motion_style"})check(BackupRules.type(key)=='i',"look setting backed up as an int: "+key);
         check(BackupRules.shallow("{\"a\":[1,{\"b\":2}]}"),"normal nesting");
         StringBuilder deep=new StringBuilder();for(int i=0;i<5000;i++)deep.append('[');check(!BackupRules.shallow(deep.toString()),"deep nesting rejected");
         check(BackupRules.shallow("[\"[[[[[[[[[[[[\"]"),"brackets inside text ignored");
