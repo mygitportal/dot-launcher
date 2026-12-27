@@ -232,6 +232,8 @@ final class Wallpapers extends Ui {
     private int photoGeneration;
     /** The generation being decoded on the loader thread (-1: none), so one file is not decoded twice at once. */
     private int loadingPhoto=-1;
+    /** Foto saya's photo is being decoded now (Settings search waits for the rows that come with it). */
+    boolean photoLoading(){return loadingPhoto>=0;}
     /** Decodes the saved photo on the loader thread, only while Latar is Foto saya; it replaces the sky or colour shown meanwhile. */
     void loadWallpaperAsync(){
         final java.io.File file=photoFile();

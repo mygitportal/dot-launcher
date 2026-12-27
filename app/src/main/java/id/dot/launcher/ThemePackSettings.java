@@ -33,6 +33,8 @@ final class ThemePackSettings extends Ui {
     ThemePacks.Pack active(){
         return ThemePacks.match(activity.themeMode,activity.homeScreen.clockStyle(),activity.backdropMode(),activity.decor(),activity.dockGlass,activity.dockTransparency,activity.motionStyle);
     }
+    /** Tampilan shows Kembalikan tampilan sebelumnya: a pack's undo snapshot is kept. */
+    boolean canUndo(){return snapshot()!=null;}
     private ThemePacks.Undo snapshot(){
         try{return ThemePacks.parseUndo(activity.prefs.getString("pack_undo",null));}catch(ClassCastException e){return null;}
     }

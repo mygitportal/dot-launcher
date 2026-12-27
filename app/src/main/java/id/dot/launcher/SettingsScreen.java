@@ -32,10 +32,10 @@ final class SettingsScreen extends Ui {
     /** How far the results were scrolled when one of them was opened. */
     private int resultsY;
     private static final int RESULTS=30;
+    /** How long a result whose row waits for Foto saya's photo may wait for it before the toast says why. */
+    private static final long PHOTO_WAIT=2000;
     void showOptions(){
-        query="";resultsY=0;
-        // The index is built off the main thread before the first query; a query typed sooner waits for it or builds it.
-        try{activity.loader.execute(SettingsIndex::entries);}catch(java.util.concurrent.RejectedExecutionException ignored){}
+        query="";resultsY=0;pointing=null;
         activity.settingsFromDrawer=activity.drawer;if(activity.dockEdit){activity.dockEdit=false;activity.lastDockRender="";}hideKeyboard();renderSettingsPage(0,0);
     }
     void backSettings(){
@@ -45,16 +45,23 @@ final class SettingsScreen extends Ui {
     }
     private boolean searching(){return !new SearchIndex.Query(query).empty();}
     /** Settings closed (another screen shows): nothing here keeps its last page, so the page and its preview bitmaps can go. */
-    void closed(){activity.settingsScroll=null;hubField=null;photoRowView=null;}
+    void closed(){activity.settingsScroll=null;hubField=null;photoRowView=null;hubStatus=null;hubResults=null;hubNormal=null;pointing=null;}
     /** The hub's search field while the hub shows, else null. */
     private EditText hubField;
+    /** The hub's status line under its field (a polite live region), its results and the normal hub, while the hub shows. */
+    private TextView hubStatus;private LinearLayout hubResults;private View hubNormal;
     /** The hub shows and its search field has focus: new Dari foto colours wait (Wallpapers.recolorHeld). */
     boolean hubTyping(){EditText field=hubField;return field!=null&&activity.settingsOpen&&activity.settingsPage==0&&field.hasFocus();}
+    /** The index finished building off the main thread (SettingsIndex.prepare): a query typed meanwhile runs now. */
+    void indexReady(){if(hubResults!=null&&!activity.isDestroyed()&&activity.settingsOpen&&activity.settingsPage==0&&searching())showResults(hubResults,hubNormal);}
     /** The hub's search field, above the part that scrolls. While it holds a query, the results replace the banner and the page list. */
     private void hubSearch(LinearLayout body,LinearLayout normal){
         SearchBox box=searchBox("Cari pengaturan");activity.screen.addView(box.shell,lp(MATCH,52));gap(activity.screen,16);
+        // One status line for the results, changed in place so TalkBack reads it: how many, none, or not ready yet.
+        TextView status=text("",13,MUTE,false);status.setPadding(dp(4),0,dp(4),0);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);status.setVisibility(View.GONE);
+        LinearLayout.LayoutParams statusParams=lp(MATCH,WRAP);statusParams.bottomMargin=dp(12);activity.screen.addView(status,statusParams);
         LinearLayout results=vertical();body.addView(normal,lp(MATCH,WRAP));body.addView(results,lp(MATCH,WRAP));
-        EditText field=box.field;hubField=field;
+        EditText field=box.field;hubField=field;hubStatus=status;hubResults=results;hubNormal=normal;
         if(!query.isEmpty()){field.setText(query);field.setSelection(field.length());}
         showResults(results,normal);
         field.addTextChangedListener(new TextWatcher(){
@@ -70,39 +77,83 @@ final class SettingsScreen extends Ui {
         // The search key puts the keyboard away and leaves the results.
         field.setOnEditorActionListener((v,id,event)->{hideKeyboard();v.clearFocus();return true;});
     }
-    /** Without a query the normal hub; with one the matching settings, best first, each with where it is. */
+    /**
+     * Without a query the normal hub; with one the matching settings, best first, each with where it is, and the status
+     * line above them. Rows the current mode does not show come last and say why.
+     */
     private void showResults(LinearLayout results,View normal){
         results.removeAllViews();
         boolean searching=searching();
         normal.setVisibility(searching?View.GONE:View.VISIBLE);results.setVisibility(searching?View.VISIBLE:View.GONE);
-        if(!searching)return;
-        List<SettingsIndex.Entry> found=SettingsIndex.search(query,RESULTS);
-        if(found.isEmpty()){
-            TextView none=text("Tidak ada pengaturan untuk “"+query.trim()+"”",13,MUTE,false);none.setPadding(dp(4),0,dp(4),0);
-            none.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);results.addView(none,lp(MATCH,WRAP));return;
-        }
+        if(!searching){status(null);return;}
+        // Never built on the main thread: a query typed before the index is ready runs when it is (indexReady).
+        if(!SettingsIndex.ready()){status("Menyiapkan pencarian…");return;}
+        int on=availability();
+        List<SettingsIndex.Entry> found=SettingsIndex.search(query,RESULTS,on);
+        if(found.isEmpty()){status("Tidak ada pengaturan untuk “"+query.trim()+"”");return;}
+        status(found.size()+" hasil");
         LinearLayout card=settingsCard(results,null);
         for(SettingsIndex.Entry result:found){
-            // A page says what it holds, as in the page list; anything else says where it is, page and card.
-            String where=result.kind==SettingsIndex.PAGE?PAGE_SUBTITLES[result.page]:result.path();
+            // A page says what it holds, as in the page list; anything else says where it is, page and card, and why
+            // the current mode does not show it: Home & Dock › Dock · hanya di Klasik.
+            String where=result.kind==SettingsIndex.PAGE?PAGE_SUBTITLES[result.page]:result.path(),brief=result.brief(on);
+            if(brief!=null)where=where+" · "+brief;
             settingRow(card,result.label,where,()->openResult(result));
-            card.getChildAt(card.getChildCount()-1).setContentDescription(result.label+". "+where.replace(SettingsIndex.SEPARATOR,", "));
+            card.getChildAt(card.getChildCount()-1).setContentDescription(result.label+". "+where.replace(SettingsIndex.SEPARATOR,", ").replace(" · ",", "));
         }
     }
+    /** The status line under the hub's field. The same view changes its text, so TalkBack reads it politely; null hides it. */
+    private void status(String text){
+        TextView line=hubStatus;if(line==null)return;
+        if(text==null){line.setVisibility(View.GONE);line.setText("");return;}
+        // Shown before its text changes: a live region only speaks while it is shown.
+        line.setVisibility(View.VISIBLE);
+        if(!text.contentEquals(line.getText()))line.setText(text);
+    }
+    /** What Settings shows now, in SettingsIndex's ON_ bits: the Home layout, Dot Mono, Foto saya and its photo, a pack's undo. */
+    private int availability(){
+        int on=activity.gridHome.active()?SettingsIndex.ON_GRID:SettingsIndex.ON_KLASIK;
+        if(activity.themeMode==LauncherPalette.MONO)on|=SettingsIndex.ON_MONO;
+        if(activity.backdropMode()==WallpaperPolicy.BACKDROP_PHOTO)on|=SettingsIndex.ON_FOTO;
+        if(activity.photoSaved)on|=SettingsIndex.ON_SAVED;
+        if(activity.wallpaperBitmap!=null)on|=SettingsIndex.ON_LOADED;
+        if(activity.themePacks.canUndo())on|=SettingsIndex.ON_UNDO;
+        return on;
+    }
+    /**
+     * The result pointed at on its page. A redraw of that page before pointUntil points at it again; while Foto saya's
+     * photo is still loading (pointFound false) the row is pointed at once the redraw that brings it comes.
+     */
+    private SettingsIndex.Entry pointing;private long pointUntil;private boolean pointFound;
     /** Opens the result's page and points at the result there; Back comes back to these results. */
     private void openResult(SettingsIndex.Entry result){
         resultsY=activity.settingsScroll==null?0:activity.settingsScroll.getScrollY();
-        hideKeyboard();renderSettingsPage(result.page,0);
-        if(result.kind!=SettingsIndex.PAGE)reveal(result);
+        hideKeyboard();pointing=null;renderSettingsPage(result.page,0);
+        if(result.kind==SettingsIndex.PAGE||reveal(result))return;
+        int on=availability();
+        if((result.needs&SettingsIndex.ON_LOADED)!=0&&(on&SettingsIndex.ON_FOTO)!=0&&(on&SettingsIndex.ON_SAVED)!=0&&(on&SettingsIndex.ON_LOADED)==0&&activity.wallpapers.photoLoading()){
+            // Foto saya's photo is still being decoded, and the row comes with it: wait for it, up to about two seconds.
+            pointing=result;pointFound=false;pointUntil=android.os.SystemClock.uptimeMillis()+PHOTO_WAIT;
+            activity.mainHandler.postDelayed(()->{
+                if(pointing!=result||pointFound)return;
+                pointing=null;
+                if(activity.settingsOpen&&activity.settingsPage==result.page)toast(activity.wallpapers.photoLoading()?"Foto masih dimuat. Coba lagi sebentar lagi":result.reason(availability()));
+            },PHOTO_WAIT);
+            return;
+        }
+        String reason=result.reason(on);
+        toast(reason!=null?reason:"Tidak tersedia di mode ini");
     }
     /**
-     * On the page just drawn: before its first frame, scrolls the result into view with a margin and outlines its row,
-     * or a card's whole card, for about a second. A row the current mode does not show gets the entry's note as a toast.
+     * On the page just built: before its first frame, scrolls the result into view with a margin, outlines its row (or a
+     * card's whole card) for about a second and gives it TalkBack's focus. False when the page does not show it.
      */
-    private void reveal(SettingsIndex.Entry result){
-        final ScrollView sc=activity.settingsScroll;final LinearLayout body=(LinearLayout)sc.getChildAt(0);
-        final TextView found=find(body,result);
-        if(found==null){toast(result.note!=null?result.note:"Tidak tersedia di mode ini");return;}
+    private boolean reveal(SettingsIndex.Entry result){
+        final ScrollView sc=activity.settingsScroll;if(sc==null||sc.getChildCount()==0)return false;
+        final LinearLayout body=(LinearLayout)sc.getChildAt(0);
+        final View found=find(body,result);
+        if(found==null)return false;
+        if(pointing!=result||!pointFound){pointing=result;pointFound=true;pointUntil=android.os.SystemClock.uptimeMillis()+outlineMs();}
         sc.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
             @Override public boolean onPreDraw(){
                 sc.getViewTreeObserver().removeOnPreDrawListener(this);
@@ -110,38 +161,76 @@ final class SettingsScreen extends Ui {
                 return true;
             }
         });
+        return true;
     }
-    /** The first shown TextView under v, in drawing order, whose text is the result's: a row title, a Switch, a card title or a slider label. */
-    private TextView find(View v,SettingsIndex.Entry result){
+    /** How long the outline shows: about a second, as Gaya gerak paces it. */
+    private long outlineMs(){return activity.motionEnabled()?ms(1000):1000;}
+    /**
+     * The first shown view under v, in drawing order, that is the result: a TextView with its text (a row title, a
+     * Switch, a card title, a slider label), or for a VIEW entry a view whose content description it shows.
+     */
+    private View find(View v,SettingsIndex.Entry result){
         if(v.getVisibility()!=View.VISIBLE)return null;
-        if(v instanceof TextView)return result.shows(((TextView)v).getText().toString())?(TextView)v:null;
+        if(result.kind==SettingsIndex.VIEW){CharSequence d=v.getContentDescription();if(d!=null&&!(v instanceof ViewGroup)&&result.shows(d.toString()))return v;}
+        else if(v instanceof TextView)return result.shows(((TextView)v).getText().toString())?v:null;
         if(!(v instanceof ViewGroup))return null;
         ViewGroup group=(ViewGroup)v;
-        for(int i=0;i<group.getChildCount();i++){TextView t=find(group.getChildAt(i),result);if(t!=null)return t;}
+        for(int i=0;i<group.getChildCount();i++){View t=find(group.getChildAt(i),result);if(t!=null)return t;}
         return null;
     }
-    /** body holds the section titles, gaps and cards; a card holds the rows. found is a card title in body or a text in a card. */
-    private void point(ScrollView sc,LinearLayout body,TextView found){
+    /** body holds the section titles, gaps and cards; a card holds the rows. found is a card title in body, or a text or view in a card. */
+    private void point(ScrollView sc,LinearLayout body,View found){
         View inBody=found;while(inBody.getParent()!=body)inBody=(View)inBody.getParent();
-        ViewGroup host;View first=null,last=null;int radius,outX,outY;
+        ViewGroup host;View first=null,last=null,target;int radius,outX,outY;
         if(inBody==found){
             // A card title: the card under it; MODEL JAM: every model up to the next title.
-            host=body;radius=R_LG;outX=0;outY=0;
+            host=body;radius=R_LG;outX=0;outY=0;target=found;
             for(int i=body.indexOfChild(found)+1;i<body.getChildCount();i++){View v=body.getChildAt(i);if(v instanceof TextView)break;if(isGap(v))continue;if(first==null)first=v;last=v;}
             if(first==null){first=found;last=found;}
         }else{
             host=(ViewGroup)inBody;radius=R_SM;outX=dp(8);outY=dp(4);
             View row=found;while(row.getParent()!=host)row=(View)row.getParent();
-            first=row;last=row;
+            first=row;last=row;target=row;
             // A title text over its control (Kolom grid, Gaya gerak, a slider's label): the control belongs to the row.
-            if(row==found&&!(found instanceof CompoundButton))for(int i=host.indexOfChild(row)+1;i<host.getChildCount();i++){View v=host.getChildAt(i);if(isGap(v))continue;if(!(v instanceof TextView))last=v;break;}
+            if(row==found&&found instanceof TextView&&!(found instanceof CompoundButton))for(int i=host.indexOfChild(row)+1;i<host.getChildCount();i++){View v=host.getChildAt(i);if(isGap(v))continue;if(!(v instanceof TextView))last=v;break;}
         }
         android.graphics.Rect ring=bounds(host,first);ring.union(bounds(host,last));ring.inset(-outX,-outY);ring.intersect(0,0,host.getWidth(),host.getHeight());
         // What has to be in view: the outline and the title above it.
         android.graphics.Rect span=new android.graphics.Rect(ring);if(host!=body)body.offsetDescendantRectToMyCoords(host,span);span.union(bounds(body,found));
-        int y=SettingsIndex.revealScroll(span.top,span.bottom,sc.getScrollY(),sc.getHeight()-sc.getPaddingTop()-sc.getPaddingBottom(),dp(24));
-        if(y!=sc.getScrollY())sc.scrollTo(0,y);
+        scrollInto(sc,span);
         outline(host,ring,radius);
+        focusForTalkBack(target);
+        keepInView(sc,span);
+    }
+    /** Scrolls span (in the page's coordinates) into the part of sc the keyboard does not cover, with a margin. */
+    private void scrollInto(ScrollView sc,android.graphics.Rect span){
+        int y=SettingsIndex.revealScroll(span.top,span.bottom,sc.getScrollY(),sc.getHeight()-sc.getPaddingTop()-sc.getPaddingBottom()-keyboardOver(sc),dp(24));
+        if(y!=sc.getScrollY())sc.scrollTo(0,y);
+    }
+    /** How much of v's bottom the keyboard covers now, in pixels: on grid Home a page is not padded for it. */
+    private int keyboardOver(View v){
+        if(Build.VERSION.SDK_INT<30)return 0;
+        WindowInsets insets=v.getRootWindowInsets();
+        if(insets==null||!insets.isVisible(WindowInsets.Type.ime()))return 0;
+        int[] at=new int[2];v.getLocationInWindow(at);
+        int top=v.getRootView().getHeight()-insets.getInsets(WindowInsets.Type.ime()).bottom;
+        return Math.max(0,Math.min(v.getHeight(),at[1]+v.getHeight()-top));
+    }
+    /** During the outline's second, a change of the window insets (the keyboard leaving) scrolls the row into view again. */
+    private void keepInView(final ScrollView sc,final android.graphics.Rect span){
+        final long until=android.os.SystemClock.uptimeMillis()+outlineMs();
+        sc.setOnApplyWindowInsetsListener((v,insets)->{
+            WindowInsets out=v.onApplyWindowInsets(insets);
+            if(android.os.SystemClock.uptimeMillis()<until)v.post(()->{if(activity.settingsScroll==sc&&sc.isAttachedToWindow())scrollInto(sc,span);});
+            else v.setOnApplyWindowInsetsListener(null);
+            return out;
+        });
+    }
+    /** TalkBack's focus goes to the outlined row, so its user does not have to look for it. Nothing without TalkBack. */
+    private void focusForTalkBack(final View target){
+        android.view.accessibility.AccessibilityManager a11y=(android.view.accessibility.AccessibilityManager)activity.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if(a11y==null||!a11y.isEnabled()||!a11y.isTouchExplorationEnabled())return;
+        target.post(()->{if(target.isAttachedToWindow())target.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,null);});
     }
     private android.graphics.Rect bounds(ViewGroup ancestor,View v){android.graphics.Rect r=new android.graphics.Rect(0,0,v.getWidth(),v.getHeight());ancestor.offsetDescendantRectToMyCoords(v,r);return r;}
     /** A gap(): a plain View without a background. */
@@ -160,7 +249,7 @@ final class SettingsScreen extends Ui {
     }
     private void renderSettingsPage(int page,int restoreY){
         activity.themePacks.stopClock();
-        activity.wallpapers.beforeScreen(false);hubField=null;photoRowView=null;
+        activity.wallpapers.beforeScreen(false);hubField=null;photoRowView=null;hubStatus=null;hubResults=null;hubNormal=null;
         activity.settingsPage=Math.max(0,Math.min(PAGE_TITLES.length-1,page));activity.rendersSettings=true;activity.setScreen(false);activity.rendersSettings=false;activity.settingsOpen=true;
         LinearLayout top=horizontal();cornerBtn(top,R.drawable.ic_back,"Kembali",this::backSettings);
         LinearLayout heading=vertical();heading.addView(text(PAGE_TITLES[activity.settingsPage],24,WHITE,true));gap(heading,4);heading.addView(text(PAGE_SUBTITLES[activity.settingsPage],13,MUTE,false));
@@ -181,7 +270,7 @@ final class SettingsScreen extends Ui {
                 final int next=i;LinearLayout item=horizontal();item.setPadding(dp(8),dp(12),dp(8),dp(12));
                 FrameLayout badge=new FrameLayout(activity);badge.setBackground(rounded(panel(),R_SM));badge.addView(icon(icons[i],accent()),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));item.addView(badge,lp(44,44));
                 LinearLayout words=vertical();words.addView(text(PAGE_TITLES[i],16,WHITE,true));gap(words,4);TextView sub=text(PAGE_SUBTITLES[i],13,MUTE,false);sub.setMaxLines(2);words.addView(sub);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.leftMargin=dp(14);wp.rightMargin=dp(8);item.addView(words,wp);
-                item.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));item.setContentDescription(PAGE_TITLES[i]+". "+PAGE_SUBTITLES[i]);press(item,R_MD,()->renderSettingsPage(next,0));hub.addView(item,lp(MATCH,WRAP));
+                item.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));item.setContentDescription(PAGE_TITLES[i]+". "+PAGE_SUBTITLES[i]);press(item,R_MD,()->{hideKeyboard();renderSettingsPage(next,0);});hub.addView(item,lp(MATCH,WRAP));
             }
             normal.addView(hub,lp(MATCH,WRAP));gap(normal,12);
             TextView tip=text(activity.gridHome.active()?"Tip: tahan logo dot. di Home untuk membuka pengaturan ini; tahan area kosong untuk mengedit Home.":"Tip: tahan area kosong di Home untuk membuka pengaturan ini.",12,MUTE,false);tip.setPadding(dp(4),0,dp(4),0);normal.addView(tip,lp(MATCH,WRAP));
@@ -298,7 +387,17 @@ final class SettingsScreen extends Ui {
             about.addView(text("Tanpa root, Accessibility service, iklan, usage access atau Internet. Panel Recents dan animasi sistem tetap dikontrol POCO / Android. Widget memerlukan persetujuan sistem.",13,MUTE,false));
         }
         gap(body,8);sc.addView(body);activity.screen.addView(sc,new LinearLayout.LayoutParams(MATCH,0,1));
-        if(restoreY>0)sc.post(()->{if(activity.settingsOpen&&activity.settingsScroll==sc)sc.scrollTo(0,restoreY);});
+        // The scroll comes back before the first frame, so Back to the results does not draw their top first.
+        if(restoreY>0)sc.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+            @Override public boolean onPreDraw(){
+                sc.getViewTreeObserver().removeOnPreDrawListener(this);
+                if(activity.settingsOpen&&activity.settingsScroll==sc)sc.scrollTo(0,restoreY);
+                return true;
+            }
+        });
+        // The page pointed at was drawn again within its outline's second, or brought the row its photo was loading for.
+        SettingsIndex.Entry again=pointing;
+        if(again!=null){if(again.page==activity.settingsPage&&android.os.SystemClock.uptimeMillis()<pointUntil)reveal(again);else pointing=null;}
     }
     /** Tampilan: the look in effect, theme packs, then each part of the look on its own. */
     private void tampilan(LinearLayout body){

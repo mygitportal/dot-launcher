@@ -192,6 +192,8 @@ public class MainActivity extends Activity {
         setContentView(screenHost);
         drawBehindSystemBars();
         homeScreen.showHome();
+        // Settings search: the index is built once per process off the main thread; a query typed sooner runs when it is ready.
+        SettingsIndex.prepare(()->mainHandler.post(settingsScreen::indexReady));
         IntentFilter changes=new IntentFilter();
         changes.addAction(Intent.ACTION_PACKAGE_ADDED);changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
         changes.addAction(Intent.ACTION_PACKAGE_CHANGED);changes.addAction(Intent.ACTION_PACKAGE_REPLACED);changes.addDataScheme("package");

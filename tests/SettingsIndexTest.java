@@ -241,7 +241,33 @@ public final class SettingsIndexTest {
         check(settings.contains("field.setOnEditorActionListener((v,id,event)->{hideKeyboard();v.clearFocus();return true;});"),"the search key hides the keyboard");
         check(settings.contains("if(activity.settingsPage!=0){renderSettingsPage(0,searching()?resultsY:0);return;}\n        query=\"\";resultsY=0;hideKeyboard();"),"Back: a page to the hub and its results, the hub out of Settings without the query");
         check(settings.contains("void showOptions(){\n        query=\"\";resultsY=0;"),"opening Settings starts without a query");
-        check(settings.contains("toast(result.note!=null?result.note:\"Tidak tersedia di mode ini\");"),"a missing row says why");
+        check(settings.contains("String reason=result.reason(on);\n        toast(reason!=null?reason:\"Tidak tersedia di mode ini\");"),"a missing row says why, with the real reason");
+        // Finding 1 and 11: one status line under the field, a polite live region whose text changes in place.
+        String hub=method(settings,"private void hubSearch(LinearLayout body,LinearLayout normal){"),results=method(settings,"private void showResults(LinearLayout results,View normal){");
+        check(hub.contains("status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")&&hub.contains("hubStatus=status;")&&!results.contains("setAccessibilityLiveRegion")&&!results.contains("text(\"Tidak ada"),"the status line is made once per hub, not per keystroke");
+        check(results.contains("status(found.size()+\" hasil\");")&&results.contains("status(\"Tidak ada pengaturan untuk “\"+query.trim()+\"”\");")&&results.contains("status(\"Menyiapkan pencarian…\");"),"how many, none, or not ready");
+        String status=method(settings,"private void status(String text){");
+        check(status.indexOf("line.setVisibility(View.VISIBLE);")<status.indexOf("line.setText(text);")&&status.contains("if(!text.contentEquals(line.getText()))"),"shown before its text changes, and only changed when it differs");
+        check(method(settings,"private void point(ScrollView sc,LinearLayout body,View found){").contains("focusForTalkBack(target);")&&method(settings,"private void focusForTalkBack(final View target){").contains("ACTION_ACCESSIBILITY_FOCUS")&&method(settings,"private void focusForTalkBack(final View target){").contains("isTouchExplorationEnabled()"),"TalkBack's focus goes to the outlined row, only with TalkBack");
+        // Finding 3: unavailable rows say why in their subtitle and come last.
+        check(results.contains("SettingsIndex.search(query,RESULTS,on)")&&results.contains("if(brief!=null)where=where+\" · \"+brief;"),"the current mode goes into the ranking and the subtitle");
+        // Finding 5 and 6: a photo still loading is waited for; a redraw within the outline's second points again.
+        check(settings.contains("private static final long PHOTO_WAIT=2000;")&&method(settings,"private void openResult(SettingsIndex.Entry result){").contains("activity.wallpapers.photoLoading()"),"Foto saya's photo is waited for");
+        check(settings.contains("if(again!=null){if(again.page==activity.settingsPage&&android.os.SystemClock.uptimeMillis()<pointUntil)reveal(again);else pointing=null;}"),"a redraw of the page points at the row again");
+        // Finding 10: the page list hides the keyboard, and hideKeyboard works after focus left the field.
+        check(settings.contains("press(item,R_MD,()->{hideKeyboard();renderSettingsPage(next,0);});"),"the page list hides the keyboard first");
+        String ui=read(Paths.get("app/src/main/java/id/dot/launcher/Ui.java")),hide=method(ui,"final void hideKeyboard(){");
+        check(hide.contains("insets.isVisible(WindowInsets.Type.ime())")&&hide.contains("imm.hideSoftInputFromWindow(host.getWindowToken(),0)")&&hide.contains("controller.hide(WindowInsets.Type.ime());"),"a keyboard left without a field is hidden through the window");
+        // Finding 12: Back to the results restores their scroll before the first frame.
+        check(!settings.contains("sc.post(()->{if(activity.settingsOpen&&activity.settingsScroll==sc)sc.scrollTo(0,restoreY);});")&&settings.contains("if(restoreY>0)sc.getViewTreeObserver().addOnPreDrawListener("),"restored in a pre-draw listener");
+        // Finding 13: the keyboard leaving during the outline's second keeps the row in view.
+        check(method(settings,"private void scrollInto(ScrollView sc,android.graphics.Rect span){").contains("-keyboardOver(sc)")&&method(settings,"private void keepInView(final ScrollView sc,final android.graphics.Rect span){").contains("sc.setOnApplyWindowInsetsListener("),"the part the keyboard covers is left out, and insets changes scroll again");
+        // Finding 15: built once per process off the main thread; the app never builds it on a search.
+        check(main.contains("SettingsIndex.prepare(()->mainHandler.post(settingsScreen::indexReady));")&&results.indexOf("if(!SettingsIndex.ready())")>=0&&results.indexOf("if(!SettingsIndex.ready())")<results.indexOf("SettingsIndex.search("),"the hub waits for the index");
+        try(java.util.stream.Stream<Path> files=Files.walk(Paths.get("app/src/main/java"))){
+            for(Path path:(Iterable<Path>)files.filter(f->f.toString().endsWith(".java")&&!f.getFileName().toString().equals("SettingsIndex.java"))::iterator)
+                check(!read(path).contains("SettingsIndex.entries()")&&!read(path).contains("SettingsIndex::entries"),path.getFileName()+" builds the index itself");
+        }
         check(settings.contains("if(!activity.motionEnabled()){host.postDelayed(()->overlay.remove(line),1000);return;}"),"without motion the outline shows and goes without animating");
         check(main.contains("HomeGridLayout.padsForIme(drawer||(settingsOpen||rendersSettings)&&settingsPage==0,gridHome.active())"),"the hub's results stay above the keyboard");
 
@@ -250,6 +276,12 @@ public final class SettingsIndexTest {
         System.out.println("SettingsIndex: "+n+" checks passed; "+ALL.size()+" entries ("+counts+")");
     }
 
+    /** The text of the method that starts with head, up to the next line that closes a member at four spaces. */
+    private static String method(String code,String head){
+        int a=code.indexOf(head);if(a<0)throw new AssertionError("missing "+head);
+        int b=code.indexOf("\n    }",a);if(b<0)throw new AssertionError("no end of "+head);
+        return code.substring(a,b);
+    }
     /** code without comments, string and char literals kept. */
     private static String stripComments(String s){
         StringBuilder b=new StringBuilder(s.length());

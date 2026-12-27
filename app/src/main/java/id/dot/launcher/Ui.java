@@ -242,7 +242,21 @@ class Ui {
     }
     final void gap(LinearLayout l,int height){l.addView(new View(activity),lp(MATCH,height));}
     final void toast(String s){Toast.makeText(activity,s,Toast.LENGTH_SHORT).show();}
-    final void hideKeyboard(){View focus=activity.getCurrentFocus();if(focus!=null&&focus.onCheckIsTextEditor()){InputMethodManager imm=(InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(focus.getWindowToken(),0);}}
+    /**
+     * Puts the keyboard away through the focused text field; when focus already left it (a page switch, a rebuilt page)
+     * while the keyboard still shows, through the window, so it cannot stay over the next screen. A dialog or sheet on top
+     * has the window focus, and its keyboard is left alone.
+     */
+    final void hideKeyboard(){
+        InputMethodManager imm=(InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE);if(imm==null)return;
+        View focus=activity.getCurrentFocus();
+        if(focus!=null&&focus.onCheckIsTextEditor()){imm.hideSoftInputFromWindow(focus.getWindowToken(),0);return;}
+        View host=activity.screenHost;
+        if(host==null||android.os.Build.VERSION.SDK_INT<30||!host.hasWindowFocus())return;
+        WindowInsets insets=host.getRootWindowInsets();
+        if(insets==null||!insets.isVisible(WindowInsets.Type.ime()))return;
+        if(!imm.hideSoftInputFromWindow(host.getWindowToken(),0)){WindowInsetsController controller=activity.getWindow().getInsetsController();if(controller!=null)controller.hide(WindowInsets.Type.ime());}
+    }
     /** Hiasan Kosmik: planet folders, the glowing Dock edge, star marks, the constellation A–Z and the drawer lift-off. */
     final boolean cosmicDecor(){return activity.decor()==Decor.COSMIC;}
     /** Empty slots show a plus, or a small star with Kosmik decorations. The action is the same. */
