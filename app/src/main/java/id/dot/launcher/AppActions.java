@@ -103,13 +103,15 @@ final class AppActions extends Ui {
         try{
             LauncherApps service=activity.getSystemService(LauncherApps.class);
             if(service==null||!service.hasShortcutHostPermission()){toast("Jadikan Dot sebagai launcher default untuk menggunakan shortcut.");return;}
+            final int epoch=activity.workEpoch;
             activity.loader.execute(()->{
                 ArrayList<ShortcutInfo> items=new ArrayList<>();
                 try{
                     LauncherApps.ShortcutQuery q=new LauncherApps.ShortcutQuery().setPackage(a.component.getPackageName()).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC|LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST|LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
                     List<ShortcutInfo> result=service.getShortcuts(q,a.user);if(result!=null)for(ShortcutInfo item:result)if(item.isEnabled())items.add(item);
                 }catch(RuntimeException ignored){}
-                activity.runOnUiThread(()->{if(activity.isFinishing()||activity.isDestroyed())return;if(items.isEmpty()){toast("Aplikasi tidak menyediakan shortcut yang tersedia.");return;}
+                // Shown only if Dot is still visible and was not paused since the tap, like the widget picker.
+                activity.runOnUiThread(()->{if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed||!BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch))return;if(items.isEmpty()){toast("Aplikasi tidak menyediakan shortcut yang tersedia.");return;}
                     String[] names=new String[items.size()];for(int i=0;i<names.length;i++){CharSequence label=items.get(i).getShortLabel();names[i]=label==null?items.get(i).getId():label.toString();}
                     dialog().setTitle(a.label+" • Shortcut").setItems(names,(d,n)->{try{service.startShortcut(a.component.getPackageName(),items.get(n).getId(),null,null,a.user);activity.returnHomeOnResume=activity.drawer;}catch(RuntimeException ex){toast("Shortcut tidak bisa dibuka.");}}).show();
                 });
