@@ -141,12 +141,13 @@ final class DockBar extends Ui {
         }else if(activity.homeDock.place(app.key(),slot,false)){dockChanged();toast("Dock diperbarui");}
     }
     void dockChanged(){activity.dockInitialized=true;saveDock();activity.refreshVisible();}
+    /** Reused on every drag location event (main thread only). */
+    private final int[] hostPos=new int[2],slotPos=new int[2];
     private int dockSlotAt(float x,float y){
-        if(activity.screenHost==null)return -1;int[] host=new int[2];activity.screenHost.getLocationOnScreen(host);return dockSlotAtRaw(x+host[0],y+host[1]);
+        if(activity.screenHost==null)return -1;activity.screenHost.getLocationOnScreen(hostPos);return dockSlotAtRaw(x+hostPos[0],y+hostPos[1]);
     }
     int dockSlotAtRaw(float rawX,float rawY){
         if(activity.dock==null||activity.drawer||activity.settingsOpen||activity.screenHost==null)return -1;
-        int[] slotPos=new int[2];
         for(int i=0;i<activity.dockSlotViews.size();i++){View slot=activity.dockSlotViews.get(i);if(!slot.isAttachedToWindow())continue;slot.getLocationOnScreen(slotPos);
             if(rawX>=slotPos[0]&&rawX<slotPos[0]+slot.getWidth()&&rawY>=slotPos[1]&&rawY<slotPos[1]+slot.getHeight())return i;}
         return -1;

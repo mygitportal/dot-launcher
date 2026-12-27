@@ -68,7 +68,10 @@ final class HomeGridDrag extends Ui {
                     if(ok&&drag.dropped&&drag.homeItem!=null)activity.gridHome.droppedOnDock(drag.homeItem);
                     return ok;
                 }
-                if(!homeShowing()||!activity.gridHome.target(drag,rawX,rawY,target))return false;
+                if(!homeShowing())return false;
+                // Released while an edge flip still slides: the drop goes to the page the flip brings.
+                activity.gridHome.settleNow();
+                if(!activity.gridHome.target(drag,rawX,rawY,target))return false;
                 boolean ok=activity.gridHome.drop(drag,target);
                 if(ok)drag.dropped=true;
                 return ok;

@@ -49,7 +49,9 @@ final class HomeGridScreen extends Ui {
             migrationPending=!activity.initialized||!activity.dockInitialized;
             if(!migrationPending)save();
         }else{
-            grid=saved;boolean changed=grid.dropEmptyPages()>0;
+            grid=saved;int before=grid.pages();
+            // The restored page counts the stored pages; it keeps showing the same content.
+            page=grid.dropEmptyPagesKeeping(page);boolean changed=grid.pages()!=before;
             changed|=grid.removeApps(activity.hidden::contains)>0;
             if(changed)save();
         }
@@ -65,6 +67,12 @@ final class HomeGridScreen extends Ui {
     void save(){
         if(grid==null)return;
         migrationPending=false;activity.prefs.edit().putString("home_grid",grid.serialize()).apply();
+    }
+    /** Removes empty pages and keeps the screen on the same content; true when pages went. Callers save. */
+    private boolean compact(){
+        if(grid==null)return false;
+        int before=grid.pages();page=grid.dropEmptyPagesKeeping(page);
+        return grid.pages()!=before;
     }
     /** Switches between Klasik and the grid. Neither layout's data is changed, so switching back restores it. */
     void setLayout(int layout){
@@ -167,14 +175,22 @@ final class HomeGridScreen extends Ui {
         if(migrationPending&&activity.initialized&&activity.dockInitialized){grid=migrate();save();layoutSignature="";}
         HomeGrid g=model();
         // A drag that ended while Dot was paused never sent its end to us.
-        if(dragging&&activity.activeDockDrag==null){dragging=false;if(dimmed!=null){dimmed.setAlpha(1f);dimmed=null;}clearHighlight();if(g.dropEmptyPages()>0)save();}
+        if(dragging&&activity.activeDockDrag==null){dragging=false;if(dimmed!=null){dimmed.setAlpha(1f);dimmed=null;}clearHighlight();if(!editing&&compact())save();}
         if(editing)ensureTrailingPage();
         String layout=g.columns()+"x"+g.rows()+"|"+activity.iconGeneration+"|"+activity.showLabels+"|"+activity.themeMode+"|"+activity.monoIcons;
-        if(!layout.equals(layoutSignature)){layoutSignature=layout;dropPages();}
+        boolean rebuilt=!layout.equals(layoutSignature);
+        if(rebuilt){layoutSignature=layout;dropPages();}
         page=Math.max(0,Math.min(g.pages()-1,page));
         if(!swiping&&!settling)attachOnly(page);
+        else if(rebuilt)attachMoving();
         for(int i=0;i<strip.getChildCount();i++){View v=strip.getChildAt(i);if(v instanceof Page)fill((Page)v);}
         updateDots();applyEditUi();
+    }
+    /** New pages for a strip that is moving: the page, its neighbours while the finger drags, the target while it settles. */
+    private void attachMoving(){
+        attach(page);
+        if(swiping){if(page>0)attach(page-1);if(page<grid.pages()-1)attach(page+1);}
+        else if(settleTarget>=0&&settleTarget<grid.pages()&&settleTarget!=page)attach(settleTarget);
     }
     private void dropPages(){
         if(strip!=null)strip.removeAllViews();
@@ -325,7 +341,7 @@ final class HomeGridScreen extends Ui {
     void leaveEdit(){
         if(!editing)return;
         editing=false;
-        if(grid!=null){if(grid.dropEmptyPages()>0)save();page=Math.max(0,Math.min(grid.pages()-1,page));}
+        if(compact())save();
         applyEditUi();
     }
     /** Edit mode always offers one empty page after the last used one. */
@@ -412,14 +428,14 @@ final class HomeGridScreen extends Ui {
     private void removeFromHome(String key){
         HomeGrid g=model();
         if(!g.removeApp(key))return;
-        if(!editing)g.dropEmptyPages();
+        if(!editing)compact();
         save();toast("Dihapus dari Home");refresh();
     }
     /** Hiding an app also takes it off Home. */
     void forgetApp(String key){removeApp(key);}
     /** App keys on the loaded grid, for the catalog's prune of apps uninstalled while Dot was not running. */
     List<String> appKeys(){return grid==null?Collections.<String>emptyList():grid.allApps();}
-    void removeApp(String key){if(grid!=null&&grid.removeApp(key)){if(!editing)grid.dropEmptyPages();save();}}
+    void removeApp(String key){if(grid!=null&&grid.removeApp(key)){if(!editing)compact();save();}}
     /**
      * An uninstalled package leaves Home: its primary-profile apps go, and its widgets rebuild as unavailable cards.
      * With the grid not loaded (Klasik) the stored grid is cleaned too, so switching to it later shows no gaps.
@@ -460,7 +476,7 @@ final class HomeGridScreen extends Ui {
         if(!onGrid(folder))return;
         activity.folderSheets.pickApps("Atur aplikasi","Simpan",null,folder.apps(),HomeGrid.MAX_FOLDER,(name,keys)->{
             if(!onGrid(folder))return;
-            if(grid.setFolderApps(folder,keys)){if(!editing)grid.dropEmptyPages();save();refresh();}
+            if(grid.setFolderApps(folder,keys)){if(!editing)compact();save();refresh();}
             if(onGrid(folder))openFolder(folder,null);
         });
     }
@@ -487,7 +503,7 @@ final class HomeGridScreen extends Ui {
         if(!onGrid(item))return;
         grid.remove(item);
         if(item.kind==HomeGrid.WIDGET)releaseWidget(item.widgetId);
-        if(!editing)grid.dropEmptyPages();
+        if(!editing)compact();
         save();refresh();
     }
     private void releaseWidget(int id){
@@ -552,23 +568,20 @@ final class HomeGridScreen extends Ui {
         if(t.kind==MERGE&&key!=null)ok=grid.merge(t.over,key,"home:"+UUID.randomUUID(),folderName(t.over.key,key))!=null;
         else if(t.kind==JOIN&&key!=null)ok=grid.addToFolder(t.over,key);
         else if(t.kind==FREE&&item!=null)ok=grid.move(item,t.page,t.x,t.y);
-        else if(t.kind==FREE&&key!=null){
-            HomeGrid.Item existing=grid.find(key);
-            if(existing!=null&&existing.kind==HomeGrid.APP)ok=grid.move(existing,t.page,t.x,t.y);
-            else{if(existing!=null)grid.removeApp(key);ok=grid.place(HomeGrid.app(key),t.page,t.x,t.y);}
-        }else if(t.kind==FREE){
+        // These check the cell and the budget before an app leaves its folder or a Dock folder's apps leave Home.
+        else if(t.kind==FREE&&key!=null)ok=grid.placeApp(key,t.page,t.x,t.y);
+        else if(t.kind==FREE){
             DockModel.Folder folder=activity.homeDock.folder(drag.key);
-            if(folder!=null){
-                for(String member:folder.apps)grid.removeApp(member);
-                HomeGrid.Item f=HomeGrid.folder("home:"+UUID.randomUUID(),folder.name,folder.apps);ok=f!=null&&grid.place(f,t.page,t.x,t.y);
-            }
+            if(folder!=null){HomeGrid.Item f=HomeGrid.folder("home:"+UUID.randomUUID(),folder.name,folder.apps);ok=grid.placeFolder(f,t.page,t.x,t.y);}
         }
         if(!ok){toast("Tidak muat di sini");return false;}
         if(fromDock){activity.homeDock.remove(drag.key);activity.dockBar.dockChanged();}
         save();refresh();return true;
     }
     /** A Home icon dropped on the Dock leaves Home. */
-    void droppedOnDock(HomeGrid.Item item){if(onGrid(item)){grid.remove(item);if(!editing)grid.dropEmptyPages();save();refresh();}}
+    void droppedOnDock(HomeGrid.Item item){if(onGrid(item)){grid.remove(item);if(!editing)compact();save();refresh();}}
+    /** A drop during a page flip lands on the page the flip goes to. */
+    void settleNow(){if(settling&&strip!=null){strip.animate().cancel();finishSettle(settleTarget);}}
     private String folderName(String a,String b){
         App x=activity.find(a),y=activity.find(b);
         if(x!=null&&y!=null){int c=activity.categoryOf(x);if(c==activity.categoryOf(y)&&c!=AppCategories.OTHER)return AppCategories.label(c);}
@@ -583,14 +596,16 @@ final class HomeGridScreen extends Ui {
     }
     void dragStarted(HomeGrid.Item item){
         dragging=true;
-        if(item!=null){View v=viewOf(item);if(v!=null){v.setAlpha(.3f);dimmed=v;}}
+        // The drag takes the touch, so the tile never hears its release; the same view moves to the new cell.
+        if(item!=null){View v=viewOf(item);if(v!=null){v.setPressed(false);v.setAlpha(.3f);dimmed=v;}}
         applyEditUi();
     }
     void dragEnded(){
         dragging=false;lastDrag=null;lastKey=Integer.MIN_VALUE;
         if(dimmed!=null){dimmed.setAlpha(1f);dimmed=null;}
         clearHighlight();
-        if(grid!=null&&grid.dropEmptyPages()>0)save();
+        // Edit mode keeps empty pages until it ends, like every other edit.
+        if(!editing&&compact())save();
         refresh();applyEditUi();
     }
     private View viewOf(HomeGrid.Item item){
@@ -650,8 +665,10 @@ final class HomeGridScreen extends Ui {
     };
     private void movePage(HomeGrid.Item item,int target){
         if(target<0||target>=HomeGrid.MAX_PAGES)return;
-        if(target>=grid.pages()&&grid.addPage()<0)return;
-        if(!grid.moveToPage(item,target)){grid.dropEmptyPages();toast("Halaman "+(target+1)+" penuh");return;}
+        boolean added=target>=grid.pages();
+        if(added&&grid.addPage()<0)return;
+        // Only the page added for this move goes again; edit mode keeps its other empty pages.
+        if(!grid.moveToPage(item,target)){if(added&&!editing)compact();toast("Halaman "+(target+1)+" penuh");return;}
         if(!editing)grid.dropEmptyPages();
         save();page=item.page();refresh();toast("Dipindah ke halaman "+(item.page()+1));
     }
