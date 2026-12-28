@@ -6,8 +6,8 @@ android {
         applicationId 'id.dot.launcher'
         minSdk 26
         targetSdk 34
-        versionCode 25
-        versionName '4.1'
+        versionCode 26
+        versionName '4.1.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11
