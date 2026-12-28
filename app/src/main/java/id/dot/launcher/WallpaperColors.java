@@ -61,6 +61,23 @@ final class WallpaperColors {
     static LauncherPalette fromWallpaper(int[] argb,int width,int height,int fallbackAccent){return palette(accent(argb,width,height,fallbackAccent));}
     /** WCAG 2 contrast ratio of two opaque colors, from 1 to 21. */
     static double contrast(int a,int b){double x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+    /**
+     * Every contrast rule the launcher palettes meet, so a palette from elsewhere (a backup, a pref) is shown only if it is
+     * as readable: all seven colors opaque; primary and secondary text MIN_CONTRAST on surface, card and panel; the accent
+     * MIN_CONTRAST on surface and card and under INK labels, and 3 on panel badges. palette() always passes.
+     */
+    static boolean legible(LauncherPalette p){
+        if(p==null)return false;
+        for(int c:new int[]{p.surface,p.card,p.panel,p.stroke,p.primary,p.secondary,p.accent})if((c>>>24)!=255)return false;
+        return contrasts(p.primary,p.surface,p.card,p.panel)&&contrasts(p.secondary,p.surface,p.card,p.panel)
+            &&contrasts(p.accent,p.surface,p.card,INK)&&contrast(p.accent,p.panel)>=3;
+    }
+    /** The decoder's inSampleSize for reading a width x height image small: a power of two that keeps the short side at least SAMPLE, 1 for small images. */
+    static int sampleSize(int width,int height){
+        int shortSide=Math.min(width,height),s=1;
+        while(s<1024&&shortSide/(s*2)>=SAMPLE)s*=2;
+        return s;
+    }
 
     /** The color itself when it already contrasts with every background, else the first lighter step that does; white always does. */
     private static int lift(int color,int... backgrounds){

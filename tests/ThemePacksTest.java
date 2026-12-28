@@ -163,7 +163,7 @@ public final class ThemePacksTest {
         check(page.contains("\"Ikon monokrom\"")&&page.contains("\"Gaya gerak\"")&&page.contains("\"Folder planet, Dock bercahaya, slot bintang dan A–Z rasi bintang.\""),"page texts");
         check(page.indexOf("if(mode==WallpaperPolicy.BACKDROP_PHOTO){")<page.indexOf("\"Kegelapan \"")&&page.indexOf("\"Kegelapan \"")<page.indexOf("}else{"),"photo controls only for Foto saya");
         check(settings.contains("if(mode==WallpaperPolicy.BACKDROP_PHOTO&&!activity.photoSaved){activity.wallpapers.pickWallpaper();return;}"),"Foto saya without a photo opens the picker");
-        check(settings.contains("\"Paket \"+pack.name:\"Tema \"+LauncherPalette.NAMES["),"banner names the pack or the palette");
+        check(settings.contains("\"Paket \"+pack.name:activity.themeMode==LauncherPalette.PHOTO?\"Warna dari foto\":\"Tema \"+LauncherPalette.NAMES["),"banner names the pack, the photo colours or the palette");
 
         // PackPreview: everything is prepared before draw; draw and its helpers allocate nothing.
         String preview=read("app/src/main/java/id/dot/launcher/PackPreview.java");
@@ -177,7 +177,8 @@ public final class ThemePacksTest {
         check(bounds>0&&!preview.substring(bounds,boundsEnd).contains("SpaceBackdrop")&&!preview.substring(bounds,boundsEnd).contains("paintSky"),"onBoundsChange paints no sky");
         check(!preview.contains("static final java.util.HashMap")&&preview.contains("static Bitmap paintSky(ThemePacks.Pack pack,int width,int height,float density){"),"no static sky cache in the drawable");
         check(draw.contains("for(int i=0;i<glows.length;i++)c.drawCircle(glowAt[i*3],glowAt[i*3+1],glowAt[i*3+2],glowPaints[i]);"),"the surface and its glows until the sky is ready");
-        check(preview.contains("glows=sky?SkyStyle.forPalette(pack.palette).strongest(2):new SkyStyle.Glow[0];"),"two glows of the pack's sky, none for Warna tema packs");
+        check(preview.contains("glows=sky?SkyStyle.forPalette(look.palette).strongest(2):new SkyStyle.Glow[0];")&&preview.contains("sky=look.sky();"),"two glows of the look's sky, none for Warna tema packs");
+        check(ui.contains("new PackPreview(Look.of(pack),density,hour24)"),"a pack card draws the pack's Look");
         int paint=ui.indexOf("private void paintSky(ThemePacks.Pack pack,float density){"),paintEnd=ui.indexOf("\n    }",paint);
         String painter=ui.substring(paint,paintEnd);
         check(paint>0&&painter.contains("activity.loader.execute(")&&painter.contains("PackPreview.paintSky(pack,width,height,density)")&&painter.contains("width=dp(SHEET_W),height=dp(SHEET_H)"),"painted on the loader at the sheet's size");

@@ -37,6 +37,8 @@ public class MainActivity extends Activity {
     final AppCatalog catalog=new AppCatalog(this);
     final SettingsScreen settingsScreen=new SettingsScreen(this);
     final ThemePackSettings themePacks=new ThemePackSettings(this);
+    final PhotoPalette photoPalette=new PhotoPalette(this);
+    final LookPreviews lookPreviews=new LookPreviews(this);
     final FolderSheets folderSheets=new FolderSheets(this);
     final DockBar dockBar=new DockBar(this);
     final DrawerScreen drawerScreen=new DrawerScreen(this);
@@ -190,6 +192,8 @@ public class MainActivity extends Activity {
         setContentView(screenHost);
         drawBehindSystemBars();
         homeScreen.showHome();
+        // Settings search: the index is built once per process off the main thread; a query typed sooner runs when it is ready.
+        SettingsIndex.prepare(()->mainHandler.post(settingsScreen::indexReady));
         IntentFilter changes=new IntentFilter();
         changes.addAction(Intent.ACTION_PACKAGE_ADDED);changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
         changes.addAction(Intent.ACTION_PACKAGE_CHANGED);changes.addAction(Intent.ACTION_PACKAGE_REPLACED);changes.addDataScheme("package");
@@ -271,7 +275,7 @@ public class MainActivity extends Activity {
         if(backNavigation!=null)backNavigation.screenSwitched();
         if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}if(isDrawer||rendersSettings)gridHome.leaveEdit();resetMotion(screen);resetMotion(drawerPage);
         drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);padHost(lastInsets);
-        if(!rendersSettings)themePacks.release();
+        if(!rendersSettings){themePacks.release();lookPreviews.release();settingsScreen.closed();}
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
         if(screenHost.getChildCount()!=1||screenHost.getChildAt(0)!=next){
             // Do not keep downloading/decoding icons for a detached surface.
@@ -408,8 +412,8 @@ public class MainActivity extends Activity {
         if(insets==null||screenHost==null)return;
         if(Build.VERSION.SDK_INT>=30){
             int types=WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout();
-            // With the grid Home only the Drawer's search sits in the window; dialogs make their own room for the keyboard.
-            if(HomeGridLayout.padsForIme(drawer,gridHome.active()))types|=WindowInsets.Type.ime();
+            // With the grid Home only the Drawer's and the Settings hub's search sit in the window; dialogs make their own room for the keyboard.
+            if(HomeGridLayout.padsForIme(drawer||(settingsOpen||rendersSettings)&&settingsPage==0,gridHome.active()))types|=WindowInsets.Type.ime();
             android.graphics.Insets in=insets.getInsets(types);
             screenHost.setPadding(in.left,in.top,in.right,in.bottom);
         }else screenHost.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
@@ -428,9 +432,10 @@ public class MainActivity extends Activity {
     int decor(){return Decor.resolve(savedDecor,themeMode);}
     /**
      * The look a theme pack sets, from the preferences: theme_mode, clock_style, backdrop_mode, decor, dock_glass,
-     * dock_transparency and motion_style. Read at start and again after an undo.
+     * dock_transparency and motion_style, and Dari foto's colours (photo_palette). Read at start and again after an undo.
      */
     void readLook(){
+        LauncherPalette.usePhoto(PhotoPalette.text(prefs));
         themeMode=LauncherPalette.migrate(prefs.getInt("theme_mode",-1),prefs.getBoolean("alternate_theme",false));
         savedClockStyle=prefs.getInt("clock_style",-1);
         savedBackdrop=prefs.getInt("backdrop_mode",-1);savedDecor=prefs.getInt("decor",-1);

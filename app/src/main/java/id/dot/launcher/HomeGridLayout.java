@@ -105,9 +105,9 @@ final class HomeGridLayout {
     /** Rough cell length before Home has been laid out: the screen minus its fixed parts, split evenly, at least 40 dp. */
     static float estimateCellDp(int screenDp,int chromeDp,int count){return Math.max(40f,(screenDp-chromeDp)/(float)Math.max(1,count));}
     /**
-     * Whether the activity layout makes room for the keyboard. With the grid Home only the Drawer has a text field in the
-     * window; Home and Settings only get the keyboard from dialogs, which resize themselves, so the grid and its widgets
-     * keep their size. Klasik pads everywhere, as before.
+     * Whether the activity layout makes room for the keyboard. With the grid Home only the Drawer and the Settings hub
+     * have a text field in the window (searchShowing); Home and the Settings pages only get the keyboard from dialogs,
+     * which resize themselves, so the grid and its widgets keep their size. Klasik pads everywhere, as before.
      */
-    static boolean padsForIme(boolean drawerShowing,boolean gridActive){return drawerShowing||!gridActive;}
+    static boolean padsForIme(boolean searchShowing,boolean gridActive){return searchShowing||!gridActive;}
 }

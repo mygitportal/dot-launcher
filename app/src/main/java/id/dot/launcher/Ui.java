@@ -33,7 +33,15 @@ class Ui {
     private static android.graphics.ColorMatrixColorFilter grayFilter(){android.graphics.ColorMatrix m=new android.graphics.ColorMatrix();m.setSaturation(0);return new android.graphics.ColorMatrixColorFilter(m);}
     // Design tokens. Every surface uses one of these radii; touch targets stay at least 48 dp.
     static final int R_SM=12,R_MD=16,R_LG=24,R_PILL=24;
-    final TextView sectionTitle(String title){TextView v=text(title,11,MUTE,true);v.setLetterSpacing(.12f);return v;}
+    /**
+     * Type sizes in sp, by role: section labels; captions and notes; body text, row subtitles and segment labels; button
+     * labels; row titles, Switch labels, sheet rows and search text; sheet titles; page headlines. The helpers below use
+     * them; call sites outside Ui still pass their numbers.
+     */
+    static final int TEXT_SECTION=11,TEXT_CAPTION=12,TEXT_BODY=13,TEXT_BUTTON=14,TEXT_ROW_TITLE=16,TEXT_SHEET_TITLE=20,TEXT_HEADLINE=24;
+    /** Spacing in dp for paddings, gaps and margins, in steps of 4. A helper that keeps an off-step value says so. */
+    static final int SPACE_XS=4,SPACE_S=8,SPACE_M=12,SPACE_L=16,SPACE_XL=20,SPACE_XXL=24;
+    final TextView sectionTitle(String title){TextView v=text(title,TEXT_SECTION,MUTE,true);v.setLetterSpacing(.12f);return v;}
     final ImageView icon(int res,int color){ImageView v=new ImageView(activity);v.setImageResource(res);v.setImageTintList(ColorStateList.valueOf(color));v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);return v;}
     final FrameLayout iconButton(int res,String desc,int color,Runnable r){
         FrameLayout b=new FrameLayout(activity);b.addView(icon(res,color),new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));b.setContentDescription(desc);press(b,24,r);return b;
@@ -52,10 +60,10 @@ class Ui {
     static final class SearchBox {final LinearLayout shell;final EditText field;SearchBox(LinearLayout s,EditText f){shell=s;field=f;}}
     /** One search field style for Drawer, widget and app pickers. The clear button appears only with text. */
     final SearchBox searchBox(String hint){
-        LinearLayout shell=horizontal();shell.setBackground(rounded(panel(),R_PILL));shell.setPadding(dp(16),0,dp(4),0);
+        LinearLayout shell=horizontal();shell.setBackground(rounded(panel(),R_PILL));shell.setPadding(dp(SPACE_L),0,dp(SPACE_XS),0);
         shell.addView(icon(R.drawable.ic_search,secondary()),lp(20,20));
-        EditText field=new EditText(activity);field.setSingleLine(true);field.setTextSize(16);field.setTextColor(primary());field.setHintTextColor(secondary());field.setHint(hint);field.setContentDescription(hint);
-        field.setPadding(dp(12),0,dp(8),0);field.setBackgroundColor(Color.TRANSPARENT);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        EditText field=new EditText(activity);field.setSingleLine(true);field.setTextSize(TEXT_ROW_TITLE);field.setTextColor(primary());field.setHintTextColor(secondary());field.setHint(hint);field.setContentDescription(hint);
+        field.setPadding(dp(SPACE_M),0,dp(SPACE_S),0);field.setBackgroundColor(Color.TRANSPARENT);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         shell.addView(field,new LinearLayout.LayoutParams(0,dp(52),1));
         FrameLayout clear=iconButton(R.drawable.ic_close,"Hapus pencarian",secondary(),()->field.setText(""));clear.setVisibility(View.INVISIBLE);shell.addView(clear,lp(48,48));
         field.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}
@@ -65,7 +73,8 @@ class Ui {
     /** Segmented control: a panel track with the selected segment filled by the accent. */
     final LinearLayout segmentTrack(){LinearLayout track=horizontal();track.setBackground(rounded(panel(),R_PILL));return track;}
     final TextView segment(LinearLayout track,String label,Runnable r){
-        TextView v=text(label,13,MUTE,true);v.setGravity(Gravity.CENTER);v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);v.setPadding(dp(6),0,dp(6),0);press(v,R_PILL,r);
+        // 6 dp sides, off the step: three labels keep the width they have.
+        TextView v=text(label,TEXT_BODY,MUTE,true);v.setGravity(Gravity.CENTER);v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);v.setPadding(dp(6),0,dp(6),0);press(v,R_PILL,r);
         track.addView(v,new LinearLayout.LayoutParams(0,dp(48),1));return v;
     }
     final void styleSegment(TextView v,boolean selected){v.setBackground(selected?rounded(accent(),R_PILL):null);v.setTextColor(selected?INK:secondary());v.setSelected(selected);}
@@ -74,11 +83,42 @@ class Ui {
         DotDialog(){super(activity,dialogStyle(activity.themeMode));}
         @Override public AlertDialog create(){AlertDialog d=super.create();d.setOnShowListener(x->{styleDialog(d);activity.endBackPreview();});return d;}
     }
-    static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos,R.style.DotDialog_Nebula,R.style.DotDialog_Mars}[LauncherPalette.sanitize(theme)];}
+    /** One static style per fixed palette; Dari foto takes the one whose accent hue is closest, and styleDialog sets its own card and accent. */
+    static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos,R.style.DotDialog_Nebula,R.style.DotDialog_Mars}[LauncherPalette.dialogTheme(theme)];}
     final AlertDialog.Builder dialog(){return new DotDialog();}
     private void styleDialog(AlertDialog d){
         Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(card(),R_LG),dp(16)));
         for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){Button b=d.getButton(which);if(b!=null)b.setTextColor(accent());}
+        // Dari foto borrows the fixed style nearest in hue; the controls that would show that style's accent get the photo's.
+        if(activity.themeMode==LauncherPalette.PHOTO&&w!=null)tintControls(w.getDecorView());
+    }
+    /**
+     * Dari foto dialogs: list check marks, radio buttons, check boxes and text fields in the photo accent, unchecked in its
+     * secondary colour. A control with a tint of its own keeps it. A list tints the rows it adds while it scrolls.
+     */
+    private void tintControls(View v){
+        if(v instanceof CheckedTextView){CheckedTextView c=(CheckedTextView)v;if(c.getCheckMarkTintList()==null)c.setCheckMarkTintList(checkedTint());}
+        else if(v instanceof CompoundButton&&!(v instanceof Switch)){CompoundButton b=(CompoundButton)v;if(b.getButtonTintList()==null)b.setButtonTintList(checkedTint());}
+        else if(v instanceof EditText)tintField((EditText)v);
+        if(!(v instanceof ViewGroup))return;
+        ViewGroup group=(ViewGroup)v;
+        if(group instanceof AbsListView)group.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener(){
+            @Override public void onChildViewAdded(View parent,View child){tintControls(child);}
+            @Override public void onChildViewRemoved(View parent,View child){}
+        });
+        for(int i=0;i<group.getChildCount();i++)tintControls(group.getChildAt(i));
+    }
+    private ColorStateList checkedTint(){return new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{accent(),secondary()});}
+    /** The underline in the accent while focused, the cursor, its handles (API 29+) and the selection in the accent. */
+    private void tintField(EditText field){
+        int accent=accent();
+        if(field.getBackgroundTintList()==null)field.setBackgroundTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_focused},new int[]{android.R.attr.state_pressed},new int[]{}},new int[]{accent,accent,secondary()}));
+        field.setHighlightColor((accent&0xFFFFFF)|0x66000000);
+        if(android.os.Build.VERSION.SDK_INT<29)return;
+        Drawable cursor=field.getTextCursorDrawable();if(cursor!=null){cursor=cursor.mutate();cursor.setTint(accent);field.setTextCursorDrawable(cursor);}
+        Drawable handle=field.getTextSelectHandle();if(handle!=null){handle=handle.mutate();handle.setTint(accent);field.setTextSelectHandle(handle);}
+        Drawable left=field.getTextSelectHandleLeft();if(left!=null){left=left.mutate();left.setTint(accent);field.setTextSelectHandleLeft(left);}
+        Drawable right=field.getTextSelectHandleRight();if(right!=null){right=right.mutate();right.setTint(accent);field.setTextSelectHandleRight(right);}
     }
     /** Animates with a spring; velocity carries the gesture speed into the motion. Gaya gerak adjusts the spring. */
     final ViewPropertyAnimator spring(View v,float damping,float stiffness,float velocity){
@@ -182,25 +222,41 @@ class Ui {
         d.show();return d;
     }
     final void sheetRow(LinearLayout body,int res,String label,Runnable action){
-        LinearLayout row=horizontal();row.setPadding(dp(4),0,dp(4),0);row.addView(icon(res,secondary()),lp(22,22));
-        TextView t=text(label,16,WHITE,false);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,WRAP,1);tp.leftMargin=dp(16);row.addView(t,tp);
-        row.setMinimumHeight(dp(52));row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setContentDescription(label);press(row,R_SM,dismissThen(action));body.addView(row,lp(MATCH,WRAP));
+        LinearLayout row=horizontal();row.setPadding(dp(SPACE_XS),0,dp(SPACE_XS),0);row.addView(icon(res,secondary()),lp(22,22));
+        TextView t=text(label,TEXT_ROW_TITLE,WHITE,false);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,WRAP,1);tp.leftMargin=dp(SPACE_L);row.addView(t,tp);
+        row.setMinimumHeight(dp(52));row.setPadding(dp(SPACE_XS),dp(SPACE_S),dp(SPACE_XS),dp(SPACE_S));row.setContentDescription(label);press(row,R_SM,dismissThen(action));body.addView(row,lp(MATCH,WRAP));
     }
     final void quickAction(LinearLayout row,int res,String label,Runnable action){
+        // 6 and 2 dp, off the step: the cells keep their height and the labels their width.
         LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER_HORIZONTAL);cell.setPadding(0,dp(6),0,dp(6));
         FrameLayout bubble=new FrameLayout(activity);bubble.setBackground(rounded(panel(),R_MD));bubble.addView(icon(res,primary()),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));cell.addView(bubble,lp(52,44));
-        TextView t=text(label,12,MUTE,false);t.setGravity(Gravity.CENTER);t.setMaxLines(2);t.setPadding(dp(2),dp(6),dp(2),0);cell.addView(t,lp(MATCH,WRAP));
+        TextView t=text(label,TEXT_CAPTION,MUTE,false);t.setGravity(Gravity.CENTER);t.setMaxLines(2);t.setPadding(dp(2),dp(6),dp(2),0);cell.addView(t,lp(MATCH,WRAP));
         cell.setContentDescription(label);press(cell,R_MD,dismissThen(action));row.addView(cell,new LinearLayout.LayoutParams(0,WRAP,1));
     }
     final TextView text(String s,float size,int color,boolean bold){TextView v=new TextView(activity);v.setText(s);v.setTextSize(size);v.setTextColor(color==WHITE?primary():color==MUTE?secondary():color);v.setIncludeFontPadding(false);if(bold)v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));return v;}
     final void press(View v,Runnable click){press(v,R_MD,click);}
     final void press(View v,int radius,Runnable click){v.setClickable(true);v.setFocusable(true);v.setForeground(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,radius)));v.setOnClickListener(x->click.run());}
     final TextView pill(String s,int fg,int bg,Runnable click){
-        TextView v=text(s,14,fg,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(18),dp(12),dp(18),dp(12));v.setBackground(rounded(bg,R_PILL));v.setMinHeight(dp(48));press(v,R_PILL,click);return v;
+        // 18 dp sides, off the step: buttons keep their width.
+        TextView v=text(s,TEXT_BUTTON,fg,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(18),dp(SPACE_M),dp(18),dp(SPACE_M));v.setBackground(rounded(bg,R_PILL));v.setMinHeight(dp(48));press(v,R_PILL,click);return v;
     }
     final void gap(LinearLayout l,int height){l.addView(new View(activity),lp(MATCH,height));}
     final void toast(String s){Toast.makeText(activity,s,Toast.LENGTH_SHORT).show();}
-    final void hideKeyboard(){View focus=activity.getCurrentFocus();if(focus!=null&&focus.onCheckIsTextEditor()){InputMethodManager imm=(InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.hideSoftInputFromWindow(focus.getWindowToken(),0);}}
+    /**
+     * Puts the keyboard away through the focused text field; when focus already left it (a page switch, a rebuilt page)
+     * while the keyboard still shows, through the window, so it cannot stay over the next screen. A dialog or sheet on top
+     * has the window focus, and its keyboard is left alone.
+     */
+    final void hideKeyboard(){
+        InputMethodManager imm=(InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE);if(imm==null)return;
+        View focus=activity.getCurrentFocus();
+        if(focus!=null&&focus.onCheckIsTextEditor()){imm.hideSoftInputFromWindow(focus.getWindowToken(),0);return;}
+        View host=activity.screenHost;
+        if(host==null||android.os.Build.VERSION.SDK_INT<30||!host.hasWindowFocus())return;
+        WindowInsets insets=host.getRootWindowInsets();
+        if(insets==null||!insets.isVisible(WindowInsets.Type.ime()))return;
+        if(!imm.hideSoftInputFromWindow(host.getWindowToken(),0)){WindowInsetsController controller=activity.getWindow().getInsetsController();if(controller!=null)controller.hide(WindowInsets.Type.ime());}
+    }
     /** Hiasan Kosmik: planet folders, the glowing Dock edge, star marks, the constellation A–Z and the drawer lift-off. */
     final boolean cosmicDecor(){return activity.decor()==Decor.COSMIC;}
     /** Empty slots show a plus, or a small star with Kosmik decorations. The action is the same. */
@@ -210,7 +266,7 @@ class Ui {
     }
     final int folderPlate(){return DockLayout.opaqueBlend(accent(),panel(),14);}
     final Switch toggle(String label,boolean checked,android.widget.CompoundButton.OnCheckedChangeListener listener){
-        Switch sw=new Switch(activity);sw.setText(label);sw.setTextColor(primary());sw.setTextSize(15);sw.setMinHeight(dp(52));sw.setChecked(checked);sw.setSwitchPadding(dp(12));
+        Switch sw=new Switch(activity);sw.setText(label);sw.setTextColor(primary());sw.setTextSize(TEXT_ROW_TITLE);sw.setMinHeight(dp(52));sw.setChecked(checked);sw.setSwitchPadding(dp(SPACE_M));
         int[][] states={new int[]{android.R.attr.state_checked},new int[]{}};
         sw.setThumbTintList(new ColorStateList(states,new int[]{accent(),secondary()}));
         sw.setTrackTintList(new ColorStateList(states,new int[]{DockLayout.opaqueBlend(accent(),card(),45),palette().stroke}));sw.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
@@ -248,11 +304,11 @@ class Ui {
     final void longPressFeedback(View v){haptic(v!=null&&v.isAttachedToWindow()?v:activity.screenHost,Haptics.LONG_PRESS);}
     /** A settings section: its title, then a card the rows go into. */
     final LinearLayout settingsCard(LinearLayout body,String section){
-        if(section!=null&&!section.isEmpty()){TextView t=sectionTitle(section);t.setPadding(dp(4),0,0,0);body.addView(t);gap(body,8);}
-        LinearLayout group=vertical();group.setPadding(dp(16),dp(8),dp(16),dp(12));group.setBackground(rounded(card(),R_LG));body.addView(group,lp(MATCH,WRAP));gap(body,20);return group;
+        if(section!=null&&!section.isEmpty()){TextView t=sectionTitle(section);t.setPadding(dp(SPACE_XS),0,0,0);body.addView(t);gap(body,SPACE_S);}
+        LinearLayout group=vertical();group.setPadding(dp(SPACE_L),dp(SPACE_S),dp(SPACE_L),dp(SPACE_M));group.setBackground(rounded(card(),R_LG));body.addView(group,lp(MATCH,WRAP));gap(body,SPACE_XL);return group;
     }
     final void settingRow(LinearLayout container,String title,String subtitle,Runnable action){
-        LinearLayout row=horizontal();row.setPadding(0,dp(12),0,dp(12));row.setMinimumHeight(dp(56));LinearLayout words=vertical();words.addView(text(title,16,WHITE,false));gap(words,4);TextView small=text(subtitle,13,MUTE,false);small.setMaxLines(2);words.addView(small);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.rightMargin=dp(8);row.addView(words,wp);row.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));row.setContentDescription(title+". "+subtitle);press(row,R_SM,action);container.addView(row,lp(MATCH,WRAP));
+        LinearLayout row=horizontal();row.setPadding(0,dp(SPACE_M),0,dp(SPACE_M));row.setMinimumHeight(dp(56));LinearLayout words=vertical();words.addView(text(title,TEXT_ROW_TITLE,WHITE,false));gap(words,SPACE_XS);TextView small=text(subtitle,TEXT_BODY,MUTE,false);small.setMaxLines(2);words.addView(small);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.rightMargin=dp(SPACE_S);row.addView(words,wp);row.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));row.setContentDescription(title+". "+subtitle);press(row,R_SM,action);container.addView(row,lp(MATCH,WRAP));
     }
     final SeekBar slider(String description,int max,int value,java.util.function.IntConsumer onMove,java.util.function.IntConsumer onDone){
         SeekBar bar=new SeekBar(activity);bar.setMax(max);bar.setProgress(value);bar.setContentDescription(description);bar.setMinimumHeight(dp(48));

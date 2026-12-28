@@ -2,7 +2,9 @@ package id.dot.launcher;
 
 /**
  * The bookkeeping of Wallpapers' one generated sky, without the bitmaps, so the JVM tests can run it. A key names a
- * palette and a portrait size. A screen that shows the sky uses the installed one or has it painted on the spot (show);
+ * palette, the version of its colours (LauncherPalette.colorsVersion: Dari foto's change with its photo, the fixed
+ * palettes' never do) and a portrait size, so new photo colours are another sky. A screen that shows the sky uses the
+ * installed one or has it painted on the spot (show);
  * while no screen shows it, as in Settings, the loader thread gets a head start (headStart, landed). A head start is
  * installed only while it is the live request, for the palette and size in effect, while the sky still shows, and never
  * over a newer sky. A synchronous paint that failed is not repeated until the palette changes or Dot resumes. Main
@@ -17,8 +19,11 @@ final class SkyRequests {
     private volatile int live;
     private int numbers;
 
-    static long key(int palette,int width,int height){return (long)palette<<48|(long)width<<24|height;}
-    static int palette(long key){return (int)(key>>>48);}
+    /** The key of a fixed palette's sky, whose colours never change. */
+    static long key(int palette,int width,int height){return key(palette,0,width,height);}
+    /** Colours version in bits 56 to 62 (it wraps at 128), palette in bits 48 to 55, then width and height. */
+    static long key(int palette,int colors,int width,int height){return (long)(colors&0x7F)<<56|(long)(palette&0xFF)<<48|(long)width<<24|height;}
+    static int palette(long key){return (int)(key>>>48)&0xFF;}
 
     long installed(){return installed;}
     boolean failed(long key){return key!=NONE&&key==failed;}

@@ -12,6 +12,7 @@ public final class CalcBackupTest {
         check(BackupRules.type("favorites")=='s'&&BackupRules.type("columns")=='i'&&BackupRules.type("show_clock")=='b',"types");
         for(String key:new String[]{"widget_id","pending_widget","reset_epoch","last_error","frame_report","idle_report","pack_undo","unknown","","a b",null})check(BackupRules.type(key)==0,"excluded "+key);
         for(String key:new String[]{"decor","backdrop_mode","motion_style"})check(BackupRules.type(key)=='i',"look setting backed up as an int: "+key);
+        check(BackupRules.type("photo_palette")=='s'&&BackupRules.shape("photo_palette")==0,"Dari foto's palette backed up as text");
         check(BackupRules.shallow("{\"a\":[1,{\"b\":2}]}"),"normal nesting");
         StringBuilder deep=new StringBuilder();for(int i=0;i<5000;i++)deep.append('[');check(!BackupRules.shallow(deep.toString()),"deep nesting rejected");
         check(BackupRules.shallow("[\"[[[[[[[[[[[[\"]"),"brackets inside text ignored");
@@ -29,9 +30,10 @@ public final class CalcBackupTest {
         for(java.util.Map.Entry<String,Object> e:prefs.entrySet())if(BackupRules.type(e.getKey())!=0)file.put(e.getKey(),e.getValue());
         return file;
     }
-    /** restoreBackup: the file's values, the look keys it lacks removed, the undo snapshot dropped. */
+    /** restoreBackup: the file's values (photo_palette only with Dari foto), the look keys it lacks removed, the undo snapshot dropped. */
     private static void restore(java.util.Map<String,Object> prefs,java.util.Map<String,Object> file){
-        prefs.putAll(file);
+        boolean palette=BackupRules.restoresPhotoPalette(file.get("theme_mode"));
+        for(java.util.Map.Entry<String,Object> e:file.entrySet())if(palette||!e.getKey().equals("photo_palette"))prefs.put(e.getKey(),e.getValue());
         for(String key:BackupRules.lookKeysToRemove(file.keySet()))prefs.remove(key);
         prefs.remove("pack_undo");
     }
@@ -83,6 +85,28 @@ public final class CalcBackupTest {
         applyPack(prefs,ThemePacks.byId("mono"));restore(prefs,file);
         int[] nebula=look(prefs,false);
         check(ThemePacks.match(nebula[0],nebula[1],nebula[2],nebula[3],nebula[4]==1,nebula[5],nebula[6])==ThemePacks.byId("nebula"),"the backed-up pack comes back");
+        // Dari foto: its palette goes into the file and comes back with it; a file without one keeps the current palette,
+        // as the photo itself is never in a backup. A palette that is not seven opaque readable colours rejects the file.
+        String mine=LauncherPalette.format(WallpaperColors.palette(0xFF3D7BE0)),other=LauncherPalette.format(WallpaperColors.palette(0xFFF08A3C));
+        prefs=new java.util.HashMap<>();prefs.put("theme_mode",LauncherPalette.PHOTO);prefs.put("photo_palette",mine);
+        file=backup(prefs);
+        check(mine.equals(file.get("photo_palette"))&&BackupRules.readable("photo_palette",mine),"the palette is in the file and reads back");
+        prefs.put("photo_palette",other);applyPack(prefs,ThemePacks.byId("kosmos"));restore(prefs,file);
+        check(mine.equals(prefs.get("photo_palette"))&&look(prefs,true)[0]==LauncherPalette.PHOTO,"restored with Dari foto and its palette");
+        java.util.Map<String,Object> older=new java.util.HashMap<>();older.put("theme_mode",LauncherPalette.FOREST);
+        restore(prefs,older);
+        check(mine.equals(prefs.get("photo_palette"))&&look(prefs,true)[0]==LauncherPalette.FOREST,"a file without a palette keeps the current one");
+        for(String bad:new String[]{"","#FF10131C",mine.replace("#FF","#7F"),mine+",#FFFFFFFF","not a palette"})check(!BackupRules.readable("photo_palette",bad),"a file with this palette is rejected: "+bad);
+        // Backed up on photo A with Kosmos, then photo B picked: the file's palette is A's and does not come back over B's.
+        prefs=new java.util.HashMap<>();prefs.put("theme_mode",LauncherPalette.KOSMOS);prefs.put("photo_palette",mine);
+        file=backup(prefs);check(mine.equals(file.get("photo_palette")),"the palette is backed up with any theme");
+        prefs.put("photo_palette",other);restore(prefs,file);
+        check(other.equals(prefs.get("photo_palette"))&&look(prefs,true)[0]==LauncherPalette.KOSMOS,"a file on another palette keeps the current photo palette");
+        check(BackupRules.restoresPhotoPalette(LauncherPalette.PHOTO)&&!BackupRules.restoresPhotoPalette(LauncherPalette.KOSMOS)&&!BackupRules.restoresPhotoPalette(null)&&!BackupRules.restoresPhotoPalette("7")&&!BackupRules.restoresPhotoPalette(-1),"only an int Dari foto restores the palette");
+        try{
+            String code=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/BackupFiles.java")),java.nio.charset.StandardCharsets.UTF_8);
+            check(code.contains("boolean palette=BackupRules.restoresPhotoPalette(values.opt(\"theme_mode\"));")&&code.contains("if(PhotoPalette.PREF.equals(key)&&!palette)continue;"),"restoreBackup applies the rule");
+        }catch(java.io.IOException e){throw new AssertionError("BackupFiles.java unreadable: "+e);}
     }
 
     /** The grid Home is backed up as text that must parse; a restore brings it back without widgets. */

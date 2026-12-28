@@ -78,6 +78,7 @@ final class HomeScreen extends Ui {
         return block;
     }
     void showHomeContent(){
+        activity.wallpapers.beforeScreen(false);
         hideKeyboard();activity.dockBar.computeDockLayout();
         boolean defaultNow=activity.isDefault();
         if(activity.homeRoot!=null&&activity.defaultAtRender==defaultNow){activity.activateScreen(activity.homeRoot,false);renderFavorites();return;}

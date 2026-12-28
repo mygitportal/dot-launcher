@@ -4,7 +4,8 @@ package id.dot.launcher;
  * A generated sky as data, painted once by SpaceBackdrop: soft glows, a deterministic star field, optional Kosmos orbit
  * lines, an optional dot (a planet on the inner orbit or a moon of its own) and an optional planet limb rising from the
  * bottom edge. x and y are fractions of the width and height, radii fractions of the width, sizes in dp, colours ARGB
- * unless noted. Every palette has one, so the Langit backdrop works with any of them. Pure, so the JVM tests pin it.
+ * unless noted. Every palette has one, Dari foto included, so the Langit backdrop works with any of them. Pure, so the
+ * JVM tests pin it.
  */
 final class SkyStyle {
     /** A radial glow fading to transparent. squash below 1 flattens it into an ellipse turned by angle degrees: a band. */
@@ -77,15 +78,24 @@ final class SkyStyle {
 
     private static final SkyStyle[] STYLES=new SkyStyle[LauncherPalette.THEMES.length];
     static{
-        for(int i=0;i<STYLES.length;i++)STYLES[i]=i==LauncherPalette.KOSMOS?KOSMOS:i==LauncherPalette.NEBULA?NEBULA:i==LauncherPalette.MARS?MARS:plain(i);
+        for(int i=0;i<STYLES.length;i++)STYLES[i]=i==LauncherPalette.KOSMOS?KOSMOS:i==LauncherPalette.NEBULA?NEBULA:i==LauncherPalette.MARS?MARS:plain(LauncherPalette.get(i),i);
     }
     /** Other palettes: two soft glows from the accent and the secondary colour over a sparse, quiet star field. */
-    private static SkyStyle plain(int palette){
-        LauncherPalette p=LauncherPalette.get(palette);
+    private static SkyStyle plain(LauncherPalette p,int palette){
         return new SkyStyle(new Glow[]{
                 new Glow(.86f,.12f,.95f,(p.accent&0xFFFFFF)|0x2A000000),
                 new Glow(.1f,.9f,1.05f,(p.secondary&0xFFFFFF)|0x1C000000)},
             110,4100L+palette,p.primary,p.accent,150,0,0,0,0,0,0,false,null);
     }
-    static SkyStyle forPalette(int palette){return STYLES[LauncherPalette.sanitize(palette)];}
+    /** Dari foto's sky: the quiet one, in the colours it was last made for; made again when the photo palette changes. */
+    private static SkyStyle photoSky;private static LauncherPalette photoSkyColors;
+    static SkyStyle forPalette(int palette){
+        int value=LauncherPalette.sanitize(palette);
+        if(value!=LauncherPalette.PHOTO)return STYLES[value];
+        LauncherPalette colors=LauncherPalette.get(value);
+        synchronized(STYLES){
+            if(photoSkyColors!=colors){photoSky=plain(colors,value);photoSkyColors=colors;}
+            return photoSky;
+        }
+    }
 }

@@ -39,6 +39,7 @@ final class DrawerScreen extends Ui {
         showDrawerContent(keyboard);if(animate)activity.enterMotion(1);
     }
     void showDrawerContent(boolean keyboard){
+        activity.wallpapers.beforeScreen(true);
         if(activity.drawerWallpaperStale){activity.drawerWallpaperStale=false;activity.invalidateDrawer();}
         if(activity.drawerRoot!=null){
             activity.activateScreen(activity.drawerRoot,true);setDrawerSearchVisible(DrawerAccess.searchVisible(activity.drawerSearchEnabled,keyboard));
