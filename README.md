@@ -1,4 +1,4 @@
-# Dot Launcher 4.1 Beta — POCO F7 / HyperOS 3
+# Dot Launcher 4.1.1 Beta — POCO F7 / HyperOS 3
 
 Aplikasi home screen Android native independen. Tidak menggantikan atau memodifikasi launcher sistem. Tidak membutuhkan root, ADB, Accessibility Service, QUERY_ALL_PACKAGES, izin jaringan, izin penyimpanan, akun, atau layanan eksternal.
 
@@ -14,7 +14,7 @@ Aplikasi home screen Android native independen. Tidak menggantikan atau memodifi
 - Offline: tanpa izin Internet, iklan atau telemetry. Tanpa Accessibility, akses notifikasi, root atau Shizuku.
 
 ## Instalasi aman pada POCO F7
-1. Download DotLauncher-v4.1-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
+1. Download DotLauncher-v4.1.1-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
 2. Buka Dot Launcher dari launcher lama, lalu pilih Buka preview launcher. Coba drawer, search, launch app, long press pin, dan widget jika diperlukan.
 3. Jika sudah nyaman, tap Jadikan Dot launcher utama; atau gunakan Settings > Apps > Default apps > Launcher / Home app. Nama menu bisa berbeda antara versi HyperOS. Coba mode navigasi 3 tombol bila gesture bawaan tidak berfungsi.
 4. Untuk kembali: buka Settings > Apps > Default apps > Launcher / Home app, pilih POCO Launcher (atau System Launcher). Setelah itu uninstall Dot Launcher seperti aplikasi biasa. Tidak perlu hapus data launcher bawaan.
@@ -258,7 +258,7 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Perbaikan: keyboard kembali muncul saat mengetuk "Cari aplikasi" di Home setelah kembali dari aplikasi lain. Ikon clone Dual Apps kini sama dengan ikon aslinya (bentuk ikon HyperOS) dengan tanda "P", tanpa lencana ganda.
 - Pengujian: dicoba lewat ADB di POCO F7 (HyperOS OS3.0.304) sebagai "Dot Test" 4.1-dev2 dan 4.1-dev3: pencarian, Dual Apps (tanpa izin, Pilih otomatis, Langsung), kaca jam Kosmos, Nebula dan Mars, serta Swipe turun buka notifikasi di Grid dan Klasik. App Lock HyperOS dan update dari 4.0 dengan data asli belum diuji: simpan backup dulu. JVM test, compile/DEX dan CI lulus.
 
-## Berikutnya (sudah di main, belum dirilis)
+## 4.1.1 Beta
 - Bar tab Drawer (Semua, Favorit, Terakhir, Kategori) lebih pendek: 36 dp, sebelumnya 48 dp.
 - Clone Dual Apps diberi label "WhatsApp Dual", sebelumnya "WhatsApp · P10". Di panel tahan ikon tertulis "Dual Apps".
 - Dalam hasil pencarian, aplikasi asli selalu di depan clone-nya, mana pun yang terakhir dibuka.
