@@ -1,6 +1,6 @@
 # Handoff: Dot Launcher
 
-Diperbarui 28 Desember 2026. `main` berisi versi 4.1.1 (versionCode 26), tag `v4.1.1-beta` (lihat bagian 2 dan 10).
+Diperbarui 28 Desember 2026. `main` berisi versi 4.1.1 (versionCode 26), tag `v4.1.1-beta` (lihat bagian 2 dan 10). Pekerjaan yang belum di-merge: tema Black Hole, Sun dan Earth (PR #21) dan UI bahasa Inggris (branch lokal `english-ui`); lihat bagian 2 dan 12.
 
 Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagian 3 (aturan produk) sebelum mengubah apa pun.
 
@@ -20,11 +20,12 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | Rilis | Tag `v4.1-beta` dan `v4.1.1-beta` menjalankan workflow Release; job "Sign APK" menunggu persetujuan pemilik, lalu GitHub Release pre-release dibuat. Run 4.0 (`52233562553`) dibatalkan |
 | Environment `release` | Ada. Required reviewer: `mygitportal`. Deployment: branch `main` dan tag `v*`. Daftar secret tidak bisa dibaca dari sesi sebelumnya |
 | Variabel `DOT_CERT_SHA256` | Tersimpan (`0e3af227…2e9c`); run `v4.1-beta` lulus pemeriksaan ini |
-| Branch remote | `main` |
-| PR terbuka | Tidak ada |
-| Di HP pemilik | Dot Launcher 4.1.1 beta (`id.dot.launcher`, versionCode 26) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama masih launcher Mi. Dot Test 4.1-dev12 juga terpasang |
+| Branch remote | `main`, `blackhole-theme` (PR #21) |
+| Branch lokal | `english-ui` (`13d83c9`, `d29734e`) di atas `blackhole-theme`: UI ikut bahasa HP. Belum di-push, belum ada PR. JVM test lulus (48), build Dot Test lulus |
+| PR terbuka | #21 `blackhole-theme` ke `main`: paket tema Black Hole, Sun, Earth dan perbaikan alpha `SpaceBackdrop`. CI lulus, bisa di-merge, menunggu keputusan pemilik |
+| Di HP pemilik | Dot Launcher 4.1.1 beta (`id.dot.launcher`, versionCode 26) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama launcher Mi (sudah dikembalikan). Dot Test 4.1-dev12 (versionCode 55, tema baru, belum ada bahasa Inggris) juga terpasang |
 | CI di `main` | Lulus |
-| Build tes terakhir | "Dot Test" 4.1-dev13 (versionCode 56) dari `english-ui` (tema Black Hole, Sun, Earth dan bahasa Inggris), dipasang lewat ADB di POCO F7, kunci tes di PC pemilik (bagian 7) |
+| Build tes terakhir | "Dot Test" 4.1-dev13 (versionCode 56) dari `english-ui` (tema baru dan bahasa Inggris) sudah dibangun di `build\DotLauncher-uitest.apk`, **belum dipasang**: HP tidak terhubung ke ADB saat itu. Kunci tes di PC pemilik (bagian 7) |
 
 ## 3. Aturan produk
 
@@ -246,8 +247,21 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
 
 ## 12. Langkah berikutnya
 
+**Pending dari sesi 28 Desember 2026, urut:**
+
+A. **Cek bahasa Inggris di HP.** Pasang `build\DotLauncher-uitest.apk` (4.1-dev13) lewat ADB. Bahasa HP pemilik Inggris, jadi Dot Test tampil dalam bahasa Inggris. Cek Home, Drawer (tab 36 dp, kategori, pencarian), Dock, panel tahan ikon, folder, Pengaturan dan Cari pengaturan (misalnya "dock transparency"), dialog, Setup, Dual Apps dan laporan diagnostik. Cari teks yang terpotong di chip, tab dan label 4 kolom. Lalu ganti bahasa HP ke Indonesia sebentar untuk memastikan teks Indonesia tidak berubah. Helper `build\poco\pack.ps1` dan `h.ps1` mencari content-desc Indonesia (`Tampilan. Paket tema, warna, latar dan gerakan`, `Paket <Nama>`, `Pakai paket <Nama>`). Di HP berbahasa Inggris, pakai teks Inggrisnya dari `LangEn` (`Pakai paket %s` jadi `Apply %s pack`). Jadikan Dot Test launcher utama hanya selama tes, lalu kembalikan launcher Mi (bagian 7).
+B. **PR bahasa Inggris.** Push `english-ui`, buka PR (base `blackhole-theme`, atau `main` setelah #21 di-merge), lalu tunggu CI.
+C. **Merge** PR #21, lalu PR bahasa Inggris, hanya saat pemilik minta. Rilis berikutnya memuat keduanya (langkah 2 di bawah, versionCode 27).
+D. **Belum dicek untuk tema baru:** dialog bertema dan pratinjau kartu paket di Pengaturan, dan tata letak Klasik. Home Grid sudah dicek lewat screenshot (dev10 sampai dev12).
+E. **Catatan terjemahan:**
+   - Kunci "Aplikasi" jadi "Apps" (judul Drawer, label tombol Drawer di Dock). Kunci yang sama juga dipakai sebagai nama sementara satu ikon Home selama daftar aplikasi dimuat.
+   - Dua belas terjemahan yang berbeda antar kelompok diselesaikan dengan memakai teks halaman Pengaturan. Bahasa Inggrisnya belum dibaca ulang oleh penutur asli.
+   - `build\i18n\` (di-ignore git) menyimpan brief, glosarium, file pasangan per kelompok dan `merge.ps1`. Sekarang `LangEn.java` yang jadi sumbernya. Jangan jalankan `merge.ps1` lagi, karena skrip itu menimpa `LangEn.java`.
+
+**Lainnya:**
+
 1. **App Lock** HyperOS tidak dites; pemilik memutuskan tidak perlu.
-2. **Rilis berikutnya:** naikkan versi di `app/build.gradle` dan `build-apk.sh` (versionCode 27), ubah "Berikutnya" di README menjadi nomor versi, lalu tag `v<versi>-beta`.
+2. **Rilis berikutnya:** naikkan versi di `app/build.gradle` dan `build-apk.sh` (versionCode 27, misalnya 4.2 karena ada tema dan bahasa baru), ubah "Berikutnya (belum dirilis)" di README menjadi nomor versi, lalu tag `v<versi>-beta`. Job "Sign APK" hanya disetujui dengan izin pemilik.
 3. **Verifikasi upgrade** 3.9 ke 4.0 dengan data asli. Minta pemilik menyimpan backup dulu.
 4. **Penyetelan animasi**: diukur lewat ADB di POCO F7 (Dot Test 4.1-dev3, Midnight, 28 Desember 2026). Layar bertahan di 120 Hz, frame telat 0,14% (`dumpsys gfxinfo`), frame terburuk per transisi: buka Drawer 24,6 ms, kembali ke Home 20,7 ms, ganti tab 15,8 ms, panel 27,7 ms. Kecepatan animasi tidak diubah karena tidak ada transisi yang patah-patah. Tema Kosmos dan folder belum diukur. Laporan Dot sendiri salah di HyperOS 3 (setiap frame dilaporkan dua kali, baris anggaran 4151 ms, ketuk tab tidak tercatat); diperbaiki di PR #18. Diukur ulang dengan Kosmos (4.1-dev7): frame telat 0,10 sampai 0,17% (gfxinfo), Deadline terlewat 2 dari sekitar 1320, frame terburuk per transisi 19 sampai 45 ms.
 5. **Usulan lama.** Swipe turun membuka notifikasi sudah disetujui dan dibuat (`NotificationShade`, Home & Dock → Gestur Home). Kunci layar tetap tidak dibuat: `lockNow` butuh `DEVICE_POWER` (signature, tidak bisa lewat ADB); sarankan tile "Kunci layar" atau pintasan gerakan HyperOS. Catatan aslinya:
