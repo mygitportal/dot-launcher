@@ -77,6 +77,16 @@ final class HomeScreen extends Ui {
         if(style==ClockStyle.DOTS){gap(block,8);View markLine=new View(activity);markLine.setBackground(rounded(accent(),2));block.addView(markLine,lp(28,3));}
         return block;
     }
+    /**
+     * Efek kaca pada jam: the frosted panel and its padding, for Klasik and the grid's clock block. With Hiasan Kosmik on
+     * Kosmos, Nebula or Mars the palette's decoration (ClockGlassStyle) lies over the glass, under the clock.
+     */
+    void clockGlass(View panel){
+        Drawable glass=activity.wallpapers.glassOrFill(panel,card(),65,true,R_LG+4);
+        ClockGlassStyle style=ClockGlassStyle.forLook(activity.clockGlass,activity.decor(),activity.themeMode);
+        panel.setBackground(style==null?glass:new LayerDrawable(new Drawable[]{glass,new ClockGlassDrawable(style,activity.getResources().getDisplayMetrics().density,dp(R_LG+4),dp(ClockGlassStyle.PAD_X),dp(ClockGlassStyle.PAD_Y))}));
+        panel.setPadding(dp(ClockGlassStyle.PAD_X),dp(ClockGlassStyle.PAD_Y),dp(ClockGlassStyle.PAD_X),dp(ClockGlassStyle.PAD_Y));
+    }
     void showHomeContent(){
         activity.wallpapers.beforeScreen(false);
         hideKeyboard();activity.dockBar.computeDockLayout();
@@ -105,7 +115,7 @@ final class HomeScreen extends Ui {
         if(activity.showClock&&!grid){
             gap(homeContent,16);
             LinearLayout timeBlock=clockBlock(clockStyle(),false);
-            if(activity.clockGlass){timeBlock.setPadding(dp(18),dp(16),dp(18),dp(16));timeBlock.setBackground(activity.wallpapers.glassOrFill(timeBlock,card(),65,true,R_LG+4));}
+            if(activity.clockGlass)clockGlass(timeBlock);
             bindHomeSettingsLongPress(timeBlock);homeContent.addView(timeBlock,lp(MATCH,WRAP));gap(homeContent,20);
         }else gap(homeContent,grid?4:12);
         activity.defaultAtRender=defaultNow;

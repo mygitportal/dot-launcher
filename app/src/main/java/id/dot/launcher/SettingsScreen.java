@@ -352,7 +352,7 @@ final class SettingsScreen extends Ui {
             if(activity.gridHome.active())general.addView(toggle("Tampilkan jam dan tanggal",activity.gridHome.hasBlock(HomeGrid.CLOCK),(b,v)->{if(!activity.gridHome.setBlock(HomeGrid.CLOCK,v))b.setChecked(!v);}),lp(MATCH,WRAP));
             else general.addView(toggle("Tampilkan jam dan tanggal",activity.showClock,(b,v)->{activity.showClock=v;activity.prefs.edit().putBoolean("show_clock",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             general.addView(toggle("Efek kaca pada jam",activity.clockGlass,(b,v)->{activity.clockGlass=v;activity.prefs.edit().putBoolean("clock_glass",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            general.addView(text(activity.wallpapers.showsBackdrop()?"Berlaku untuk semua model jam di Home.":"Efek kaca paling terlihat dengan latar foto atau langit di Tampilan.",12,MUTE,false));
+            general.addView(text((activity.wallpapers.showsBackdrop()?"Berlaku untuk semua model jam di Home.":"Efek kaca paling terlihat dengan latar foto atau langit di Tampilan.")+(ClockGlassStyle.forLook(true,activity.decor(),activity.themeMode)!=null?" Dengan Hiasan Kosmik, kacanya ikut tema "+LauncherPalette.NAMES[activity.themeMode]+".":""),12,MUTE,false));
             body.addView(sectionTitle("MODEL JAM"));gap(body,8);
             for(int i=0;i<ClockStyle.NAMES.length;i++){
                 final int style=i;boolean selected=activity.homeScreen.clockStyle()==i;
