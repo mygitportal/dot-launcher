@@ -257,3 +257,10 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - **Swipe turun buka notifikasi** (Home & Dock → Gestur Home, mati secara default): usap ke bawah di area kosong Home untuk membuka panel notifikasi. Memakai fungsi internal Android dengan izin biasa, tanpa ADB; kalau usapan tidak membuka apa pun, HyperOS menolaknya.
 - Perbaikan: keyboard kembali muncul saat mengetuk "Cari aplikasi" di Home setelah kembali dari aplikasi lain. Ikon clone Dual Apps kini sama dengan ikon aslinya (bentuk ikon HyperOS) dengan tanda "P", tanpa lencana ganda.
 - Pengujian: dicoba lewat ADB di POCO F7 (HyperOS OS3.0.304) sebagai "Dot Test" 4.1-dev2 dan 4.1-dev3: pencarian, Dual Apps (tanpa izin, Pilih otomatis, Langsung), kaca jam Kosmos, Nebula dan Mars, serta Swipe turun buka notifikasi di Grid dan Klasik. App Lock HyperOS dan update dari 4.0 dengan data asli belum diuji: simpan backup dulu. JVM test, compile/DEX dan CI lulus.
+
+## Berikutnya (sudah di main, belum dirilis)
+- Bar tab Drawer (Semua, Favorit, Terakhir, Kategori) lebih pendek: 36 dp, sebelumnya 48 dp.
+- Clone Dual Apps diberi label "WhatsApp Dual", sebelumnya "WhatsApp · P10". Di panel tahan ikon tertulis "Dual Apps".
+- Dalam hasil pencarian, aplikasi asli selalu di depan clone-nya, mana pun yang terakhir dibuka.
+- Ukur kelancaran: setiap frame dihitung sekali (HyperOS 3 melaporkannya dua kali), baris anggaran frame menunjukkan anggaran sebenarnya (13,7 ms di POCO F7), dan pindah tab dengan ketuk ikut tercatat.
+- Pengujian: dicoba lewat ADB di POCO F7 sebagai Dot Test 4.1-dev5 dan 4.1-dev7. JVM test dan CI lulus.

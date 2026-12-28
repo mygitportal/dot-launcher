@@ -20,8 +20,8 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | Rilis 4.1 beta | Tag `v4.1-beta` menjalankan workflow Release; job "Sign APK" menunggu persetujuan pemilik, lalu GitHub Release pre-release dibuat. Run 4.0 (`52233562553`) dibatalkan |
 | Environment `release` | Ada. Required reviewer: `mygitportal`. Deployment: branch `main` dan tag `v*`. Daftar secret tidak bisa dibaca dari sesi sebelumnya |
 | Variabel `DOT_CERT_SHA256` | Tersimpan (`0e3af227…2e9c`); run `v4.1-beta` lulus pemeriksaan ini |
-| Branch remote | `main`, `drawer-tabs-clone-labels` (PR #17) |
-| PR terbuka | #17: bar tab Drawer 36 dp, label clone "Dual", aplikasi asli di depan clone-nya dalam hasil cari (dicoba lewat ADB, 4.1-dev5). #18 (bertumpuk di atas #17): perbaikan laporan Ukur kelancaran (dicoba lewat ADB, 4.1-dev7). Merge #17 dulu |
+| Branch remote | `main` |
+| PR terbuka | Tidak ada. #17 (bar tab Drawer 36 dp, label clone "Dual", aplikasi asli di depan clone-nya) dan #18 (laporan Ukur kelancaran) sudah digabung ke `main` tapi belum dirilis |
 | Di HP pemilik | Dot Launcher 4.1 beta (`id.dot.launcher`, versionCode 25) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama masih launcher Mi. Dot Test 4.1-dev7 juga terpasang |
 | CI di `main` | Lulus |
 | Build tes terakhir | "Dot Test" 4.1-dev3 (versionCode 46) dari `apps-search-dual-clock`, dipasang lewat ADB di POCO F7, kunci tes di PC pemilik (bagian 7) |
@@ -200,6 +200,7 @@ git push origin $C:refs/heads/apk-test
 | 4.0 beta | PR #3: Kosmos tahap 3–5 dan parallax. PR #4: `MainActivity` dipecah dari 2.572 baris menjadi modul. PR #5: CI dan rilis bertanda tangan. PR #6: fondasi `HomeGrid` dan `WallpaperColors`. PR #8: empat perbaikan bug lama dan label versi dinamis. PR #9: Home grid bebas multi-halaman. PR #10: gestur kembali prediktif, getaran seragam, 120 Hz, profiler per transisi. PR #11: paket tema (Kosmos, Nebula, Mars, dan tema klasik). PR #12: warna dari foto, pratinjau langsung, cari Pengaturan. PR #13: pencarian drawer dengan shortcut, setelan, web dan Play Store, dan riwayat. PR #14: versi 4.0. PR #7: `setup-java` 6.3.0 |
 
 | 4.1 beta | PR #16: pencarian Drawer hanya aplikasi, Dual Apps tanpa pemilih HyperOS (ADB sekali jalan), kaca jam bertema Kosmos, Nebula, Mars, swipe turun buka notifikasi, perbaikan keyboard pencarian dan ikon clone, versi 4.1 |
+| Belum dirilis | PR #17: bar tab Drawer 36 dp, label clone "Dual", aplikasi asli di depan clone-nya, README Fitur, skrip Windows. PR #18: laporan Ukur kelancaran menghitung satu frame per vsync, baris anggaran 13,7 ms, ketuk tab tercatat |
 
 Rincian perubahan untuk pengguna ada di README, bagian "Berikutnya", "4.0 Beta" dan sebelumnya.
 
@@ -245,7 +246,7 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
 ## 12. Langkah berikutnya
 
 1. **App Lock** HyperOS tidak dites; pemilik memutuskan tidak perlu.
-2. **PR #17**: tunggu pemilik mencoba rasanya, lalu merge. Untuk merilisnya: versi 4.1.1 (versionCode 26) dan tag `v4.1.1-beta`.
+2. **Rilis 4.1.1 beta** (isi PR #17 dan #18) kalau pemilik minta: versi 4.1.1 (versionCode 26) di `app/build.gradle` dan `build-apk.sh`, changelog README, lalu tag `v4.1.1-beta`.
 3. **Verifikasi upgrade** 3.9 ke 4.0 dengan data asli. Minta pemilik menyimpan backup dulu.
 4. **Penyetelan animasi**: diukur lewat ADB di POCO F7 (Dot Test 4.1-dev3, Midnight, 28 Desember 2026). Layar bertahan di 120 Hz, frame telat 0,14% (`dumpsys gfxinfo`), frame terburuk per transisi: buka Drawer 24,6 ms, kembali ke Home 20,7 ms, ganti tab 15,8 ms, panel 27,7 ms. Kecepatan animasi tidak diubah karena tidak ada transisi yang patah-patah. Tema Kosmos dan folder belum diukur. Laporan Dot sendiri salah di HyperOS 3 (setiap frame dilaporkan dua kali, baris anggaran 4151 ms, ketuk tab tidak tercatat); diperbaiki di PR #18. Diukur ulang dengan Kosmos (4.1-dev7): frame telat 0,10 sampai 0,17% (gfxinfo), Deadline terlewat 2 dari sekitar 1320, frame terburuk per transisi 19 sampai 45 ms.
 5. **Usulan lama.** Swipe turun membuka notifikasi sudah disetujui dan dibuat (`NotificationShade`, Home & Dock → Gestur Home). Kunci layar tetap tidak dibuat: `lockNow` butuh `DEVICE_POWER` (signature, tidak bisa lewat ADB); sarankan tile "Kunci layar" atau pintasan gerakan HyperOS. Catatan aslinya:
