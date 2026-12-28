@@ -23,7 +23,7 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | Branch remote | `main` dan `apps-search-dual-clock` |
 | PR terbuka | #16 `apps-search-dual-clock`: pencarian drawer hanya aplikasi, Dual Apps tanpa pemilih HyperOS, kaca jam bertema, swipe turun buka notifikasi. Menunggu tes pemilik di POCO F7 |
 | CI di `main` | Lulus |
-| Build tes terakhir | "Dot Test" 4.1-dev2 (versionCode 45) dari `apps-search-dual-clock`, ditandatangani kunci tes baru (Dot Test lama harus di-uninstall dulu) |
+| Build tes terakhir | "Dot Test" 4.1-dev3 (versionCode 46) dari `apps-search-dual-clock`, dipasang lewat ADB di POCO F7, kunci tes di PC pemilik (bagian 7) |
 
 ## 3. Aturan produk
 
@@ -144,8 +144,8 @@ ANDROID_HOME=/path/ke/sdk DOT_KEYSTORE=/path/kunci.jks DOT_KEY_ALIAS=alias ./bui
 
 Selama pengembangan, pemilik menguji build terpisah yang terpasang berdampingan dengan Dot asli:
 
-- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 45 (`4.1-dev2`).
-- Ditandatangani **kunci tes sementara**. Kunci itu hanya ada di sandbox sesi yang membuatnya (`/projects/sandbox/.dot-test-key`), tidak di repo; sesi baru tidak punya kunci lama. Kunci dibuat ulang untuk 4.1-dev1, jadi pemilik harus uninstall Dot Test lama dulu. Kalau dibuat kunci baru lagi, sama.
+- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 46 (`4.1-dev3`). Berikutnya `4.1-dev4`, versionCode 47.
+- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; HyperOS meminta konfirmasi "Install via USB" di HP untuk setiap `adb install` kecuali "Remember my choice" dicentang. Tes JVM di Windows gagal pada tes yang membaca kode sumber karena checkout CRLF (`core.autocrlf=true`); jalankan pada salinan LF atau di CI.
 - Izin ADB Dual Apps diberikan per paket: untuk Dot Test, pakai `id.dot.launcher.uitest` (baris "Buka clone tanpa pemilih" menampilkan perintah untuk paketnya sendiri).
 - Data Dot Test terpisah dari Dot Launcher, jadi build tes tidak menguji upgrade dengan data asli.
 
@@ -222,15 +222,17 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
   - Label switch bisa terbungkus pada ukuran teks sangat besar; "Standar" bisa terpotong pada skala font 2.0.
   - Cari Pengaturan: untuk "w" dan "wa", Warna muncul di atas Latar.
   - Reset dari layar Setup saat split screen bisa mewarnai ulang Dot yang masih tampil (spekulatif).
-- **Dual Apps** (dari kode HyperOS hasil dekompilasi dan catatan developer lain; belum dicoba di POCO F7)
+- **Dual Apps** (dicoba di POCO F7, HyperOS OS3.0.304, 4.1-dev2: tanpa izin, ikon asli terbuka langsung dan clone memunculkan pemilih; Pilih otomatis membuka clone tanpa pemilih terlihat; Langsung membuka clone tanpa pemilih dan tanpa menulis Settings.Secure)
   - HyperOS (`XSpaceManagerServiceImpl.checkXSpaceControl`) memunculkan pemilih "asli atau ganda" untuk setiap pembukaan dari launcher pihak ketiga ke paket yang punya clone, baik ikon asli maupun clone. Pemilik memastikan pemilih muncul untuk keduanya. Intent dengan `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` dilewatkan; itu dasar jalur ikon asli dan jalur Langsung.
   - Perlu dicek: kunci aplikasi (App Lock) HyperOS tetap muncul untuk aplikasi yang dibuka dengan flag itu.
+  - Pilih otomatis tetap menjalankan XSpaceResolveActivity (memilih sendiri karena nilai 2), dan HyperOS meninggalkan notifikasi "Using dual app · Tap to change". Dot tidak bisa menghapusnya tanpa akses notifikasi; jalur Langsung tidak memunculkannya.
+  - Ikon clone diambil dari profil utama (PackageManager.getActivityIcon), karena ikon clone dari HyperOS berbentuk kotak dan sudah berlencana sendiri.
   - Pilihan XSpace disimpan per nama activity di Settings.Secure (0 tanya, 1 asli, 2 ganda), tanpa nomor profil. Pilih otomatis menulis 2 sesaat dan mengembalikan nilai lama saat Dot resume. Saat split screen, Dot mungkin tidak pause, jadi pilihan bisa tetap 2 sampai Dot resume berikutnya. Kalau izin dicabut, pilihan yang menunggu tidak bisa dikembalikan; dialog menyebut jumlahnya.
   - Profil tambahan apa pun (profil kerja, Private Space) diperlakukan sama seperti Dual Apps. Pemilik tidak punya profil lain, jadi belum ditangani.
   - Diagnostik menghitung jalur ikon asli dan Langsung sebagai "fallback".
   - Jalur Langsung butuh Dot dimulai ulang setelah `hidden_api_policy` diubah (perintah `am force-stop` ada di daftar perintah).
 - **Swipe turun buka notifikasi**
-  - Belum dipastikan HyperOS 3 menerima `expandNotificationsPanel` dari launcher pihak ketiga. Kalau sistem menerima panggilan tapi diam saja, Dot tidak bisa tahu; teks setelan menjelaskannya.
+  - Dipastikan di POCO F7 (4.1-dev2): HyperOS 3 membuka panel notifikasi, di Grid dan Klasik.
   - Di Klasik, area tengah hanya menerima usapan saat sudah di atas scroll dan tidak di atas widget.
 - **Kaca jam bertema**
   - Kontras diuji di atas warna tema dan langit; di atas Foto saya belum diuji (sama seperti kaca polos sebelumnya).
@@ -242,7 +244,7 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
 
 ## 12. Langkah berikutnya
 
-1. **Tes `apps-search-dual-clock`** di POCO F7 lewat Dot Test 4.1-dev2: pencarian, ikon asli dan clone (tanpa izin, Pilih otomatis, Langsung), App Lock, kaca jam di tiga tema, swipe turun buka notifikasi. Kalau pemilik membalas "merge", gabungkan PR-nya.
+1. **Tes `apps-search-dual-clock`** di POCO F7 lewat Dot Test 4.1-dev3 (sudah dites lewat ADB kecuali App Lock; tinggal tes rasa oleh pemilik): pencarian, ikon asli dan clone (tanpa izin, Pilih otomatis, Langsung), App Lock, kaca jam di tiga tema, swipe turun buka notifikasi. Kalau pemilik membalas "merge", gabungkan PR-nya.
 2. **Rilis:** run Release `52233562553` dibatalkan. Jalankan ulang workflow Release, pemilik menyetujui job "Sign APK", lalu menyimpan `DOT_CERT_SHA256`. Untuk halaman Releases, buat tag `v4.0-beta`.
 3. **Verifikasi upgrade** 3.9 ke 4.0 dengan data asli. Minta pemilik menyimpan backup dulu.
 4. **Penyetelan animasi** (bagian terakhir Tahap 4): menunggu laporan "Ukur kelancaran 20 detik" dari HP pemilik, diambil sambil membuka drawer, ganti tab, geser halaman, membuka panel dan folder, dan gestur kembali. Kecepatan animasi belum diubah berdasarkan data nyata.

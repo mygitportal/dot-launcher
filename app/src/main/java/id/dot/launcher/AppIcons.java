@@ -112,7 +112,9 @@ final class AppIcons extends Ui {
             activity.iconDecodes.incrementAndGet();
             try{
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                Drawable d=a.profileInfo!=null?a.profileInfo.getBadgedIcon(activity.getResources().getDisplayMetrics().densityDpi):a.info.loadIcon(activity.getPackageManager());if(d==null)d=activity.getPackageManager().getDefaultActivityIcon();
+                // A clone is the same APK: draw the main profile's icon (HyperOS shapes only that one) and add the "P" below.
+                Drawable d=null;if(a.additional)try{d=activity.getPackageManager().getActivityIcon(a.component);}catch(android.content.pm.PackageManager.NameNotFoundException notInMainProfile){d=null;}
+                if(d==null)d=a.profileInfo!=null?a.profileInfo.getIcon(activity.getResources().getDisplayMetrics().densityDpi):a.info.loadIcon(activity.getPackageManager());if(d==null)d=activity.getPackageManager().getDefaultActivityIcon();
                 if(pack!=null)try{bitmap=pack.render(a.component.flattenToString(),d,size);}
                 catch(OutOfMemoryError|StackOverflowError broken){android.util.Log.w("DotLauncher","Icon pack entry unusable",broken);bitmap=null;}
                 Canvas canvas;

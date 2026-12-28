@@ -122,7 +122,8 @@ final class DrawerScreen extends Ui {
     }
     private void focusDrawerSearch(){
         final EditText field=activity.search;if(field==null||activity.searchShell==null||activity.searchShell.getVisibility()!=View.VISIBLE)return;field.requestFocus();
-        field.postDelayed(()->{if(activity.drawer&&activity.search==field&&field.hasFocus()&&field.isAttachedToWindow()&&activity.searchShell!=null&&activity.searchShell.getVisibility()==View.VISIBLE)((InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);},80);
+        // A re-attached cached Drawer takes focus back on its first layout (View.restoreDefaultFocus), so ask again after it.
+        field.postDelayed(()->{if(!activity.drawer||activity.search!=field||!field.isAttachedToWindow()||activity.searchShell==null||activity.searchShell.getVisibility()!=View.VISIBLE)return;if(!field.hasFocus()&&!field.requestFocus())return;((InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT);},80);
     }
     private void setFilter(int f){
         f=DrawerTabs.fallback(activity.drawerTabMask,f);int previous=activity.drawerFilter;boolean changed=previous!=f;
