@@ -183,5 +183,11 @@ final class Widgets extends Ui {
     }
     /** The next Klasik render creates a new view, so it receives the widget's updates again. */
     void forgetView(){widgetView=null;}
+    /** Whether a screen point is on Klasik Home's widget, as it shows now. */
+    boolean touches(float rawX,float rawY){
+        AppWidgetHostView v=widgetView;if(v==null||!v.isAttachedToWindow()||!v.isShown())return false;
+        int[] at=new int[2];v.getLocationOnScreen(at);
+        return rawX>=at[0]&&rawX<at[0]+v.getWidth()&&rawY>=at[1]&&rawY<at[1]+v.getHeight();
+    }
     void cancelPendingWidget(){if(activity.pendingWidgetId>=0){try{if(activity.widgetHost!=null)activity.widgetHost.deleteAppWidgetId(activity.pendingWidgetId);}catch(RuntimeException ignored){}activity.pendingWidgetId=-1;activity.prefs.edit().remove("pending_widget").apply();}}
 }

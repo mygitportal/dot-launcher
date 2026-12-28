@@ -18,14 +18,11 @@ public final class UiOverhaulTest {
         for(Path path:sources){
             String file=path.getFileName().toString(),code=read(path.toString());
             // Icon-like Unicode glyphs depend on the OEM font; vector drawables replace them.
-            // Calculator only parses a typed '×' as multiplication; it draws nothing.
-            if(!file.equals("Calculator.java")){
-                // Settings search results join page and card with " › " as text ("Tampilan › Latar"), not as an icon.
-                String checked=code;
-                if(file.equals("SettingsIndex.java")){check(code.contains("SEPARATOR=\" › \";"),"the result separator");checked=code.replace("SEPARATOR=\" › \";","");}
-                Matcher glyph=Pattern.compile("\"[^\"\\n]*[⌕‹›×⌂▦◐◇⚙●○▾]").matcher(checked);
-                check(!glyph.find(),file+" uses a font glyph as an icon");
-            }
+            // Settings search results join page and card with " › " as text ("Tampilan › Latar"), not as an icon.
+            String checked=code;
+            if(file.equals("SettingsIndex.java")){check(code.contains("SEPARATOR=\" › \";"),"the result separator");checked=code.replace("SEPARATOR=\" › \";","");}
+            Matcher glyph=Pattern.compile("\"[^\"\\n]*[⌕‹›×⌂▦◐◇⚙●○▾]").matcher(checked);
+            check(!glyph.find(),file+" uses a font glyph as an icon");
             Matcher refs=Pattern.compile("(?<!android\\.)R\\.drawable\\.(\\w+)").matcher(code);
             while(refs.find())check(Files.exists(Paths.get("app/src/main/res/drawable/"+refs.group(1)+".xml")),"missing drawable "+refs.group(1));
             check(!Pattern.compile("new\\s+(?:android\\.app\\.)?AlertDialog\\.Builder\\(\\s*[\\w.]+\\s*\\)").matcher(code).find(),file+": dialogs use the themed builder");

@@ -1,14 +1,9 @@
 package id.dot.launcher;
 
-public final class CalcBackupTest {
+public final class BackupRulesTest {
     private static int n;
     private static void check(boolean b,String desc){if(!b)throw new AssertionError(desc);n++;}
-    private static void calc(String in,String out){String r=Calculator.evaluate(in);check(out==null?r==null:out.equals(r),in+" -> "+r);}
     public static void main(String[] args){
-        calc("2+3*4","14");calc("(2+3)*4","20");calc("25.000*3","75.000");calc("2,5+2,5","5");calc("0.1+0.2","0,3");
-        calc("10/4","2,5");calc("50%","0,5");calc("200*10%","20");calc("7x6=","42");calc("-5+2","-3");
-        calc("5",null);calc("-5",null);calc("1.1.1.1",null);calc("whatsapp",null);calc("2+",null);calc("1/0",null);calc("(1+2",null);calc("",null);calc(null,null);
-        calc("((((((((((((((((((((((((1+1))))))))))))))))))))))))",null);
         check(BackupRules.type("favorites")=='s'&&BackupRules.type("columns")=='i'&&BackupRules.type("show_clock")=='b',"types");
         for(String key:new String[]{"widget_id","pending_widget","reset_epoch","last_error","frame_report","idle_report","pack_undo","unknown","","a b",null})check(BackupRules.type(key)==0,"excluded "+key);
         for(String key:new String[]{"decor","backdrop_mode","motion_style"})check(BackupRules.type(key)=='i',"look setting backed up as an int: "+key);
@@ -21,7 +16,8 @@ public final class CalcBackupTest {
         check(BackupRules.shape("favorites")=='['&&BackupRules.shape("dock_folders")=='{'&&BackupRules.shape("icon_pack")==0,"shapes");
         homeGrid();
         restoreLook();
-        System.out.println("CalcBackup: "+n+" checks passed");
+        oldSearchKeys();
+        System.out.println("BackupRules: "+n+" checks passed");
     }
 
     /** writeBackup: every backed-up pref. */
@@ -30,10 +26,21 @@ public final class CalcBackupTest {
         for(java.util.Map.Entry<String,Object> e:prefs.entrySet())if(BackupRules.type(e.getKey())!=0)file.put(e.getKey(),e.getValue());
         return file;
     }
-    /** restoreBackup: the file's values (photo_palette only with Dari foto), the look keys it lacks removed, the undo snapshot dropped. */
+    /** validBackup: a known key needs its type (the text checks aside); unknown keys are skipped; one known key at least. */
+    private static boolean valid(java.util.Map<String,Object> file){
+        int known=0;
+        for(java.util.Map.Entry<String,Object> e:file.entrySet()){
+            char type=BackupRules.type(e.getKey());Object value=e.getValue();
+            if(type==0)continue;
+            if(type=='b'?!(value instanceof Boolean):type=='i'?!(value instanceof Integer):!(value instanceof String))return false;
+            known++;
+        }
+        return known>0;
+    }
+    /** restoreBackup: the file's known values (photo_palette only with Dari foto), the look keys it lacks removed, the undo snapshot dropped. */
     private static void restore(java.util.Map<String,Object> prefs,java.util.Map<String,Object> file){
         boolean palette=BackupRules.restoresPhotoPalette(file.get("theme_mode"));
-        for(java.util.Map.Entry<String,Object> e:file.entrySet())if(palette||!e.getKey().equals("photo_palette"))prefs.put(e.getKey(),e.getValue());
+        for(java.util.Map.Entry<String,Object> e:file.entrySet())if(BackupRules.type(e.getKey())!=0&&(palette||!e.getKey().equals("photo_palette")))prefs.put(e.getKey(),e.getValue());
         for(String key:BackupRules.lookKeysToRemove(file.keySet()))prefs.remove(key);
         prefs.remove("pack_undo");
     }
@@ -107,6 +114,35 @@ public final class CalcBackupTest {
             String code=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/BackupFiles.java")),java.nio.charset.StandardCharsets.UTF_8);
             check(code.contains("boolean palette=BackupRules.restoresPhotoPalette(values.opt(\"theme_mode\"));")&&code.contains("if(PhotoPalette.PREF.equals(key)&&!palette)continue;"),"restoreBackup applies the rule");
         }catch(java.io.IOException e){throw new AssertionError("BackupFiles.java unreadable: "+e);}
+    }
+
+    /**
+     * The Drawer search keeps no searches: Simpan riwayat pencarian (record_searches) is no longer backed up, and the
+     * search history (search_history) never was. A 4.0 beta file that holds them still restores; they are skipped like
+     * any key Dot does not know, and the startup cleanup removes them from the preferences.
+     */
+    private static void oldSearchKeys(){
+        for(String key:new String[]{"record_searches","search_history"})check(BackupRules.type(key)==0,"not backed up: "+key);
+        check(BackupRules.type("record_history")=='b'&&BackupRules.type("recent")=='s',"Catat aplikasi yang dibuka and the recent apps still are");
+        java.util.Map<String,Object> prefs=new java.util.HashMap<>();prefs.put("record_history",true);prefs.put("columns",4);
+        check(backup(prefs).keySet().equals(new java.util.HashSet<>(java.util.Arrays.asList("record_history","columns"))),"a new backup has neither");
+        java.util.Map<String,Object> old=new java.util.HashMap<>();
+        old.put("record_history",false);old.put("record_searches",false);old.put("search_history","[{\"q\":\"wa\"}]");old.put("recent","[\"com.a/.A\"]");old.put("columns",5);
+        check(valid(old),"an old file with record_searches and search_history is a valid backup");
+        old.put("record_searches","not a boolean");
+        check(valid(old),"whatever their type: they are not checked");
+        restore(prefs,old);
+        check(!prefs.containsKey("record_searches")&&!prefs.containsKey("search_history"),"neither is restored");
+        check(Boolean.FALSE.equals(prefs.get("record_history"))&&"[\"com.a/.A\"]".equals(prefs.get("recent"))&&Integer.valueOf(5).equals(prefs.get("columns")),"the rest of the file is");
+        java.util.Map<String,Object> only=new java.util.HashMap<>();only.put("record_searches",true);
+        check(!valid(only),"a file with nothing Dot knows is still rejected");
+        try{
+            String files=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/BackupFiles.java")),java.nio.charset.StandardCharsets.UTF_8);
+            check(files.contains("char type=BackupRules.type(key);\n            if(type==0)continue;")&&files.contains("known++;")&&files.contains("return known>0;"),"validBackup skips unknown keys");
+            check(files.contains("if(type=='b')editor.putBoolean(key,(Boolean)value);\n            else if(type=='i')editor.putInt(key,(Integer)value);\n            else if(type=='s'){"),"restoreBackup writes known keys only");
+            String main=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/MainActivity.java")),java.nio.charset.StandardCharsets.UTF_8);
+            check(main.contains("if(prefs.contains(\"search_history\")||prefs.contains(\"record_searches\"))prefs.edit().remove(\"search_history\").remove(\"record_searches\").apply();"),"the startup cleanup removes both, and writes nothing when they are absent");
+        }catch(java.io.IOException e){throw new AssertionError("sources unreadable: "+e);}
     }
 
     /** The grid Home is backed up as text that must parse; a restore brings it back without widgets. */

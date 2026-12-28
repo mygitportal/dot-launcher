@@ -11,9 +11,8 @@ import java.util.Set;
  * Search inside Settings, without Android types. One entry for every row, switch, segmented control, slider and card of
  * the six pages, and one for each page, with the exact text the page shows, where it is and extra words in Indonesian
  * and English. search() ranks with SearchIndex: the title first, then a keyword, then the words of both together; rows
- * the current mode does not show come after the rest. quick(), the Drawer's settings results, keeps the title and
- * keyword matches of rows shown now. SettingsScreen opens the entry's page and looks there for a view the entry
- * shows(). tests/SettingsIndexTest ties the titles to the Settings sources both ways.
+ * the current mode does not show come after the rest. SettingsScreen opens the entry's page and looks there for a view
+ * the entry shows(). tests/SettingsIndexTest ties the titles to the Settings sources both ways.
  */
 final class SettingsIndex {
     private SettingsIndex(){}
@@ -121,14 +120,12 @@ final class SettingsIndex {
          * score() doubled, plus one unless a setting's title gives that score: at an equal score the title match ranks first. A title
          * holding the query inside it ranks INSIDE behind; keywords forgive no typo, titles one from TITLE_TYPOS letters.
          */
-        private int rank(SearchIndex.Query query){return better(direct(query),spread.score(query,0),SPREAD,1);}
-        /** rank() from the title and the keywords alone, -1 when neither matches: the Drawer's search leaves spread matches out. */
-        private int direct(SearchIndex.Query query){
+        private int rank(SearchIndex.Query query){
             int best=-1;
             // A VIEW is a preview, not a setting: at an equal score it comes after the settings.
             for(SearchIndex t:titles){int s=t.score(query,TITLE_TYPOS);best=better(best,s==20||s==21?s+INSIDE:s,0,kind==VIEW?1:0);}
             for(SearchIndex k:words)best=better(best,k.score(query,0),KEYWORD,1);
-            return best;
+            return better(best,spread.score(query,0),SPREAD,1);
         }
         private static int better(int best,int score,int penalty,int tie){
             if(score<0)return best;
@@ -179,31 +176,20 @@ final class SettingsIndex {
      * the others. Equal ones keep the order of entries(). A query of several words that finds nothing is tried again
      * without FILLERS ("matikan getaran" finds Getaran sentuh). Nothing for an empty query.
      */
-    static List<Entry> search(String text,int limit,int on){return find(text,limit,on,false);}
-    /**
-     * The Drawer's settings results: like search(), but only entries whose title or a keyword matches (no spread
-     * matches) and only those their page shows with these ON_ bits. The Drawer calls it after ready() only.
-     */
-    static List<Entry> quick(String text,int limit,int on){return find(text,limit,on,true);}
-    private static List<Entry> find(String text,int limit,int on,boolean quick){
+    static List<Entry> search(String text,int limit,int on){
         SearchIndex.Query query=new SearchIndex.Query(text);
         if(query.empty()||limit<=0)return Collections.emptyList();
-        List<Entry> found=ranked(query,limit,on,quick);
+        List<Entry> found=ranked(query,limit,on);
         if(found.isEmpty()&&query.tokens.length>1){
             String rest=withoutFillers(query);
-            if(!rest.isEmpty()&&!rest.equals(query.text))found=ranked(new SearchIndex.Query(rest),limit,on,quick);
+            if(!rest.isEmpty()&&!rest.equals(query.text))found=ranked(new SearchIndex.Query(rest),limit,on);
         }
         return found;
     }
-    private static List<Entry> ranked(SearchIndex.Query query,int limit,int on,boolean quick){
+    private static List<Entry> ranked(SearchIndex.Query query,int limit,int on){
         List<Entry> all=entries();
         long[] keys=new long[all.size()];int n=0;
-        for(int i=0;i<all.size();i++){
-            Entry e=all.get(i);boolean shown=e.available(on);
-            if(quick&&!shown)continue;
-            int r=quick?e.direct(query):e.rank(query);
-            if(r>=0)keys[n++]=(shown?0L:1L<<40)|((long)r<<16)|i;
-        }
+        for(int i=0;i<all.size();i++){Entry e=all.get(i);int r=e.rank(query);if(r>=0)keys[n++]=(e.available(on)?0L:1L<<40)|((long)r<<16)|i;}
         Arrays.sort(keys,0,n);
         List<Entry> found=new ArrayList<>(Math.min(n,limit));
         for(int i=0;i<n&&i<limit;i++)found.add(all.get((int)(keys[i]&0xFFFF)));
@@ -272,6 +258,8 @@ final class SettingsIndex {
         t.add(ROW,"Edit Dock di Home","dok, slot kosong, atur dock");
         t.card("BUKA DRAWER","Buka Drawer","buka laci, app drawer, swipe up, usap ke atas, tombol drawer, gestur, gesture");
         t.add(ROW,"Buka laci sekarang","open drawer, daftar aplikasi");
+        t.card("GESTUR HOME","Gestur Home","gesture, gestur, usap, swipe");
+        t.add(SWITCH,"Swipe turun buka notifikasi","notifikasi, notification, panel notifikasi, status bar, tarik turun, usap ke bawah, swipe down, notification shade");
 
         t.page(2,"drawer, laci, laci aplikasi, daftar aplikasi, app list");
         t.card("TAB DRAWER","Tab Drawer","tab, tabs, semua, tab laci");
@@ -320,12 +308,14 @@ final class SettingsIndex {
         t.add(ROW,"Widget Home","tambah widget, add widget, ukuran widget");
         t.add(ROW,"Aplikasi tersembunyi","sembunyikan, hidden apps, hide, tampilkan kembali");
         t.add(ROW,"Refresh aplikasi","pindai ulang, scan, muat ulang, reload, perbarui daftar");
+        t.card("DUAL APPS","Dual Apps","clone, kloning, aplikasi ganda, dual app, xspace, profil tambahan, second space");
+        t.add(SWITCH,"Tampilkan Dual Apps","sembunyikan clone, hide clones, sembunyikan kloning, ikon p, profil tambahan");
+        t.add(ROW,"Buka clone tanpa pemilih","dual apps, kloning, aplikasi ganda, xspace, adb, pemilih, chooser, pilih aplikasi, which app, langsung, otomatis");
         t.card("BACKUP","Backup","cadangan, cadangkan, restore, ekspor, impor");
         t.add(ROW,"Simpan backup","cadangkan, ekspor, export, simpan pengaturan, file backup");
         t.add(ROW,"Pulihkan backup","restore, impor, import, kembalikan pengaturan, file backup");
         t.card("DATA LOKAL","Data lokal","privasi, privacy, penyimpanan, offline");
         t.add(SWITCH,"Catat aplikasi yang dibuka","riwayat, history, recent, catat riwayat");
-        t.add(SWITCH,"Simpan riwayat pencarian","pencarian terakhir, search history, histori, recent searches");
         t.add(ROW,"Bersihkan cache ikon","clear cache, bangun ulang ikon, ikon rusak");
         t.add(ROW,"Reset favorit","favorites, atur ulang favorit, favorit awal");
         t.add(ROW,"Hapus riwayat","history, clear history, recent, bersihkan riwayat");

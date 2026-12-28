@@ -128,7 +128,7 @@ final class FolderSheets extends Ui {
     /** Searchable multi-select. With a suggested name it also asks for the folder name. */
     void pickApps(String heading,String verb,String suggestedName,Collection<String> preselected,int max,java.util.function.BiConsumer<String,ArrayList<String>> onDone){
         final LinkedHashSet<String> selected=new LinkedHashSet<>(preselected);
-        ArrayList<App> all=new ArrayList<>();for(App app:activity.apps)if(!activity.hidden.contains(app.key()))all.add(app);
+        ArrayList<App> all=new ArrayList<>();for(App app:activity.apps)if(activity.listed(app))all.add(app);
         all.sort((x,y)->{int c=Boolean.compare(selected.contains(y.key()),selected.contains(x.key()));return c!=0?c:x.label.compareToIgnoreCase(y.label);});
         LinearLayout body=vertical(),head=horizontal();
         TextView title=text(heading,20,WHITE,true);head.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
@@ -207,7 +207,7 @@ final class FolderSheets extends Ui {
     }
     /** Searchable app list with icons. A non-null noneLabel adds a first row that returns null. */
     void pickApp(String title,String noneLabel,java.util.function.Consumer<App> onPick){
-        ArrayList<App> all=new ArrayList<>();for(App app:activity.apps)if(!activity.hidden.contains(app.key()))all.add(app);
+        ArrayList<App> all=new ArrayList<>();for(App app:activity.apps)if(activity.listed(app))all.add(app);
         if(all.isEmpty()){toast("Belum ada aplikasi");return;}
         LinearLayout body=vertical();body.addView(text(title,20,WHITE,true),lp(MATCH,WRAP));gap(body,14);
         SearchBox box=searchBox("Cari aplikasi");body.addView(box.shell,lp(MATCH,52));gap(body,8);

@@ -35,38 +35,17 @@ final class SettingsScreen extends Ui {
     /** How long a result whose row waits for Foto saya's photo may wait for it before the toast says why. */
     private static final long PHOTO_WAIT=2000;
     void showOptions(){
-        query="";resultsY=0;pointing=null;drawerResult=false;drawerQuery="";
+        query="";resultsY=0;pointing=null;
         activity.settingsFromDrawer=activity.drawer;if(activity.dockEdit){activity.dockEdit=false;activity.lastDockRender="";}hideKeyboard();renderSettingsPage(0,0);
     }
     void backSettings(){
-        if(drawerResult){
-            String back=drawerQuery;drawerResult=false;drawerQuery="";query="";resultsY=0;hideKeyboard();
-            activity.drawerScreen.showDrawer(false);activity.drawerScreen.restoreQuery(back);return;
-        }
         if(activity.settingsPage!=0){renderSettingsPage(0,searching()?resultsY:0);return;}
         query="";resultsY=0;hideKeyboard();
         if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.homeScreen.showHome();
     }
     private boolean searching(){return !new SearchIndex.Query(query).empty();}
-    /** The page shows a result opened from the Drawer's search: Back leaves Settings for the Drawer, as from the hub. */
-    private boolean drawerResult;
-    /** The Drawer's query when that result was opened: Back shows the Drawer with it and its results again. */
-    private String drawerQuery="";
-    /** The page Back leaves, for BackProgress.target: 0, the hub's way out, while a Drawer result's page shows. */
-    int backPage(){return drawerResult?0:activity.settingsPage;}
-    /**
-     * A Dot settings result tapped in the Drawer's search: its page opens and points at it as a hub result does
-     * (openResult), and Back from that page goes straight back to the Drawer.
-     */
-    void openFromDrawer(SettingsIndex.Entry result){
-        // Before the page shows: leaving the Drawer clears its query (DrawerScreen.resetDrawerSearch).
-        String drawn=activity.lastQuery;
-        query="";resultsY=0;pointing=null;
-        activity.settingsFromDrawer=true;drawerResult=true;drawerQuery=drawn==null?"":drawn;
-        openResult(result);
-    }
     /** Settings closed (another screen shows): nothing here keeps its last page, so the page and its preview bitmaps can go. */
-    void closed(){activity.settingsScroll=null;hubField=null;photoRowView=null;hubStatus=null;hubResults=null;hubNormal=null;pointing=null;drawerResult=false;drawerQuery="";}
+    void closed(){activity.settingsScroll=null;hubField=null;photoRowView=null;hubStatus=null;hubResults=null;hubNormal=null;pointing=null;}
     /** The hub's search field while the hub shows, else null. */
     private EditText hubField;
     /** The hub's status line under its field (a polite live region), its results and the normal hub, while the hub shows. */
@@ -131,11 +110,8 @@ final class SettingsScreen extends Ui {
         line.setVisibility(View.VISIBLE);
         if(!text.contentEquals(line.getText()))line.setText(text);
     }
-    /**
-     * What Settings shows now, in SettingsIndex's ON_ bits: the Home layout, Dot Mono, Foto saya and its photo, a pack's
-     * undo. The Drawer's search reads it too, to leave out rows their page does not show.
-     */
-    int availability(){
+    /** What Settings shows now, in SettingsIndex's ON_ bits: the Home layout, Dot Mono, Foto saya and its photo, a pack's undo. */
+    private int availability(){
         int on=activity.gridHome.active()?SettingsIndex.ON_GRID:SettingsIndex.ON_KLASIK;
         if(activity.themeMode==LauncherPalette.MONO)on|=SettingsIndex.ON_MONO;
         if(activity.backdropMode()==WallpaperPolicy.BACKDROP_PHOTO)on|=SettingsIndex.ON_FOTO;
@@ -335,6 +311,9 @@ final class SettingsScreen extends Ui {
             }
             access.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice==null||!(choice.getTag() instanceof Integer))return;activity.drawerAccess=DrawerAccess.sanitize((Integer)choice.getTag());activity.prefs.edit().putInt("drawer_access",activity.drawerAccess).apply();activity.invalidateHome();strip.setButton(DrawerAccess.button(activity.drawerAccess));strip.setSlots(activity.dockBar.visibleSlots());});
             accessCard.addView(access,lp(MATCH,WRAP));settingRow(accessCard,"Buka laci sekarang","Akses cadangan dari pengaturan",()->activity.drawerScreen.openDrawerFilter(0));
+            LinearLayout homeGestures=settingsCard(body,"GESTUR HOME");
+            homeGestures.addView(toggle("Swipe turun buka notifikasi",activity.notificationSwipe,(b,v)->{activity.notificationSwipe=v;activity.prefs.edit().putBoolean("notification_swipe",v).apply();}),lp(MATCH,WRAP));
+            homeGestures.addView(text("Usap ke bawah di area kosong Home untuk membuka panel notifikasi. Memakai fungsi internal Android: kalau usapan tidak membuka apa pun, HyperOS menolaknya; matikan lagi di sini.",12,MUTE,false));
         }else if(activity.settingsPage==2){
             LinearLayout tabs=settingsCard(body,"TAB DRAWER");
             TextView always=text("Semua  ·  selalu aktif",TEXT_ROW_TITLE,MUTE,true);always.setMinHeight(dp(48));always.setGravity(Gravity.CENTER_VERTICAL);tabs.addView(always,lp(MATCH,WRAP));
@@ -359,6 +338,11 @@ final class SettingsScreen extends Ui {
             else settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",activity.widgets::manageWidget);
             settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",activity.appActions::manageHidden);
             settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{activity.scanFailures=0;activity.appsDirty=true;activity.catalog.refreshApps();toast("Memperbarui aplikasi");});
+            LinearLayout dual=settingsCard(body,"DUAL APPS");
+            // Off: the Drawer and the folder pickers leave additional profiles' apps out; the ones in the Dock, folders and Home keep working.
+            dual.addView(toggle("Tampilkan Dual Apps",activity.showDualApps,(b,v)->{activity.showDualApps=v;activity.prefs.edit().putBoolean("show_dual_apps",v).apply();activity.drawerDataDirty=true;activity.invalidateDrawer();}),lp(MATCH,WRAP));
+            settingRow(dual,"Buka clone tanpa pemilih",activity.dualApps.status(),activity.dualApps::explain);
+            dual.addView(text("Ikon asli aplikasi yang punya Dual Apps selalu dibuka tanpa pemilih HyperOS. Menyembunyikan Dual Apps hanya berlaku di Drawer; yang sudah ada di Dock, folder atau Home tetap bisa dibuka.",12,MUTE,false));
             LinearLayout backup=settingsCard(body,"BACKUP");
             settingRow(backup,"Simpan backup","Favorit, Dock, folder, kategori dan pengaturan ke file",activity.backupFiles::exportBackup);
             settingRow(backup,"Pulihkan backup","Ganti pengaturan dengan isi file backup",activity.backupFiles::importBackup);
@@ -366,21 +350,9 @@ final class SettingsScreen extends Ui {
             LinearLayout data=settingsCard(body,"DATA LOKAL");
             data.addView(toggle("Catat aplikasi yang dibuka",activity.recordHistory,(b,v)->{activity.recordHistory=v;activity.prefs.edit().putBoolean("record_history",v).apply();activity.lastRecentRender="";activity.invalidateHome();}),lp(MATCH,WRAP));
             data.addView(text("Nonaktifkan untuk berhenti mencatat pembukaan berikutnya. Riwayat lama bisa dihapus terpisah.",12,MUTE,false));
-            // Off deletes the saved searches, after a confirmation; until it is confirmed the switch stays on.
-            data.addView(toggle("Simpan riwayat pencarian",activity.recordSearches,(b,v)->{
-                if(v==activity.recordSearches)return;
-                if(v||!activity.drawerSearch.stored()){activity.recordSearches=v;activity.prefs.edit().putBoolean("record_searches",v).apply();return;}
-                b.setChecked(true);
-                dialog().setTitle("Hapus riwayat pencarian yang tersimpan?").setMessage("Pencarian tidak dicatat lagi sampai Simpan riwayat pencarian dinyalakan.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{
-                    activity.recordSearches=false;activity.drawerSearch.forgetAll();
-                    activity.prefs.edit().putBoolean("record_searches",false).remove(SearchHistory.PREF).apply();
-                    toast("Riwayat pencarian dihapus");if(activity.settingsOpen&&activity.settingsPage==4)redisplaySettings();
-                }).show();
-            }),lp(MATCH,WRAP));
-            data.addView(text("Pencarian dicatat hanya saat hasilnya dibuka, dan tidak ikut disimpan di backup. Mematikan ini menghapus pencarian yang tersimpan.",12,MUTE,false));
             settingRow(data,"Bersihkan cache ikon","Bangun ulang ikon; Dock dan pengaturan tetap tersimpan",()->{activity.iconGeneration++;activity.appIcons.invalidatePackageIcons(null);activity.invalidateBoth();activity.drawerDataDirty=true;toast("Cache ikon dibersihkan");});
             settingRow(data,"Reset favorit","Kembalikan daftar favorit awal",()->dialog().setTitle("Reset favorit Dot?").setMessage("Data aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{activity.favorites.clear();activity.catalog.seedFavorites();activity.saveFavorites();activity.drawerDataDirty=true;toast("Favorit direset");}).show());
-            settingRow(data,"Hapus riwayat","Aplikasi dan pencarian yang dicatat Dot",()->dialog().setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.recent.clear();activity.drawerSearch.forgetAll();activity.prefs.edit().remove("recent").remove(SearchHistory.PREF).apply();activity.drawerDataDirty=true;toast("Riwayat Dot dihapus");}).show());
+            settingRow(data,"Hapus riwayat","Hanya riwayat yang dicatat Dot",()->dialog().setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.recent.clear();activity.prefs.edit().remove("recent").apply();activity.drawerDataDirty=true;toast("Riwayat Dot dihapus");}).show());
             data.addView(text("Semua data pengaturan, favorit dan riwayat disimpan lokal. Dot tidak memiliki akses Internet.",12,MUTE,false));
         }else if(activity.settingsPage==6){
             LinearLayout general=settingsCard(body,"JAM DI HOME");
@@ -388,7 +360,7 @@ final class SettingsScreen extends Ui {
             if(activity.gridHome.active())general.addView(toggle("Tampilkan jam dan tanggal",activity.gridHome.hasBlock(HomeGrid.CLOCK),(b,v)->{if(!activity.gridHome.setBlock(HomeGrid.CLOCK,v))b.setChecked(!v);}),lp(MATCH,WRAP));
             else general.addView(toggle("Tampilkan jam dan tanggal",activity.showClock,(b,v)->{activity.showClock=v;activity.prefs.edit().putBoolean("show_clock",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
             general.addView(toggle("Efek kaca pada jam",activity.clockGlass,(b,v)->{activity.clockGlass=v;activity.prefs.edit().putBoolean("clock_glass",v).apply();activity.invalidateHome();}),lp(MATCH,WRAP));
-            general.addView(text(activity.wallpapers.showsBackdrop()?"Berlaku untuk semua model jam di Home.":"Efek kaca paling terlihat dengan latar foto atau langit di Tampilan.",12,MUTE,false));
+            general.addView(text((activity.wallpapers.showsBackdrop()?"Berlaku untuk semua model jam di Home.":"Efek kaca paling terlihat dengan latar foto atau langit di Tampilan.")+(ClockGlassStyle.forLook(true,activity.decor(),activity.themeMode)!=null?" Dengan Hiasan Kosmik, kacanya ikut tema "+LauncherPalette.NAMES[activity.themeMode]+".":""),12,MUTE,false));
             body.addView(sectionTitle("MODEL JAM"));gap(body,8);
             for(int i=0;i<ClockStyle.NAMES.length;i++){
                 final int style=i;boolean selected=activity.homeScreen.clockStyle()==i;
@@ -406,7 +378,7 @@ final class SettingsScreen extends Ui {
             settingRow(compat,"Launcher default","Pilih Dot atau POCO Launcher",activity::chooseHome);
             settingRow(compat,"Pengaturan Android","Pengaturan perangkat",activity::openSettings);
             compat.addView(text("Android native · API "+Build.VERSION.SDK_INT+" · "+Build.MODEL,13,MUTE,false));
-            settingRow(compat,"Diagnostik Dual Apps / profil","Profil terlihat: "+activity.visibleProfileCount+" · aplikasi tambahan: "+activity.additionalProfileApps,()->dialog().setTitle("Profil Android yang dapat diakses").setMessage("Profil terlihat: "+activity.visibleProfileCount+"\nAplikasi profil tambahan: "+activity.additionalProfileApps+"\nProfil tidak dapat dibaca: "+activity.profileFailures+"\nIkon P menandai profil tambahan yang diizinkan Android. Jika Dual Apps tidak muncul, HyperOS mungkin tidak mengekspos profil tersebut ke launcher pihak ketiga. Jadikan Dot default dan refresh aplikasi.").setPositiveButton("OK",null).show());
+            settingRow(compat,"Diagnostik Dual Apps / profil","Profil terlihat: "+activity.visibleProfileCount+" · aplikasi tambahan: "+activity.additionalProfileApps,()->dialog().setTitle("Profil Android yang dapat diakses").setMessage("Profil terlihat: "+activity.visibleProfileCount+"\nAplikasi profil tambahan: "+activity.additionalProfileApps+"\nProfil tidak dapat dibaca: "+activity.profileFailures+(activity.showDualApps?"":"\nDual Apps disembunyikan di Aplikasi & data.")+"\n"+activity.dualApps.lastLaunch()+"\nIkon P menandai profil tambahan yang diizinkan Android. Jika Dual Apps tidak muncul, HyperOS mungkin tidak mengekspos profil tersebut ke launcher pihak ketiga. Jadikan Dot default dan refresh aplikasi.").setPositiveButton("OK",null).show());
             LinearLayout battery=settingsCard(body,"BATERAI");
             battery.addView(toggle("Hemat ekstra",activity.extraSaver,(b,v)->{activity.extraSaver=v;activity.prefs.edit().putBoolean("extra_saver",v).apply();activity.invalidateBoth();activity.wallpapers.refreshParallaxZoom();if(v){activity.resetMotion(activity.screen);activity.resetMotion(activity.drawerPage);}redisplaySettings();}),lp(MATCH,WRAP));
             battery.addView(text("Normal: scan fallback 10 menit saat kembali ke launcher. Hemat ekstra atau Battery Saver Android: 30 menit, animasi launcher nonaktif. Perubahan aplikasi tetap memicu refresh saat aktif.",12,MUTE,false));
