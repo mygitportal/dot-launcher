@@ -845,7 +845,7 @@ final class HomeGridScreen extends Ui {
             case HomeGrid.APP:appPart(b,item.key);break;
             case HomeGrid.FOLDER:b.append(item.name());for(String key:item.apps())appPart(b,key);break;
             case HomeGrid.WIDGET:b.append(item.widgetId).append(widgetViews.containsKey(item.widgetId));break;
-            case HomeGrid.CLOCK:b.append(activity.homeScreen.clockStyle()).append(activity.clockGlass);break;
+            case HomeGrid.CLOCK:b.append(activity.homeScreen.clockStyle()).append(activity.clockGlass).append(activity.themeMode).append(':').append(LauncherPalette.colorsVersion(activity.themeMode)).append(activity.decor());break;
             default:b.append(item.spanX()).append(activity.recordHistory);for(App a:recentApps(item.spanX()))b.append('|').append(a.key()).append(a.label);
         }
         return b.toString();
@@ -1177,7 +1177,7 @@ final class HomeGridScreen extends Ui {
     private View clockCell(HomeGrid.Item item){
         HomePages.Fit fit=new HomePages.Fit(activity);
         LinearLayout block=activity.homeScreen.clockBlock(activity.homeScreen.clockStyle(),false);
-        if(activity.clockGlass){fit.setPadding(dp(18),dp(16),dp(18),dp(16));fit.setBackground(activity.wallpapers.glassOrFill(fit,card(),65,true,R_LG+4));}
+        if(activity.clockGlass)activity.homeScreen.clockGlass(fit);
         else fit.setPadding(dp(4),dp(4),dp(4),dp(4));
         fit.addView(block,new FrameLayout.LayoutParams(MATCH,WRAP));
         return blockCell(item,fit);
