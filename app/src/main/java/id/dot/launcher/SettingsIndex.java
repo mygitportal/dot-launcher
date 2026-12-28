@@ -276,10 +276,10 @@ final class SettingsIndex {
 
         t.page(3,"appearance, look, gaya, personalisasi");
         t.card("TAMPILAN SEKARANG","Tampilan sekarang","pratinjau, preview, ringkasan, tampilan saat ini, look sekarang");
-        t.card("PAKET TEMA","Paket tema","tema, theme, themes, preset, pack, look, kosmos, nebula, mars, midnight, forest, dot mono, amoled");
+        t.card("PAKET TEMA","Paket tema","tema, theme, themes, preset, pack, look, kosmos, nebula, mars, black hole, lubang hitam, sun, matahari, earth, bumi, midnight, forest, dot mono, amoled");
         t.add(ROW,"Kembalikan tampilan sebelumnya","undo, batalkan, urungkan, tampilan lama, tema sebelumnya",ON_UNDO);
         // Every palette is dark (AMOLED pure black), so dark mode is the palette choice.
-        t.card("WARNA","Warna","palet, palette, color, colour, tema warna, aksen, accent, midnight, forest, dot mono, amoled, kosmos, nebula, mars, dari foto, mode gelap, tema gelap, dark mode, dark theme, hitam pekat, pure black");
+        t.card("WARNA","Warna","palet, palette, color, colour, tema warna, aksen, accent, midnight, forest, dot mono, amoled, kosmos, nebula, mars, black hole, lubang hitam, sun, matahari, earth, bumi, dari foto, mode gelap, tema gelap, dark mode, dark theme, hitam pekat, pure black");
         t.add(ROW,LauncherPalette.NAMES[LauncherPalette.PHOTO],"warna foto, warna dari foto, warna otomatis, warna wallpaper, palet foto, photo colors");
         t.add(SWITCH,"Ikon monokrom","monochrome, hitam putih, abu-abu, grayscale, ikon mono",ON_MONO);
         t.card("LATAR","Latar","wallpaper, foto, gambar, latar belakang, background, backdrop, langit, sky, foto saya, warna tema, foto wallpaper");

@@ -79,6 +79,22 @@ public final class SkyStyleTest {
 
         check(k.seed!=neb.seed&&k.seed!=mars.seed&&neb.seed!=mars.seed,"each space sky has its own stars");
 
+        // Black Hole, Sun and Earth: their own skies, after Dari foto in value.
+        SkyStyle bh=SkyStyle.forPalette(LauncherPalette.BLACK_HOLE),sun=SkyStyle.forPalette(LauncherPalette.SUN),earth=SkyStyle.forPalette(LauncherPalette.EARTH);
+        check(bh==SkyStyle.BLACK_HOLE&&sun==SkyStyle.SUN&&earth==SkyStyle.EARTH,"each later palette its own sky");
+        SkyStyle.Hole o=bh.hole;
+        check(o!=null&&bh.limb==null&&!bh.orbits()&&bh.dotColor==0,"Black Hole: a black hole and nothing else");
+        check(o.x-o.radius*o.haloScale>0&&o.x+o.radius<1&&o.y>.5f&&o.y<.7f,"the hole below the clock, its glow inside the width");
+        check((o.shadow>>>24)==0xFF&&(o.shadow&0xFFFFFF)==0,"an opaque black shadow");
+        check(o.diskRadius>o.radius*2&&o.diskSquash>0&&o.diskSquash<.3f&&(o.ring>>>24)>=0xCC,"a flat disk wider than the shadow and a bright photon ring");
+        check(sun.hole==null&&sun.limb==null&&sun.dotColor!=0&&!sun.onOrbit&&sun.dotRadius>=20,"Sun: a large disc");
+        boolean around=true;for(SkyStyle.Glow g:sun.glows)if(g.radius<.5f)around&=g.x==sun.dotX&&g.y==sun.dotY;
+        check(around,"the corona centred on the sun");
+        check(earth.limb!=null&&earth.hole==null&&earth.dotColor!=0&&earth.dotY<earth.limb.top,"Earth: the planet's limb and the Moon above it");
+        check(hue(earth.limb.rim)>=180&&hue(earth.limb.rim)<=240&&hue(earth.limb.lit)>=180&&hue(earth.limb.lit)<=240,"a blue planet and atmosphere");
+        for(SkyStyle s:new SkyStyle[]{k,neb,mars})check(s.hole==null,"no black hole elsewhere");
+        check(new java.util.HashSet<>(java.util.Arrays.asList(k.seed,neb.seed,mars.seed,bh.seed,sun.seed,earth.seed)).size()==6,"each space sky has its own stars");
+
         // The stand-in while a pack preview's sky paints: the two most opaque round glows.
         SkyStyle.Glow[] two=k.strongest(2);
         check(two.length==2&&two[0]==k.glows[2]&&two[1]==k.glows[0],"Kosmos: the low glow, then the upper right one");

@@ -56,6 +56,24 @@
     <item name="android:textColorPrimary">#FFFFFF</item>
     <item name="android:textColorSecondary">#B5AFAB</item>
   </style>
+  <style name="DotDialog.BlackHole" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFC36B</item>
+    <item name="android:colorBackground">#120F0D</item>
+    <item name="android:textColorPrimary">#FFF7EE</item>
+    <item name="android:textColorSecondary">#BDAE9F</item>
+  </style>
+  <style name="DotDialog.Sun" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FFDA57</item>
+    <item name="android:colorBackground">#1B130B</item>
+    <item name="android:textColorPrimary">#FFF9EC</item>
+    <item name="android:textColorSecondary">#C9B79C</item>
+  </style>
+  <style name="DotDialog.Earth" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#66D9A6</item>
+    <item name="android:colorBackground">#0B1622</item>
+    <item name="android:textColorPrimary">#F0F7FF</item>
+    <item name="android:textColorSecondary">#A3B6C9</item>
+  </style>
   <style name="DotSheetFade">
     <item name="android:windowEnterAnimation">@android:anim/fade_in</item>
     <item name="android:windowExitAnimation">@android:anim/fade_out</item>

@@ -2,10 +2,12 @@ package id.dot.launcher;
 
 final class LauncherPalette {
     /** Stored in preferences (theme_mode): only append, never renumber. PHOTO is Dari foto, the colours of the user's photo. */
-    static final int MIDNIGHT=0, FOREST=1, MONO=2, AMOLED=3, KOSMOS=4, NEBULA=5, MARS=6, PHOTO=7;
-    /** The one list of palette names, in value order: the fixed palettes, then Dari foto. */
-    static final String[] NAMES={"Midnight","Forest","Dot Mono","AMOLED","Kosmos","Nebula","Mars","Dari foto"};
-    /** The fixed palettes, MIDNIGHT to MARS. Dari foto is not one of them: get(PHOTO) reads the photo palette. */
+    static final int MIDNIGHT=0, FOREST=1, MONO=2, AMOLED=3, KOSMOS=4, NEBULA=5, MARS=6, PHOTO=7, BLACK_HOLE=8, SUN=9, EARTH=10;
+    /** The one list of palette names, in value order. */
+    static final String[] NAMES={"Midnight","Forest","Dot Mono","AMOLED","Kosmos","Nebula","Mars","Dari foto","Black Hole","Sun","Earth"};
+    /** Every fixed palette value, in the order Warna lists them; Dari foto comes after them. */
+    static final int[] FIXED={MIDNIGHT,FOREST,MONO,AMOLED,KOSMOS,NEBULA,MARS,BLACK_HOLE,SUN,EARTH};
+    /** The fixed palettes MIDNIGHT to MARS by value; get() also has BLACK_HOLE to EARTH. Dari foto is none of them: get(PHOTO) reads the photo palette. */
     static final LauncherPalette[] THEMES={
         new LauncherPalette(0xFF10131C,0xFF171E2C,0xFF20283A,0xFF313B50,0xFFF5F7FF,0xFFA6B1C6,0xFFB7CCFF),
         new LauncherPalette(0xFF101C1C,0xFF172725,0xFF20332F,0xFF334842,0xFFF5F7FF,0xFFA6B1C6,0xFFB8E8D0),
@@ -17,20 +19,29 @@ final class LauncherPalette {
         // Mars: warm near-black and dark warm greys, white and grey text, a red-orange accent.
         new LauncherPalette(0xFF0D0B0A,0xFF1A1716,0xFF252120,0xFF3D3735,0xFFFFFFFF,0xFFB5AFAB,0xFFFF7A59)
     };
+    /** The fixed palettes after Dari foto, by value from BLACK_HOLE: get() reads them. */
+    private static final LauncherPalette[] LATER={
+        // Black Hole: near-black surfaces, warm white and sand text, a golden accretion-disk accent.
+        new LauncherPalette(0xFF060505,0xFF120F0D,0xFF1C1713,0xFF392F27,0xFFFFF7EE,0xFFBDAE9F,0xFFFFC36B),
+        // Sun: dark warm browns, cream text, a sunlight yellow accent.
+        new LauncherPalette(0xFF0F0A05,0xFF1B130B,0xFF261B10,0xFF433220,0xFFFFF9EC,0xFFC9B79C,0xFFFFDA57),
+        // Earth: deep ocean blues, cool white text, a green-teal accent.
+        new LauncherPalette(0xFF040B12,0xFF0B1622,0xFF122131,0xFF25394F,0xFFF0F7FF,0xFFA3B6C9,0xFF66D9A6)
+    };
     final int surface,card,panel,stroke,primary,secondary,accent;
     private LauncherPalette(int surface,int card,int panel,int stroke,int primary,int secondary,int accent){
         this.surface=surface;this.card=card;this.panel=panel;this.stroke=stroke;this.primary=primary;this.secondary=secondary;this.accent=accent;
     }
     static LauncherPalette custom(int surface,int card,int panel,int stroke,int primary,int secondary,int accent){return new LauncherPalette(surface,card,panel,stroke,primary,secondary,accent);}
-    static int sanitize(int value){return value>=MIDNIGHT&&value<=PHOTO?value:MIDNIGHT;}
+    static int sanitize(int value){return value>=MIDNIGHT&&value<=EARTH?value:MIDNIGHT;}
     /** The colours of a palette value. Dari foto has the photo palette's, or Midnight's while there is none. */
     static LauncherPalette get(int value){
-        int v=sanitize(value);if(v!=PHOTO)return THEMES[v];
+        int v=sanitize(value);if(v>=BLACK_HOLE)return LATER[v-BLACK_HOLE];if(v!=PHOTO)return THEMES[v];
         LauncherPalette p=photo;return p!=null?p:THEMES[MIDNIGHT];
     }
     static int migrate(int saved, boolean oldForest){return saved<0?(oldForest?FOREST:MIDNIGHT):sanitize(saved);}
     /** The space palettes: their derived defaults are the sky backdrop, the cosmic decorations and the orbit clock. */
-    static boolean cosmic(int value){return value==KOSMOS||value==NEBULA||value==MARS;}
+    static boolean cosmic(int value){return value==KOSMOS||value==NEBULA||value==MARS||value>=BLACK_HOLE&&value<=EARTH;}
 
     /** Dari foto's colours (pref photo_palette), null while there is none, and a count of their changes. Written on the main thread. */
     private static volatile LauncherPalette photo;
@@ -84,6 +95,7 @@ final class LauncherPalette {
     static int closestHue(int color){
         float h=hue(color);if(h<0)return MIDNIGHT;
         int best=MIDNIGHT;float nearest=Float.MAX_VALUE;
+        // Only MIDNIGHT to MARS: a Dari foto look keeps the dialog style it had before Black Hole, Sun and Earth came.
         for(int i=0;i<THEMES.length;i++){
             float d=Math.abs(hue(THEMES[i].accent)-h);d=Math.min(d,360-d);
             if(d<nearest){nearest=d;best=i;}

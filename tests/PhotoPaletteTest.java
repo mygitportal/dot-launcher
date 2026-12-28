@@ -145,7 +145,12 @@ public final class PhotoPaletteTest {
             check(LauncherPalette.dialogTheme(i)==i,"a fixed palette keeps its own style "+i);
             check(LauncherPalette.closestHue(LauncherPalette.THEMES[i].accent)==i,"each accent is closest to itself "+i);
         }
-        for(int bad:new int[]{-1,8,99})check(LauncherPalette.dialogTheme(bad)==LauncherPalette.MIDNIGHT,"invalid value "+bad);
+        // Black Hole, Sun and Earth keep their own style, but Dari foto never borrows theirs: its style stays as before them.
+        for(int i:new int[]{LauncherPalette.BLACK_HOLE,LauncherPalette.SUN,LauncherPalette.EARTH}){
+            check(LauncherPalette.dialogTheme(i)==i,"a later palette keeps its own style "+i);
+            check(LauncherPalette.closestHue(LauncherPalette.get(i).accent)<LauncherPalette.THEMES.length,"closestHue only among Midnight to Mars "+i);
+        }
+        for(int bad:new int[]{-1,11,99})check(LauncherPalette.dialogTheme(bad)==LauncherPalette.MIDNIGHT,"invalid value "+bad);
         LauncherPalette.setPhoto(null);
         check(LauncherPalette.dialogTheme(photo)==LauncherPalette.MIDNIGHT,"no photo palette: Midnight's style, as its colours");
         for(int grey:new int[]{0xFF000000,0xFF808080,0xFFFFFFFF,0xFF3A3A3A})check(LauncherPalette.closestHue(grey)==LauncherPalette.MIDNIGHT,"a grey has no hue: Midnight");

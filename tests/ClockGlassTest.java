@@ -25,6 +25,18 @@ public final class ClockGlassTest {
                     double dx=x-w*o.x,dy=y-h*o.y,t=Math.toRadians(-o.angle),rx=dx*Math.cos(t)-dy*Math.sin(t),ry=(dx*Math.sin(t)+dy*Math.cos(t))/o.squash;
                     c=ClockGlassStyle.over(c,ClockGlassStyle.fade(o.color,1-Math.sqrt(rx*rx+ry*ry)/(w*o.radius)));
                 }
+                // The black hole as SpaceBackdrop paints it: lensed glow, the disk's far half, the shadow, the near half.
+                // Its photon ring is a thin line that blurs away like the stars.
+                SkyStyle.Hole o=sky.hole;
+                if(o!=null){
+                    double dx=x-w*o.x,dy=y-h*o.y,hr=w*o.radius,outer=Math.max(hr+1,hr*o.haloScale),disk=Math.max(hr+1,w*o.diskRadius),d=Math.hypot(dx,dy);
+                    c=ClockGlassStyle.over(c,d<=hr?o.halo:ClockGlassStyle.fade(o.halo,1-(d-hr)/(outer-hr)));
+                    double t=Math.toRadians(-o.angle),lx=dx*Math.cos(t)-dy*Math.sin(t),ly=dx*Math.sin(t)+dy*Math.cos(t),bd=Math.hypot(lx,ly/o.diskSquash);
+                    int band=bd<=hr?o.disk:ClockGlassStyle.fade(o.disk,1-(bd-hr)/(disk-hr));
+                    if(ly<0)c=ClockGlassStyle.over(c,band);
+                    if(d<=hr)c=o.shadow|0xFF000000;
+                    if(ly>=0)c=ClockGlassStyle.over(c,band);
+                }
                 r=Math.max(r,(c>>16)&255);g=Math.max(g,(c>>8)&255);b=Math.max(b,c&255);
             }
         }
@@ -32,31 +44,38 @@ public final class ClockGlassTest {
     }
     public static void main(String[] args)throws Exception{
         // Only glass on, Hiasan Kosmik and a space palette; everything else keeps the plain glass.
-        for(int p=0;p<=LauncherPalette.PHOTO;p++)for(int decor=-1;decor<=2;decor++)for(boolean glass:new boolean[]{false,true}){
+        for(int p=0;p<=LauncherPalette.EARTH+1;p++)for(int decor=-1;decor<=2;decor++)for(boolean glass:new boolean[]{false,true}){
             ClockGlassStyle s=ClockGlassStyle.forLook(glass,decor,p);
             boolean expected=glass&&decor==Decor.COSMIC&&LauncherPalette.cosmic(p);
             check((s!=null)==expected,"decoration only for glass, Kosmik and a space palette: palette "+p+" decor "+decor+" glass "+glass);
         }
         check(ClockGlassStyle.forLook(true,Decor.COSMIC,LauncherPalette.KOSMOS)==ClockGlassStyle.KOSMOS&&ClockGlassStyle.forLook(true,Decor.COSMIC,LauncherPalette.NEBULA)==ClockGlassStyle.NEBULA
-            &&ClockGlassStyle.forLook(true,Decor.COSMIC,LauncherPalette.MARS)==ClockGlassStyle.MARS,"each space palette its own decoration");
+            &&ClockGlassStyle.forLook(true,Decor.COSMIC,LauncherPalette.MARS)==ClockGlassStyle.MARS&&ClockGlassStyle.forLook(true,Decor.COSMIC,LauncherPalette.BLACK_HOLE)==ClockGlassStyle.BLACK_HOLE
+            &&ClockGlassStyle.forLook(true,Decor.COSMIC,LauncherPalette.SUN)==ClockGlassStyle.SUN&&ClockGlassStyle.forLook(true,Decor.COSMIC,LauncherPalette.EARTH)==ClockGlassStyle.EARTH,"each space palette its own decoration");
         ClockGlassStyle k=ClockGlassStyle.KOSMOS,nb=ClockGlassStyle.NEBULA,m=ClockGlassStyle.MARS;
         check(k.edge==(LauncherPalette.get(LauncherPalette.KOSMOS).accent&0xFFFFFF)&&k.stars>0&&k.stars<=24&&k.horizon==null,"Kosmos: the accent edge glow and a few stars");
         check(nb.edge==0&&nb.haze.length>=3&&nb.stars>k.stars&&nb.horizon==null,"Nebula: haze and more numerous star dust");
         check(m.edge==0&&m.stars==0&&m.horizon!=null,"Mars: the horizon");
+        ClockGlassStyle bh=ClockGlassStyle.BLACK_HOLE,sun=ClockGlassStyle.SUN,earth=ClockGlassStyle.EARTH;
+        check(bh.edge==(LauncherPalette.get(LauncherPalette.BLACK_HOLE).accent&0xFFFFFF)&&bh.stars>0&&bh.stars<=24&&bh.horizon==null,"Black Hole: the golden edge glow and a few stars");
+        check(sun.edge==0&&sun.stars==0&&sun.horizon==null&&sun.haze.length>=2,"Sun: warm light only");
+        check(earth.edge==0&&earth.stars==0&&earth.horizon!=null,"Earth: the blue horizon");
 
         // The edge glow (a stroke and a halo 4 strokes wide) and the horizon's disc and rim stay in the padding.
         check(ClockGlassStyle.EDGE_DP*4<Math.min(ClockGlassStyle.PAD_X,ClockGlassStyle.PAD_Y),"edge glow inside the padding");
         for(float density:new float[]{1f,2f,2.75f,3.5f}){
-            float pad=ClockGlassStyle.PAD_Y*density,depth=m.horizonDepth(density,pad);
-            check(depth>0&&depth<=pad*ClockGlassStyle.DEPTH_SHARE+1e-3,"horizon top below the text zone at density "+density);
-            check(depth>=m.horizon.rimDp*density*2,"the horizon rises above its own rim at density "+density);
+            for(ClockGlassStyle s:new ClockGlassStyle[]{m,earth}){
+                float pad=ClockGlassStyle.PAD_Y*density,depth=s.horizonDepth(density,pad);
+                check(depth>0&&depth<=pad*ClockGlassStyle.DEPTH_SHARE+1e-3,"horizon top below the text zone at density "+density);
+                check(depth>=s.horizon.rimDp*density*2,"the horizon rises above its own rim at density "+density);
+            }
         }
         check(m.horizonDepth(2.75f,0)==0&&k.horizonDepth(2.75f,44)==0,"no padding or no horizon: no depth");
 
         // Stars: the same every start, inside the rounded panel, capped wherever they reach the text zone.
         check(ClockGlassStyle.inText(50,50,1,100,100,18,16)&&!ClockGlassStyle.inText(5,50,1,100,100,18,16)&&!ClockGlassStyle.inText(50,98,1,100,100,18,16)&&ClockGlassStyle.inText(17.5f,50,1,100,100,18,16),"text zone");
         check(ClockGlassStyle.inShape(50,50,1,100,100,28)&&!ClockGlassStyle.inShape(2,2,1,100,100,28)&&ClockGlassStyle.inShape(50,2,1,100,100,28)&&!ClockGlassStyle.inShape(99.5f,50,1,100,100,28),"rounded panel");
-        for(ClockGlassStyle s:new ClockGlassStyle[]{k,nb,m}){
+        for(ClockGlassStyle s:new ClockGlassStyle[]{k,nb,m,bh,sun,earth}){
             check(s.starAlpha(1,true)<=s.textStar&&s.starAlpha(0,false)==0&&s.starAlpha(1,false)==s.edgeStar&&s.textStar<s.edgeStar||s.stars==0,"text stars fainter");
             // Klasik on a 1080 px wide screen, then grid clock blocks of several sizes.
             for(float[] d:new float[][]{{2.75f,1080-88,380},{2.75f,620,300},{2.75f,980,640},{2f,700,260},{3.5f,1300,520}}){
@@ -80,7 +99,7 @@ public final class ClockGlassTest {
         // orbit lines blur away. Over that, the decoration at every point of the text zone, with a star at its cap on top.
         String home=read("app/src/main/java/id/dot/launcher/HomeScreen.java"),walls=read("app/src/main/java/id/dot/launcher/Wallpapers.java");
         check(home.contains("activity.wallpapers.glassOrFill(panel,card(),65,true,R_LG+4)")&&walls.contains("int fill=(color&0xFFFFFF)|((100-transparency)*255/100<<24);"),"the glass tint the test assumes");
-        for(int palette:new int[]{LauncherPalette.KOSMOS,LauncherPalette.NEBULA,LauncherPalette.MARS}){
+        for(int palette:new int[]{LauncherPalette.KOSMOS,LauncherPalette.NEBULA,LauncherPalette.MARS,LauncherPalette.BLACK_HOLE,LauncherPalette.SUN,LauncherPalette.EARTH}){
             LauncherPalette p=LauncherPalette.get(palette);ClockGlassStyle s=ClockGlassStyle.forLook(true,Decor.COSMIC,palette);
             int tint=(p.card&0xFFFFFF)|((100-65)*255/100<<24),sky=brightestSky(SkyStyle.forPalette(palette),p.surface);
             int[] texts={p.primary,p.secondary,p.accent,MUTE};
