@@ -195,7 +195,7 @@ public final class TransitionStatsTest {
 
     /**
      * The F7's drawer opens: 3 transitions, 274 frames, as every frame came twice with one VSYNC_TIMESTAMP. A window counts
-     * a vsync once; the same vsync in another window is another frame. Missed deadlines use the report's budget.
+     * a vsync once; the same vsync in another window is another frame. Missed deadlines use DEADLINE as given.
      */
     private static void repeats(){
         final int MAIN=0x1234,SHEET=0x5678;final long D0=13_670_000L;
@@ -204,13 +204,13 @@ public final class TransitionStatsTest {
             long start=T0+n*2000*MS;t.begin(MAIN,TransitionStats.DRAWER_OPEN,start,371*MS);
             for(long v=start,k=0;v<=start+371*MS+FRAME;v+=FRAME,k++){
                 long total=k==5?17_500_000L:4*MS,deadline=k==0?D0:D0+(k+2)*FRAME;   // DEADLINE grows a frame per frame
-                for(int copy=0;copy<2;copy++){long budget=all.budget(deadline);all.addDetailed(total,0,deadline,false,MS,MS,MS,v);t.frame(MAIN,v,total,FrameStats.missedDeadline(total,budget,false));}
+                for(int copy=0;copy<2;copy++){all.addDetailed(total,0,deadline,false,MS,MS,MS,v);t.frame(MAIN,v,total,FrameStats.missedDeadline(total,deadline,false));}
                 vsyncs++;
             }
         }
         String l=line(t.summary(),"Buka drawer");
-        check(vsyncs==138&&l.startsWith("Buka drawer: 3 transisi · 138 frame · deadline terlewat 3 · terburuk 17.5 ms"),"one frame per vsync, misses by the budget: "+l);
-        check(number(all.summary(),"Deadline terlewat: ")==3&&all.summary().startsWith("Frame: 138 "),"the whole capture agrees: "+all.summary());
+        check(vsyncs==138&&l.startsWith("Buka drawer: 3 transisi · 138 frame · deadline terlewat 0 · terburuk 17.5 ms"),"one frame per vsync, misses by the moved DEADLINE: "+l);
+        check(number(all.summary(),"Deadline terlewat: ")==0&&all.summary().startsWith("Frame: 138 "),"the whole capture agrees: "+all.summary());
         // Another window's frame at the same vsync is its own; copies interleaved across windows count once each.
         TransitionStats two=new TransitionStats(FRAME);
         two.begin(MAIN,TransitionStats.SETTLE,T0,100*MS);two.begin(SHEET,TransitionStats.SHEET,T0,100*MS);
@@ -234,7 +234,7 @@ public final class TransitionStatsTest {
         String diagnostics=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(j+"Diagnostics.java")),java.nio.charset.StandardCharsets.UTF_8);
         check(drawer.contains("segment(chips,names[f],()->{if(f!=activity.drawerFilter)activity.diagnostics.transition(TransitionStats.TAB,TransitionStats.TAP_MS);setFilter(f);})"),"a chip tap that changes the tab begins a Ganti tab transition before setFilter");
         check(diagnostics.contains("captureStats=new FrameStats(frame);transitionStats=new TransitionStats(frame);"),"both samples get the display frame");
-        check(diagnostics.contains("long budget=current.budget(deadline);")&&diagnostics.contains("FrameStats.missedDeadline(total,budget,first)"),"transition frames miss by the report's budget");
+        check(diagnostics.contains("FrameStats.missedDeadline(total,deadline,first)")&&!diagnostics.contains("current.budget("),"transition frames miss by DEADLINE as given, as gfxinfo counts");
     }
 
     private static void bounded(){

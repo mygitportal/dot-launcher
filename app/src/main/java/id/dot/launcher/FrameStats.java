@@ -16,7 +16,7 @@ final class FrameStats {
     private int fastGaps,gapN;private long lastVsync=-1;
     private boolean finished;
     /** One display frame in nanoseconds, for the plausible budget; the VSYNC_TIMESTAMP of the last few frames, for repeats. */
-    private final long interval;private final long[] recent=new long[4];private int recentAt,repeats,replaced;private long minBudget=-1;
+    private final long interval;private final long[] recent=new long[4];private int recentAt,repeats;private long minBudget=-1;
     /** A vsync gap of 10 ms or less belongs to a refresh rate of 100 Hz or more. */
     static final long FAST_GAP=10_000_000L;
     /** A vsync gap of 50 ms or more is a pause between frames, not the refresh rate. */
@@ -29,9 +29,10 @@ final class FrameStats {
     /** The report's missed-deadline rule, also used per transition: not the first draw, has a deadline, took at least that long. */
     static boolean missedDeadline(long total,long deadline,boolean first){return !first&&deadline>0&&total>=deadline;}
     /**
-     * The frame budget for a DEADLINE (FRAME_DEADLINE - INTENDED_VSYNC): itself up to MAX_BUDGET_FRAMES frame intervals,
-     * else the smallest such deadline so far, else two intervals; -1 without one. HWUI's JankTracker moves FRAME_DEADLINE
-     * a frame later per buffer-stuffed frame, which on HyperOS 3 piles up to seconds, while the unmoved one is the smallest.
+     * The budget line's value for a DEADLINE (FRAME_DEADLINE - INTENDED_VSYNC): itself up to MAX_BUDGET_FRAMES frame
+     * intervals, else the smallest such deadline so far, else two intervals; -1 without one. While buffers are queued,
+     * HWUI's JankTracker moves FRAME_DEADLINE a frame later per frame (seconds on HyperOS 3): the right deadline for a
+     * miss, as gfxinfo's "Number Frame deadline missed" counts it, but no frame budget.
      */
     synchronized long budget(long deadline){
         if(deadline<=0)return -1;
@@ -65,9 +66,8 @@ final class FrameStats {
         int before=count;add(total,dropped);if(count==before)return;
         if(first)firstDraw++;
         else if(deadline>0){
-            long b=budget(deadline);if(b!=deadline)replaced++;
-            if(deadlineN<deadlines.length)deadlines[deadlineN]=b;
-            deadlineN++;if(missedDeadline(total,b,false))deadlineMiss++;
+            if(deadlineN<deadlines.length)deadlines[deadlineN]=budget(deadline);
+            deadlineN++;if(missedDeadline(total,deadline,false))deadlineMiss++;
         }
         if(layoutNs>=0&&layoutN<layout.length)layout[layoutN++]=layoutNs;
         if(drawNs>=0&&drawN<draw.length)draw[drawN++]=drawNs;
@@ -99,9 +99,9 @@ final class FrameStats {
     /**
      * Refresh terukur: from the median gap between consecutive frames' VSYNC_TIMESTAMP values under 50 ms, the frame
      * interval Dot got, with the share of gaps of 10 ms or less (Frame ≥100 Hz). With deadlines (FrameMetrics.DEADLINE,
-     * Android 12+) the median of their budgets (budget()) follows in milliseconds, with the count of deadlines it replaced
-     * when there were any. DEADLINE is the work duration SurfaceFlinger gives the app, often longer than a refresh period
-     * (about 20 ms on many Qualcomm builds), so it is no refresh rate.
+     * Android 12+) the median of their budgets (budget()) follows in milliseconds. DEADLINE is the work duration
+     * SurfaceFlinger gives the app, often longer than a refresh period (about 20 ms on many Qualcomm builds), so it is no
+     * refresh rate.
      */
     synchronized String refreshSummary(){
         StringBuilder s=new StringBuilder("Refresh terukur: ");
@@ -112,7 +112,6 @@ final class FrameStats {
         }else s.append("belum ada data. Scroll atau pindah layar selama pengukuran.");
         int samples=Math.min(deadlineN,deadlines.length);
         if(samples>0)s.append("\nAnggaran frame (deadline) median: ").append(ms(median(deadlines,samples))).append(" ms");
-        if(samples>0&&replaced>0)s.append(" · deadline tidak wajar diganti: ").append(replaced);
         return s.toString();
     }
 }

@@ -49,7 +49,7 @@ final class Diagnostics extends Ui {
             measuredHomeBuilds=activity.homeBuilds;measuredDrawerBuilds=activity.drawerBuilds;measuredScans=activity.appScans;measuredHits=activity.iconHits;measuredMisses=activity.iconMisses;measuredCancelled=activity.iconCancelled;measuredRetained=activity.iconRetained;measuredMotion=activity.motionTransitions;measuredSettles=activity.motionSettles;measuredOpens=activity.gestureOpens;measuredCloses=activity.gestureCloses;measuredTabs=activity.tabSwipes;
             captureStartHz=display().getMode().getRefreshRate();
             // One frame of the display as it runs now: the tail each transition window gets for its last frame, and the
-            // scale of a plausible frame budget.
+            // scale of the budget line.
             long frame=Math.round(1e9/Math.max(1f,captureStartHz));
             captureStats=new FrameStats(frame);transitionStats=new TransitionStats(frame);
             metricThread=new HandlerThread("Dot-frame-metrics",android.os.Process.THREAD_PRIORITY_BACKGROUND);metricThread.start();
@@ -61,15 +61,13 @@ final class Diagnostics extends Ui {
                 long total=metrics.getMetric(FrameMetrics.TOTAL_DURATION),vsync=metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP);
                 long deadline=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.DEADLINE):-1;
                 boolean first=metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME)==1;
-                // Transitions judge a frame by the same budget as Deadline terlewat, not by a DEADLINE grown to seconds.
-                long budget=current.budget(deadline);
                 // Sheet and folder frames count only for their own window's transitions; every other line stays about Dot's
                 // main window.
                 if(window==main){
                     long gpu=Build.VERSION.SDK_INT>=31?metrics.getMetric(FrameMetrics.GPU_DURATION):-1;
                     current.addDetailed(total,dropped,deadline,first,metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),metrics.getMetric(FrameMetrics.DRAW_DURATION),gpu,vsync);
                 }
-                moves.frame(System.identityHashCode(window),vsync,total,FrameStats.missedDeadline(total,budget,first));
+                moves.frame(System.identityHashCode(window),vsync,total,FrameStats.missedDeadline(total,deadline,first));
             };
             main.addOnFrameMetricsAvailableListener(metricListener,metricHandler);
             activity.homeScreen.showHome();toast("Ukur 20 detik: pindah Home/Drawer dan scroll.");

@@ -47,7 +47,7 @@ public final class FrameStatsTest {
 
  /**
   * HyperOS 3 on the F7 (2712 frames in 20 s, only 1342 with a new vsync; DEADLINE 13.67 ms, then 38, 46, ... 971 ms, median
-  * 4151.5 ms): a vsync counts once, and a DEADLINE above four frame intervals gives way to the smallest plausible one.
+  * 4151.5 ms): a vsync counts once, a miss uses DEADLINE as given (HWUI moves it while buffers are queued), and the budget line takes the smallest plausible one.
   */
  private static void hyperos(){
    final long MS=1_000_000L,F120=8_333_333L,T0=9_000_000_000L,D0=13_670_000L;
@@ -69,14 +69,13 @@ public final class FrameStatsTest {
    FrameStats grown=new FrameStats(F120);v=T0;int slow=0;
    grown.addDetailed(5*MS,0,D0,false,MS,MS,MS,v);
    for(int k=3;k<=117;k++){v+=F120;boolean jank=k%10==0;if(jank)slow++;grown.addDetailed(jank?17_500_000L:5*MS,0,D0+k*F120,false,MS,MS,MS,v);}
-   check(slow==11&&number(grown.summary(),"Deadline terlewat: ")==slow&&grown.summary().contains("Deadline terlewat: 11/116 "),"17.5 ms frames miss the 13.67 ms budget: "+grown.summary());
-   check(grown.refreshSummary().endsWith("\nAnggaran frame (deadline) median: 13.7 ms · deadline tidak wajar diganti: 115"),"budget line: "+grown.refreshSummary());
-   check(!twice.refreshSummary().contains("tidak wajar"),"plausible deadlines: the budget line as before");
+   check(slow==11&&grown.summary().contains("Deadline terlewat: 0/116 "),"a moved DEADLINE (buffers queued) still decides a miss, as gfxinfo counts it: "+grown.summary());
+   check(grown.refreshSummary().endsWith("\nAnggaran frame (deadline) median: 13.7 ms"),"budget line: the unmoved budget: "+grown.refreshSummary());
    // No plausible deadline yet: two frame intervals.
    FrameStats early=new FrameStats(F120);early.addDetailed(17*MS,0,4151*MS,false,MS,MS,MS,T0);early.addDetailed(15*MS,0,4160*MS,false,MS,MS,MS,T0+F120);
-   check(number(early.summary(),"Deadline terlewat: ")==1&&early.refreshSummary().endsWith("Anggaran frame (deadline) median: 16.7 ms · deadline tidak wajar diganti: 2"),"two intervals before a plausible deadline: "+early.refreshSummary());
+   check(number(early.summary(),"Deadline terlewat: ")==0&&early.refreshSummary().endsWith("Anggaran frame (deadline) median: 16.7 ms"),"two intervals before a plausible deadline: "+early.refreshSummary());
 
-   // budget(): the rule Diagnostics also gives each transition frame.
+   // budget(): the budget line's rule.
    FrameStats b=new FrameStats(F120);
    check(b.budget(-1)==-1&&b.budget(0)==-1,"no deadline, no budget");
    check(b.budget(4*F120+1)==2*F120,"above four intervals before any plausible one");
