@@ -1,6 +1,6 @@
 # Handoff: Dot Launcher
 
-Diperbarui 28 Desember 2026, dari `main` @ `0f92c98` (versi 4.0, versionCode 24).
+Diperbarui 28 Desember 2026. `main` @ `52eafca` (versi 4.0, versionCode 24); pekerjaan berikutnya ada di branch `apps-search-dual-clock` (lihat bagian 2 dan 10).
 
 Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagian 3 (aturan produk) sebelum mengubah apa pun.
 
@@ -17,21 +17,23 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 |---|---|
 | Versi di `main` | 4.0 (versionCode 24). minSdk 26, targetSdk 34, compileSdk 35 |
 | Tag | `v3.8-uitest` (pre-release lama milik pemilik), `v3.9-beta` (8d8153d). **Belum ada `v4.0-beta`** |
-| Rilis 4.0 beta | Pemilik sudah membangunnya sendiri. Run Release `52233562553` (Run workflow di `main` @ 0f92c98) menunggu persetujuan di job "Sign APK"; job build sudah sukses |
+| Rilis 4.0 beta | Pemilik sudah membangunnya sendiri. Run Release `52233562553` (Run workflow di `main` @ 0f92c98) **dibatalkan**; belum ada run rilis bertanda tangan baru |
 | Environment `release` | Ada. Required reviewer: `mygitportal`. Deployment: branch `main` dan tag `v*`. Daftar secret tidak bisa dibaca dari sesi sebelumnya |
 | Variabel `DOT_CERT_SHA256` | Belum dipastikan. Simpan setelah rilis bertanda tangan pertama (lihat bagian 6) |
-| Branch remote | Hanya `main` |
-| PR terbuka | Tidak ada (selain PR yang menambahkan dokumen ini) |
+| Branch remote | `main` dan `apps-search-dual-clock` |
+| PR terbuka | `apps-search-dual-clock`: pencarian drawer hanya aplikasi, Dual Apps tanpa pemilih HyperOS, kaca jam bertema. Menunggu tes pemilik di POCO F7 |
 | CI di `main` | Lulus |
-| Build tes terakhir | "Dot Test" 4.0-dev7 (versionCode 43). Pemilik disarankan uninstall setelah 4.0 terpasang |
+| Build tes terakhir | "Dot Test" 4.1-dev1 (versionCode 44) dari `apps-search-dual-clock`, ditandatangani kunci tes baru (Dot Test lama harus di-uninstall dulu) |
 
 ## 3. Aturan produk
 
 Jangan dilanggar tanpa persetujuan eksplisit pemilik.
 
-- **Offline.** Tidak ada izin `INTERNET`, telemetry atau analytics. Query pencarian hanya keluar dari HP saat pengguna mengetuk "Cari di web" atau "Play Store" (intent ke aplikasi lain).
-- **Izin minimal.** Satu-satunya izin: `BIND_APPWIDGET`. `<queries>` dibatasi: activity launcher, intent icon pack, `WEB_SEARCH`, `market://search`. Tidak ada `QUERY_ALL_PACKAGES`.
-- **Tanpa jalur berisiko.** Tidak ada Accessibility Service, Notification Listener, overlay, root, ADB atau Shizuku, device admin, maupun API tersembunyi.
+- **Offline.** Tidak ada izin `INTERNET`, telemetry atau analytics. Pencarian Drawer hanya mencari aplikasi (keputusan pemilik, Desember 2026): tanpa shortcut, setelan, kalkulator, web, Play Store atau riwayat pencarian.
+- **Izin minimal.** Izin yang dipakai sendiri: `BIND_APPWIDGET`. Dua izin hanya bisa diberikan pemilik lewat ADB untuk Dual Apps: `INTERACT_ACROSS_USERS` dan `WRITE_SECURE_SETTINGS` (`DualApps`; Dot hanya menulis pilihan XSpace HyperOS untuk activity yang dibukanya). `<queries>` dibatasi: activity launcher dan intent icon pack. Tidak ada `QUERY_ALL_PACKAGES`. Dijaga oleh `ManifestTest` dan `DualLaunchTest`.
+- **Tanpa jalur berisiko.** Tidak ada Accessibility Service, Notification Listener, overlay, root, Shizuku, maupun device admin.
+  - **ADB sekali jalan boleh** (persetujuan pemilik, Desember 2026): perintah yang dijalankan pemilik sekali dari PC, misalnya `pm grant`, asal fitur tetap jalan tanpa ADB (hanya kurang lengkap). Shizuku tetap tidak boleh.
+  - **API tersembunyi** hanya untuk jalur "Langsung" Dual Apps (`Activity.startActivityAsUser` lewat refleksi, aktif hanya setelah pemilik menjalankan `settings put global hidden_api_policy 1`). Fitur lain tetap tanpa API tersembunyi kecuali pemilik setuju.
   - Alasan: v2.7 memakai Accessibility dan diblokir Play Protect. Enhanced Fraud Protection Google (diumumkan aktif di Indonesia sejak Februari 2025) memblokir instalasi sideload yang meminta `RECEIVE_SMS`, `READ_SMS`, akses notifikasi atau Accessibility ([panduan Play Protect untuk developer](https://developers.google.com/android/play-protect/warning-dev-guidance)).
   - Jangan pernah menyarankan pemilik mematikan Play Protect.
 - **Hemat baterai.** Tidak ada timer, wakelock, alarm, job, foreground service, atau animasi yang berjalan terus. Kerja latar dibatasi oleh visibilitas (`BatteryPolicy`). Saat Home diam, Dot tidak bekerja.
@@ -55,15 +57,16 @@ Jangan dilanggar tanpa persetujuan eksplisit pemilik.
 
 ### Modul
 
-Total sekitar 11.400 baris kode aplikasi dan 4.700 baris tes.
+Total sekitar 10.500 baris kode aplikasi dan 4.600 baris tes.
 
 | Area | Kelas (baris) |
 |---|---|
 | Inti | `MainActivity` (518), `Ui` (324: token desain, helper view, dialog bertema, bottom sheet, helper getar), `SetupActivity` (87), `App` (17), `AppCatalog` (196: scan aplikasi semua profil, perubahan paket), `AppIcons` (141), `AppCategories` (26), `ProfileKey` (7), `IconPack` (103), `IconPackMap` (31) |
 | Home | `HomeScreen` (204: Home Klasik dan bagian bersama), `HomeGridScreen` (1215: Home grid), `HomeGridDrag` (108), `HomePages` (202), `HomeGrid` (631, murni), `HomeGridLayout` (113, murni), `Widgets` (187), `WidgetSearchIndex` (20) |
-| Jam | `ClockStyle` (10), `DotMatrixClock` (43), `AnalogClock` (32), `OrbitClock` (30), `MoonView` (25), `MoonPhase` (13) |
+| Jam | `ClockStyle` (10), `DotMatrixClock` (43), `AnalogClock` (32), `OrbitClock` (30), `MoonView` (25), `MoonPhase` (13), `ClockGlassStyle` (148, murni: hiasan kaca jam Kosmos, Nebula, Mars), `ClockGlassDrawable` (53) |
 | Dock | `DockBar` (252), `DockModel` (71), `DockLayout` (31), `DockPreview` (143), `DrawerGlyph` (18) |
-| Drawer dan pencarian | `DrawerScreen` (326), `DrawerSearch` (551: panel hasil), `ShortcutCache` (316), `SearchResults` (194, murni), `SearchHistory` (246, murni), `SearchIndex` (161, murni), `Calculator` (59), `DrawerFolders` (54), `DrawerTabs` (29), `DrawerAccess` (14), `ScrollRail` (30), `ScrollProgress` (16), `FolderSheets` (242), `AppActions` (132: panel tahan ikon) |
+| Drawer dan pencarian | `DrawerScreen` (298), `DrawerSearch` (74: tombol cari dan ringkasan TalkBack), `SearchIndex` (161, murni), `DrawerFolders` (54), `DrawerTabs` (29), `DrawerAccess` (14), `ScrollRail` (30), `ScrollProgress` (16), `FolderSheets` (242), `AppActions` (panel tahan ikon) |
+| Dual Apps | `DualApps` (151: jalur buka clone dan aslinya, tulis dan kembalikan pilihan XSpace), `DualLaunch` (106, murni: urutan jalur, status, perintah ADB, validasi kunci) |
 | Pengaturan | `SettingsScreen` (588: hub dan enam halaman), `SettingsIndex` (362: pencarian Pengaturan), `ThemePackSettings` (176), `LookPreviews` (189) |
 | Tampilan | `LauncherPalette` (100), `WallpaperColors` (111), `PhotoPalette` (85), `ThemePacks` (95), `Look` (50), `PackPreview` (202), `Decor` (13), `Wallpapers` (368), `WallpaperPolicy` (57), `WallpaperDrawable` (35), `GlassDrawable` (49), `BoxBlur` (24), `SkyStyle` (101), `SkyRequests` (73), `SpaceBackdrop` (54), `StarField` (19), `PlanetDrawable` (33), `EdgeGlowDrawable` (27), `ConstellationLayout` (49), `KosmosShapes` (19) |
 | Gerak, kembali, getar | `Gestures` (208), `MotionPolicy` (30), `SpringCurve` (22), `MotionStyle` (25), `BackNavigation` (262), `BackProgress` (150, murni), `Haptics` (58, murni), `RefreshRates` (84, murni) |
@@ -76,11 +79,12 @@ Hub (dengan kolom Cari pengaturan), Home & Dock, App Drawer, Tampilan, Jam, Apli
 ## 5. Preferensi dan data
 
 - **Ikut backup** (`BackupRules`):
-  - boolean: `extra_saver show_clock drawer_labels record_history record_searches labels show_shortcuts show_recents mono_icons reduce_motion home_search drawer_search fav_initialized dock_labels dock_left dock_secondary smooth_motion alternate_theme wallpaper_drawer dock_glass clock_glass parallax haptics`
+  - boolean: `extra_saver show_clock drawer_labels record_history labels show_shortcuts show_recents mono_icons reduce_motion home_search drawer_search fav_initialized dock_labels dock_left dock_secondary smooth_motion alternate_theme wallpaper_drawer dock_glass clock_glass parallax haptics show_dual_apps`
   - int: `drawer_icon_mode theme_mode drawer_access drawer_tabs selected_category columns dock_count widget_height clock_style wallpaper_dim dock_transparency home_layout decor backdrop_mode motion_style`
   - string (JSON atau teks): `category_overrides favorites recent hidden dock_swipe_actions dock_slots dock_folders icon_pack drawer_folders home_grid photo_palette`
-- **Tidak ikut backup:** `search_history`, `pack_undo`, `widget_id`, `pending_widget`, `reset_epoch`, `last_error`, `frame_report`, `idle_report`. Foto wallpaper dan widget juga tidak ikut.
+- **Tidak ikut backup:** `xspace_restore` (pilihan XSpace yang menunggu dikembalikan), `pack_undo`, `widget_id`, `pending_widget`, `reset_epoch`, `last_error`, `frame_report`, `idle_report`. Foto wallpaper dan widget juga tidak ikut.
 - **Aturan restore:** semua nilai divalidasi dulu (tipe, bentuk JSON, kedalaman), lalu tujuh kunci tampilan yang tidak ada di file dihapus supaya nilai turunan mengembalikan tampilan persis seperti di file. `photo_palette` hanya dipulihkan kalau `theme_mode` di file adalah Dari foto. `pack_undo` selalu dibersihkan.
+- **Dihapus saat update:** `search_history` dan `record_searches` (pencarian Drawer hanya aplikasi). Backup lama yang masih memuatnya tetap bisa dipulihkan; kunci itu diabaikan.
 - **Nilai enum disimpan sebagai angka. Jangan pernah mengubah urutan, hanya menambah di akhir:**
   - `LauncherPalette`: 0 Midnight, 1 Forest, 2 Dot Mono, 3 AMOLED, 4 Kosmos, 5 Nebula, 6 Mars, 7 Dari foto (bukan anggota `THEMES`)
   - `ClockStyle`: 0 Klasik … 8 Fase bulan
@@ -113,11 +117,14 @@ ANDROID_HOME=/path/ke/sdk DOT_KEYSTORE=/path/kunci.jks DOT_KEY_ALIAS=alias ./bui
 
 ### Tes
 
-- 45 berkas di `tests/`. Masing-masing program `main` dengan helper `check` yang mencetak `Nama: N checks passed`, dan gagal di pemeriksaan pertama.
+- 46 berkas di `tests/`. Masing-masing program `main` dengan helper `check` yang mencetak `Nama: N checks passed`, dan gagal di pemeriksaan pertama.
 - Beberapa tes membaca kode sumber dan sengaja gagal kalau aturan dilanggar:
   - `UiOverhaulTest`: tidak ada ikon berupa karakter teks, tidak ada dialog bawaan tanpa tema, semua drawable ada, gaya dialog cocok dengan palet.
   - `SettingsIndexTest`: setiap judul baris di Pengaturan harus terindeks di `SettingsIndex`, dan sebaliknya.
-  - `DrawerSearchTest`, `ThemePacksTest`, `PhotoPaletteTest`: memeriksa kabel kode tertentu.
+  - `DrawerSearchTest`, `ThemePacksTest`, `PhotoPaletteTest`: memeriksa kabel kode tertentu. `DrawerSearchTest` juga memastikan Drawer tidak lagi memuat shortcut, setelan, web, Play Store, kalkulator atau riwayat pencarian.
+  - `ManifestTest`: daftar izin persis, tanpa `INTERNET`, `<queries>` hanya launcher dan icon pack, tanpa API jaringan.
+  - `DualLaunchTest`: urutan jalur Dual Apps, nilai yang boleh ditulis ke Settings.Secure, dan bahwa aplikasi tanpa clone tidak berubah.
+  - `ClockGlassTest`: kontras teks jam di atas kaca dan hiasan Kosmos, Nebula, Mars.
 - Menambah baris Pengaturan berarti juga menambah entrinya di `SettingsIndex.build()`.
 
 ### CI dan rilis
@@ -137,14 +144,15 @@ ANDROID_HOME=/path/ke/sdk DOT_KEYSTORE=/path/kunci.jks DOT_KEY_ALIAS=alias ./bui
 
 Selama pengembangan, pemilik menguji build terpisah yang terpasang berdampingan dengan Dot asli:
 
-- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.0-devN`. versionCode harus naik setiap build; terakhir 43.
-- Ditandatangani **kunci tes sementara**. Kunci itu hanya ada di sandbox sesi sebelumnya (`/projects/sandbox/.dot-test-key`), tidak di repo. Kalau dibuat kunci baru, pemilik harus uninstall Dot Test dulu.
+- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 44 (`4.1-dev1`).
+- Ditandatangani **kunci tes sementara**. Kunci itu hanya ada di sandbox sesi yang membuatnya (`/projects/sandbox/.dot-test-key`), tidak di repo; sesi baru tidak punya kunci lama. Kunci dibuat ulang untuk 4.1-dev1, jadi pemilik harus uninstall Dot Test lama dulu. Kalau dibuat kunci baru lagi, sama.
+- Izin ADB Dual Apps diberikan per paket: untuk Dot Test, pakai `id.dot.launcher.uitest` (baris "Buka clone tanpa pemilih" menampilkan perintah untuk paketnya sendiri).
 - Data Dot Test terpisah dari Dot Launcher, jadi build tes tidak menguji upgrade dengan data asli.
 
 ```bash
 BT=$ANDROID_HOME/build-tools/35.0.0; PL=$ANDROID_HOME/platforms/android-35/android.jar; O=build/test-apk
 mkdir -p $O/{classes,dex,gen}
-sed -e 's/<manifest /<manifest package="id.dot.launcher" android:versionCode="44" android:versionName="4.0-dev8" /' \
+sed -e 's/<manifest /<manifest package="id.dot.launcher" android:versionCode="45" android:versionName="4.1-dev2" /' \
     -e 's/android:label="Dot Launcher"/android:label="Dot Test"/' app/src/main/AndroidManifest.xml > $O/AndroidManifest.xml
 $BT/aapt2 compile --dir app/src/main/res -o $O/res.zip
 $BT/aapt2 link -I $PL --manifest $O/AndroidManifest.xml --rename-manifest-package id.dot.launcher.uitest \
@@ -190,7 +198,9 @@ git push origin $C:refs/heads/apk-test
 | 3.9 beta | PR #1: overhaul UI dan UX (ikon vektor, panel bawah, dialog bertema, Pengaturan baru), animasi pegas, icon pack, model jam, backup, folder drawer, pencarian pintar, wallpaper dalam aplikasi, kaca Dock dan jam. PR #2: tema Kosmos tahap 1–2, edge-to-edge |
 | 4.0 beta | PR #3: Kosmos tahap 3–5 dan parallax. PR #4: `MainActivity` dipecah dari 2.572 baris menjadi modul. PR #5: CI dan rilis bertanda tangan. PR #6: fondasi `HomeGrid` dan `WallpaperColors`. PR #8: empat perbaikan bug lama dan label versi dinamis. PR #9: Home grid bebas multi-halaman. PR #10: gestur kembali prediktif, getaran seragam, 120 Hz, profiler per transisi. PR #11: paket tema (Kosmos, Nebula, Mars, dan tema klasik). PR #12: warna dari foto, pratinjau langsung, cari Pengaturan. PR #13: pencarian drawer dengan shortcut, setelan, web dan Play Store, dan riwayat. PR #14: versi 4.0. PR #7: `setup-java` 6.3.0 |
 
-Rincian perubahan untuk pengguna ada di README, bagian "4.0 Beta" dan sebelumnya.
+| Berikutnya | Branch `apps-search-dual-clock`: pencarian Drawer hanya aplikasi, Dual Apps tanpa pemilih HyperOS (ADB sekali jalan), kaca jam bertema Kosmos, Nebula, Mars. Belum digabung ke `main` dan versi belum dinaikkan |
+
+Rincian perubahan untuk pengguna ada di README, bagian "Berikutnya", "4.0 Beta" dan sebelumnya.
 
 ## 11. Masalah dan batasan yang diketahui
 
@@ -212,10 +222,16 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
   - Label switch bisa terbungkus pada ukuran teks sangat besar; "Standar" bisa terpotong pada skala font 2.0.
   - Cari Pengaturan: untuk "w" dan "wa", Warna muncul di atas Latar.
   - Reset dari layar Setup saat split screen bisa mewarnai ulang Dot yang masih tampil (spekulatif).
-- **Pencarian drawer**
-  - Penerima siaran kunci dan buka profil kerja belum dipastikan di HyperOS.
-  - Kembali dari pemilih aplikasi pencarian web bisa mendarat di Home.
-  - Riwayat pencarian bisa ikut transfer antar-perangkat buatan OEM meskipun `allowBackup="false"` (spekulatif).
+- **Dual Apps** (dari kode HyperOS hasil dekompilasi dan catatan developer lain; belum dicoba di POCO F7)
+  - HyperOS (`XSpaceManagerServiceImpl.checkXSpaceControl`) memunculkan pemilih "asli atau ganda" untuk setiap pembukaan dari launcher pihak ketiga ke paket yang punya clone, baik ikon asli maupun clone. Pemilik memastikan pemilih muncul untuk keduanya. Intent dengan `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` dilewatkan; itu dasar jalur ikon asli dan jalur Langsung.
+  - Perlu dicek: kunci aplikasi (App Lock) HyperOS tetap muncul untuk aplikasi yang dibuka dengan flag itu.
+  - Pilihan XSpace disimpan per nama activity di Settings.Secure (0 tanya, 1 asli, 2 ganda), tanpa nomor profil. Pilih otomatis menulis 2 sesaat dan mengembalikan nilai lama saat Dot resume. Saat split screen, Dot mungkin tidak pause, jadi pilihan bisa tetap 2 sampai Dot resume berikutnya. Kalau izin dicabut, pilihan yang menunggu tidak bisa dikembalikan; dialog menyebut jumlahnya.
+  - Profil tambahan apa pun (profil kerja, Private Space) diperlakukan sama seperti Dual Apps. Pemilik tidak punya profil lain, jadi belum ditangani.
+  - Diagnostik menghitung jalur ikon asli dan Langsung sebagai "fallback".
+  - Jalur Langsung butuh Dot dimulai ulang setelah `hidden_api_policy` diubah (perintah `am force-stop` ada di daftar perintah).
+- **Kaca jam bertema**
+  - Kontras diuji di atas warna tema dan langit; di atas Foto saya belum diuji (sama seperti kaca polos sebelumnya).
+  - Bintang di area teks sangat redup; bintang terang hanya di tepi. Nebula cukup halus.
 - **Umum**
   - Update 3.9 ke 4.0 dengan data asli belum dipastikan: cek favorit, Dock, folder, widget, dan migrasi ke Home grid.
   - Notifikasi aplikasi yang telat (misalnya WhatsApp) disebabkan penghemat baterai HyperOS per aplikasi, bukan Dot. Saran ke pemilik: Mulai otomatis aktif, Penghemat baterai "Tidak ada batasan", kunci aplikasi di layar aplikasi terbaru.
@@ -223,11 +239,12 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
 
 ## 12. Langkah berikutnya
 
-1. **Rilis:** pemilik menyetujui run Release yang menunggu, lalu menyimpan `DOT_CERT_SHA256`. Untuk halaman Releases, buat tag `v4.0-beta`.
-2. **Verifikasi upgrade** 3.9 ke 4.0 dengan data asli. Minta pemilik menyimpan backup dulu.
-3. **Penyetelan animasi** (bagian terakhir Tahap 4): menunggu laporan "Ukur kelancaran 20 detik" dari HP pemilik, diambil sambil membuka drawer, ganti tab, geser halaman, membuka panel dan folder, dan gestur kembali. Kecepatan animasi belum diubah berdasarkan data nyata.
-4. **Usulan yang menunggu keputusan pemilik.** Keduanya melanggar aturan di bagian 3, jadi butuh persetujuan eksplisit:
+1. **Tes `apps-search-dual-clock`** di POCO F7 lewat Dot Test 4.1-dev1: pencarian, ikon asli dan clone (tanpa izin, Pilih otomatis, Langsung), App Lock, kaca jam di tiga tema. Kalau pemilik membalas "merge", gabungkan PR-nya.
+2. **Rilis:** run Release `52233562553` dibatalkan. Jalankan ulang workflow Release, pemilik menyetujui job "Sign APK", lalu menyimpan `DOT_CERT_SHA256`. Untuk halaman Releases, buat tag `v4.0-beta`.
+3. **Verifikasi upgrade** 3.9 ke 4.0 dengan data asli. Minta pemilik menyimpan backup dulu.
+4. **Penyetelan animasi** (bagian terakhir Tahap 4): menunggu laporan "Ukur kelancaran 20 detik" dari HP pemilik, diambil sambil membuka drawer, ganti tab, geser halaman, membuka panel dan folder, dan gestur kembali. Kecepatan animasi belum diubah berdasarkan data nyata.
+5. **Usulan yang menunggu keputusan pemilik.** Keduanya melanggar aturan di bagian 3, jadi butuh persetujuan eksplisit. Swipe notifikasi sengaja ditahan pemilik (Desember 2026); ADB tidak membantu untuk fitur ini karena jalurnya tetap API tersembunyi:
    - **Swipe turun membuka notifikasi:** izin biasa `EXPAND_STATUS_BAR` plus `StatusBarManager.expandNotificationsPanel` lewat refleksi (API tersembunyi). Opsional, mati secara default, dengan pesan kalau HyperOS menolak. Bisa berhenti bekerja setelah update.
    - **Ketuk dua kali di Home:** aksi yang bisa dipilih. Satu pilihannya kunci layar lewat Admin perangkat (`DevicePolicyManager.lockNow`): setelah itu sidik jari dan wajah tidak bisa dipakai sampai PIN dimasukkan, dan Admin harus dicabut sebelum Dot bisa di-uninstall.
-   - **Shizuku** bisa melakukan keduanya tanpa kompromi sidik jari, tapi harus diaktifkan ulang setiap restart dan melanggar aturan tanpa ADB.
-5. **Tidak akan dibuat:** titik notifikasi di ikon. Satu-satunya cara resmi adalah akses notifikasi, yang diblokir Play Protect untuk aplikasi sideload.
+   - **Shizuku** bisa melakukan keduanya tanpa kompromi sidik jari, tapi harus diaktifkan ulang setiap restart dan melanggar aturan tanpa Shizuku.
+6. **Tidak akan dibuat:** titik notifikasi di ikon. Satu-satunya cara resmi adalah akses notifikasi, yang diblokir Play Protect untuk aplikasi sideload.
