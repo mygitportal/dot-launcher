@@ -311,6 +311,9 @@ final class SettingsScreen extends Ui {
             }
             access.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice==null||!(choice.getTag() instanceof Integer))return;activity.drawerAccess=DrawerAccess.sanitize((Integer)choice.getTag());activity.prefs.edit().putInt("drawer_access",activity.drawerAccess).apply();activity.invalidateHome();strip.setButton(DrawerAccess.button(activity.drawerAccess));strip.setSlots(activity.dockBar.visibleSlots());});
             accessCard.addView(access,lp(MATCH,WRAP));settingRow(accessCard,"Buka laci sekarang","Akses cadangan dari pengaturan",()->activity.drawerScreen.openDrawerFilter(0));
+            LinearLayout homeGestures=settingsCard(body,"GESTUR HOME");
+            homeGestures.addView(toggle("Swipe turun buka notifikasi",activity.notificationSwipe,(b,v)->{activity.notificationSwipe=v;activity.prefs.edit().putBoolean("notification_swipe",v).apply();}),lp(MATCH,WRAP));
+            homeGestures.addView(text("Usap ke bawah di area kosong Home untuk membuka panel notifikasi. Memakai fungsi internal Android; kalau HyperOS menolak, Dot memberi tahu.",12,MUTE,false));
         }else if(activity.settingsPage==2){
             LinearLayout tabs=settingsCard(body,"TAB DRAWER");
             TextView always=text("Semua  ·  selalu aktif",TEXT_ROW_TITLE,MUTE,true);always.setMinHeight(dp(48));always.setGravity(Gravity.CENTER_VERTICAL);tabs.addView(always,lp(MATCH,WRAP));

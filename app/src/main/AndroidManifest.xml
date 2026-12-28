@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.BIND_APPWIDGET"/>
+    <!-- Swipe turun buka notifikasi (NotificationShade): a normal permission, granted at install. -->
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR"/>
     <!-- Dual Apps: granted once over ADB by the owner, never asked for at runtime (DualApps). -->
     <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS"/>
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>

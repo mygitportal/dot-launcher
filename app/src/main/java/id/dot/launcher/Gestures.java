@@ -7,6 +7,8 @@ final class Gestures extends Ui {
     Gestures(MainActivity activity){super(activity);}
     /** The screen swipe this touch may become: 1 down to close the Drawer, -1 up to open it; and the swipe's velocity. */
     private int gestureDirection;private VelocityTracker gestureVelocity;
+    /** A downward swipe on Home may open the notification panel (Swipe turun buka notifikasi); shadeDragging: it does. */
+    private boolean shadeCandidate,shadeDragging;
     private final int[] touchLocation=new int[2];
     private float downX, downY;
     private long downTime;
@@ -53,12 +55,20 @@ final class Gestures extends Ui {
                     &&e.getRawY()<touchLocation[1]+activity.drawerPage.getHeight()
                     &&e.getRawX()<touchLocation[0]+activity.drawerPage.getWidth()-dp(5);
         }
-        if(!DrawerAccess.swipe(activity.drawerAccess)||!activity.gridHome.swipeUpAllowed(e.getRawX(),e.getRawY()))return false;
+        return DrawerAccess.swipe(activity.drawerAccess)&&homeSwipe(e);
+    }
+    /** Home leaves this touch's vertical moves to Dot: not on a widget or the grid in edit mode, not in a Home that scrolls. */
+    private boolean homeSwipe(MotionEvent e){
+        if(!activity.gridHome.swipeUpAllowed(e.getRawX(),e.getRawY()))return false;
         if(activity.homeScroll!=null&&(activity.homeScroll.canScrollVertically(1)||activity.homeScroll.canScrollVertically(-1)||activity.widgetId>=0)){
             activity.homeScroll.getLocationOnScreen(touchLocation);
             if(e.getRawY()>=touchLocation[1]&&e.getRawY()<touchLocation[1]+activity.homeScroll.getHeight())return false;
         }
         return true;
+    }
+    /** Swipe turun buka notifikasi: on Home, off the Dock, where Home leaves vertical moves to Dot. */
+    private boolean eligibleShade(MotionEvent e){
+        return activity.notificationSwipe&&!activity.drawer&&!activity.startupFailed&&!activity.settingsOpen&&activity.visible&&activity.screen!=null&&!activity.homeDockTouchDown&&homeSwipe(e);
     }
     private boolean eligibleTabGesture(MotionEvent e){
         if(activity.startupFailed||activity.settingsOpen||!activity.visible||!activity.drawer||DrawerTabs.visible(activity.drawerTabMask).length<=1||activity.drawerPage==null||!activity.drawerPage.isAttachedToWindow())return false;
@@ -69,7 +79,7 @@ final class Gestures extends Ui {
     }
     void resetGesture(){
         if(activity.pageDragging){activity.pageDragging=false;activity.gridHome.cancelPageDrag();}
-        activity.pageCandidate=false;
+        activity.pageCandidate=false;shadeCandidate=false;shadeDragging=false;
         activity.gestureCandidate=false;activity.gestureDragging=false;activity.consumeGesture=false;activity.verticalCandidate=false;activity.tabCandidate=false;activity.tabDragging=false;
         if(gestureVelocity!=null){gestureVelocity.recycle();gestureVelocity=null;}
     }
@@ -106,7 +116,8 @@ final class Gestures extends Ui {
             gestureDirection=activity.drawer?1:-1;
             activity.verticalCandidate=eligibleGesture(e)||activity.dockSwipeTarget!=null;activity.tabCandidate=eligibleTabGesture(e);
             activity.pageCandidate=!activity.drawer&&!activity.homeDockTouchDown&&activity.gridHome.pageSwipe(e.getRawX(),e.getRawY());
-            activity.gestureCandidate=activity.verticalCandidate||activity.tabCandidate||activity.pageCandidate;
+            shadeCandidate=eligibleShade(e);
+            activity.gestureCandidate=activity.verticalCandidate||activity.tabCandidate||activity.pageCandidate||shadeCandidate;
             downX=e.getX();downY=e.getY();downTime=e.getEventTime();
             if(activity.gestureCandidate){gestureVelocity=VelocityTracker.obtain();gestureVelocity.addMovement(e);}
             View decor=activity.getWindow().getDecorView();
@@ -166,11 +177,24 @@ final class Gestures extends Ui {
                     activity.pageDragging=true;activity.gestureDragging=true;cancelChildTouch(e);activity.gridHome.beginPageDrag();
                 }else if(activity.verticalCandidate&&MotionPolicy.vertical(dx,dy,gestureDirection,slop)){
                     activity.gestureDragging=true;cancelChildTouch(e);
+                }else if(shadeCandidate&&MotionPolicy.vertical(dx,dy,1,slop)){
+                    // Down on Home: the system's panel opens on release; Home itself does not move.
+                    shadeDragging=true;activity.gestureDragging=true;cancelChildTouch(e);
                 }else if((Math.abs(dy)>slop&&Math.abs(dy)>=Math.abs(dx))
                         ||(!activity.tabCandidate&&!activity.pageCandidate&&MotionPolicy.reject(dx,dy,gestureDirection,slop))){
                     // Lock to native vertical scrolling when the gesture is not a valid screen swipe.
                     resetGesture();return activity.dotSuperDispatchTouchEvent(e);
                 }
+            }
+            if(activity.gestureDragging&&shadeDragging){
+                if(action==MotionEvent.ACTION_UP){
+                    float speed=0;
+                    if(gestureVelocity!=null){gestureVelocity.computeCurrentVelocity(1000);speed=gestureVelocity.getYVelocity()/density;}
+                    boolean commit=MotionPolicy.commit(dx,dy,1,speed);
+                    activity.dockBar.clearHeld();resetGesture();
+                    if(commit)activity.shade.open();
+                }
+                return true;
             }
             if(activity.gestureDragging){
                 if(action==MotionEvent.ACTION_MOVE){

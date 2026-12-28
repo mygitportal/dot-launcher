@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
     final DrawerSearch drawerSearch=new DrawerSearch(this);
     /** Apps with a Dual Apps clone open without HyperOS's chooser where it can (DualLaunch). */
     final DualApps dualApps=new DualApps(this);
+    /** Swipe turun buka notifikasi: opens the notification panel from Home. */
+    final NotificationShade shade=new NotificationShade(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -86,6 +88,8 @@ public class MainActivity extends Activity {
     boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
     /** Tampilkan Dual Apps (pref show_dual_apps): app lists (Drawer, folder pickers) show additional profiles' apps. Off still resolves them, so the ones in the Dock, folders and Home keep working. */
     boolean showDualApps=true;
+    /** Swipe turun buka notifikasi (pref notification_swipe): off until chosen, so Home behaves as before the setting. */
+    boolean notificationSwipe=false;
     boolean showClock=true,drawerLabels=true,recordHistory=true;int savedClockStyle=-1;
     int drawerIconMode=LauncherOptions.NORMAL;
     int drawerAccess=DrawerAccess.BOTH;
@@ -158,7 +162,7 @@ public class MainActivity extends Activity {
     void endBackPreview(){if(backNavigation!=null)backNavigation.interrupt(true);}
     private void initialize(){
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
-        prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);dualApps.load();showDualApps=prefs.getBoolean("show_dual_apps",true);
+        prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);dualApps.load();showDualApps=prefs.getBoolean("show_dual_apps",true);notificationSwipe=prefs.getBoolean("notification_swipe",false);
         showClock=prefs.getBoolean("show_clock",true);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
         // The Drawer search finds apps only: the saved searches of an earlier build and their switch go; no write once gone.
         if(prefs.contains("search_history")||prefs.contains("record_searches"))prefs.edit().remove("search_history").remove("record_searches").apply();

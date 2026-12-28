@@ -258,6 +258,8 @@ final class SettingsIndex {
         t.add(ROW,"Edit Dock di Home","dok, slot kosong, atur dock");
         t.card("BUKA DRAWER","Buka Drawer","buka laci, app drawer, swipe up, usap ke atas, tombol drawer, gestur, gesture");
         t.add(ROW,"Buka laci sekarang","open drawer, daftar aplikasi");
+        t.card("GESTUR HOME","Gestur Home","gesture, gestur, usap, swipe");
+        t.add(SWITCH,"Swipe turun buka notifikasi","notifikasi, notification, panel notifikasi, status bar, tarik turun, usap ke bawah, swipe down, notification shade");
 
         t.page(2,"drawer, laci, laci aplikasi, daftar aplikasi, app list");
         t.card("TAB DRAWER","Tab Drawer","tab, tabs, semua, tab laci");
