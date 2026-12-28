@@ -48,6 +48,9 @@ public class MainActivity extends Activity {
     final Gestures gestures=new Gestures(this);
     final Diagnostics diagnostics=new Diagnostics(this);
     final AppActions appActions=new AppActions(this);
+    /** The Drawer's search results panel and the app shortcuts it matches. */
+    final ShortcutCache shortcuts=new ShortcutCache(this);
+    final DrawerSearch drawerSearch=new DrawerSearch(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -81,6 +84,8 @@ public class MainActivity extends Activity {
     int homeLayout=HomeGridScreen.GRID;
     boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
     boolean showClock=true,drawerLabels=true,recordHistory=true;int savedClockStyle=-1;
+    /** Simpan riwayat pencarian (pref record_searches): the Drawer search records queries that led to an action. */
+    boolean recordSearches=true;
     int drawerIconMode=LauncherOptions.NORMAL;
     int drawerAccess=DrawerAccess.BOTH;
     int themeMode=LauncherPalette.MIDNIGHT,tabDirection;
@@ -154,6 +159,8 @@ public class MainActivity extends Activity {
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
         prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);
         showClock=prefs.getBoolean("show_clock",true);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
+        // Simpan riwayat pencarian starts as Catat aplikasi yang dibuka is set; loadHistory saves that start.
+        recordSearches=prefs.getBoolean("record_searches",recordHistory);drawerSearch.loadHistory();
         ActivityManager am=getSystemService(ActivityManager.class);
         if(am!=null){cacheLimit=am.isLowRamDevice()?8*MIB:Math.max(8*MIB,Math.min(32*MIB,(int)Math.min(32L*MIB,(long)am.getMemoryClass()*MIB/8)));iconCache.resize(cacheLimit);}
         iconLoader.allowCoreThreadTimeOut(true);
@@ -222,13 +229,13 @@ public class MainActivity extends Activity {
             // The display may have changed modes or its mode list while Dot was away: the first touch chooses again.
             refreshChoice.clear();
             visible=true;PowerManager power=getSystemService(PowerManager.class);systemSaver=power!=null&&power.isPowerSaveMode();boolean zoomChanged=wallpapers.refreshParallaxZoom();launchStats.resetGate();mainHandler.removeCallbacks(delayedScan);defaultHomeKnown=false;
-            boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;
+            boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;shortcuts.roleChecked(now);
             wallpapers.resumeDeferredRefresh();
             if(returnHomeOnResume){returnHomeOnResume=false;homeScreen.showHomeContent();}
             else if(root!=null&&!drawer&&!settingsOpen&&(defaultAtRender!=now||zoomChanged))homeScreen.showHome();
             else if(drawer&&drawerDataDirty)drawerScreen.applyFilter(lastQuery);
             else if(!drawer&&!settingsOpen)homeScreen.renderFavorites();
-            appIcons.resumeVisibleIcons(root);catalog.refreshApps();drawerScreen.prebuildDrawer();themePacks.resumeClock();
+            appIcons.resumeVisibleIcons(root);drawerSearch.resumed();catalog.refreshApps();drawerScreen.prebuildDrawer();themePacks.resumeClock();
         }
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }
@@ -250,14 +257,14 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(backNavigation!=null)backNavigation.interrupt(true);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}gridHome.leaveEdit();if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
-    @Override protected void onDestroy(){unregisterBack();if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();diagnostics.stopFrameCapture(false);super.onDestroy();}
+    @Override protected void onDestroy(){unregisterBack();if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();shortcuts.release();diagnostics.stopFrameCapture(false);super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("home_page",gridHome.page);}
     /** API < 33. With the manifest opt-in, API 33+ sends Back to BackNavigation instead. */
     @Override public void onBackPressed(){backInvoked();}
     /** A Back without a preview, or the commit of one: a touch still down ends first when Back changes something. */
     void backInvoked(){if(!startupFailed&&BackProgress.changesState(backTarget()))gestures.yieldToBack();handleBack();}
     /** Where Back goes now; see BackProgress.target. */
-    int backTarget(){return BackProgress.target(startupFailed,activeDockDrag!=null,settingsOpen,settingsPage,settingsFromDrawer,drawer,gridHome.editing(),dockEdit,this::isDefault);}
+    int backTarget(){return BackProgress.target(startupFailed,activeDockDrag!=null,settingsOpen,settingsScreen.backPage(),settingsFromDrawer,drawer,gridHome.editing(),dockEdit,this::isDefault);}
     /** What onBackPressed did, in the same order; a Back during a drag and drop is now dropped (BackProgress.BUSY). */
     void handleBack(){
         switch(backTarget()){
@@ -303,6 +310,7 @@ public class MainActivity extends Activity {
     void invalidateDrawer(){
         if(grid!=null&&lastQuery.trim().isEmpty())tabPositions.save(drawerFilter,grid.getFirstVisiblePosition());
         appIcons.releaseTileRequests(drawerRoot);resetMotion(drawerPage);drawerRoot=null;drawerDataDirty=true;filterChips.clear();filterIds.clear();categoryPicker=null;scrollRail=null;jumpButton=null;search=null;searchShell=null;searchGap=null;grid=null;drawerPage=null;emptyState=null;calcRow=null;adapter=null;resultCount=null;
+        drawerSearch.invalidate();
     }
     void invalidateBoth(){invalidateHome();invalidateDrawer();}
     boolean isDefault(){
@@ -353,12 +361,13 @@ public class MainActivity extends Activity {
         prefs.edit().putString("category_overrides",data.toString()).apply();
     }
     void saveFavorites(){JSONArray j=new JSONArray();for(String s:favorites)j.put(s);prefs.edit().putString("favorites",j.toString()).putBoolean("fav_initialized",true).apply();}
-    void launch(App a){launch(a,null);}
+    boolean launch(App a){return launch(a,null);}
     LauncherApps launcherApps(){
         if(launcherService==null)launcherService=getSystemService(LauncherApps.class);return launcherService;
     }
-    void launch(App a,View source){
-        if(!launchStats.allow(a.key(),SystemClock.uptimeMillis()))return;
+    /** Starts a; true when Android took the start, false for a repeated tap or a failure (which says why). */
+    boolean launch(App a,View source){
+        if(!launchStats.allow(a.key(),SystemClock.uptimeMillis()))return false;
         final long started=System.nanoTime();boolean nativePath=false;
         try{
             // Retain actual source icon for Android/OEM transition. Avoid extra animations or UI rebuilds.
@@ -374,7 +383,7 @@ public class MainActivity extends Activity {
                 Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(a.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 if(bounds!=null)i.setSourceBounds(bounds);startActivity(i);
             }
-        }catch(RuntimeException e){launchStats.record(System.nanoTime()-started,nativePath,false);ui.toast(a.additional?"Profil aplikasi tidak dapat dibuka oleh sistem.":"Aplikasi tidak dapat dibuka.");appsDirty=true;mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);return;}
+        }catch(RuntimeException e){launchStats.record(System.nanoTime()-started,nativePath,false);ui.toast(a.additional?"Profil aplikasi tidak dapat dibuka oleh sistem.":"Aplikasi tidak dapat dibuka.");appsDirty=true;mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);return false;}
         launchStats.record(System.nanoTime()-started,nativePath,true);
         // Reopening the same app needs no preference write or home-row invalidation.
         if(recordHistory&&(recent.isEmpty()||!recent.iterator().next().equals(a.key()))){
@@ -383,6 +392,7 @@ public class MainActivity extends Activity {
             saveHistory();drawerDataDirty=true;lastRecentRender="";
         }
         returnHomeOnResume=drawer;
+        return true;
     }
     void refreshVisible(){drawerDataDirty=true;if(drawer)drawerScreen.applyFilter(lastQuery);else if(!settingsOpen)homeScreen.renderFavorites();}
     void saveHidden(){JSONArray j=new JSONArray();for(String key:hidden)j.put(key);prefs.edit().putString("hidden",j.toString()).apply();}
@@ -392,6 +402,7 @@ public class MainActivity extends Activity {
         // UI_HIDDEN alone is not pressure: preserve cached icons across normal app launches.
         int target=BatteryPolicy.cacheTarget(level,cacheLimit);
         if(target<cacheLimit){memoryTrims++;iconCache.trimToSize(target);}
+        shortcuts.trim(level);
     }
     static final int REQ_BACKUP_SAVE=73,REQ_BACKUP_OPEN=74;
     static final int REQ_WALLPAPER=75;

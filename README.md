@@ -243,4 +243,6 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - **Pratinjau langsung**: kartu "Tampilan sekarang" di Tampilan dan strip Dock di Home & Dock yang langsung berubah saat slider transparansi digeser.
 - **Cari pengaturan**: kolom pencarian di halaman utama Pengaturan, toleran salah ketik dan sinonim ("wallpaper", "getar", "mode gelap"); hasil membuka halaman dan menyorot setelannya. Setelan yang tidak tersedia di mode saat ini diberi keterangan.
 - Ukuran teks dan jarak di Pengaturan diseragamkan: label switch dan beberapa label 15 sp menjadi 16 sp.
+- **Pencarian drawer lebih lengkap**: selain aplikasi, hasil juga menampilkan shortcut aplikasi ("Chat baru", "Selfie"; perlu Dot sebagai launcher utama), setelan Dot yang cocok, serta tombol "Cari di web" dan "Play Store". Query hanya keluar dari HP saat tombol itu diketuk; Dot sendiri tetap tanpa akses Internet.
+- **Pencarian terakhir**: saat kolom cari aktif dan kosong, muncul pencarian yang pernah dipakai untuk membuka sesuatu (maks. 5 terlihat). Tahan untuk menghapus satu, "Hapus" dengan Urungkan. Setelan "Simpan riwayat pencarian" di Aplikasi & data; riwayat pencarian tidak ikut backup.
 - Belum diuji di POCO F7.
