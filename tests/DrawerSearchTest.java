@@ -37,8 +37,8 @@ public final class DrawerSearchTest {
         String panelBuild=method(panel,"void build(View header){");
         check(panelBuild.contains("p.setVisibility(View.GONE);")&&panelBuild.contains("s.setVisibility(View.GONE);")&&panelBuild.contains("actions.setVisibility(View.GONE);"),"the panel starts GONE: the idle Drawer is unchanged");
         String update=method(panel,"boolean update(){");
-        check(update.contains("if(!bar){hide(p);return false;}"),"no search bar, no panel");
-        check(update.contains("boolean focused=bar&&field.hasFocus();")&&update.contains("boolean recent=focused&&showRecent();")&&update.contains("show(p,recent);"),"an empty query shows Pencarian terakhir only in a focused field");
+        check(update.contains("if(!bar){hide(p);announce(null);return false;}"),"no search bar, no panel");
+        check(update.contains("boolean focused=bar&&(field.hasFocus()||p.hasFocus());")&&update.contains("show(p,recent);"),"an empty query shows Pencarian terakhir only while the search has the focus");
         check(update.contains("boolean recent=focused&&showRecent();"),"Pencarian terakhir when there is any");
         check(update.contains("show(p,any||chips);"),"an empty panel stays GONE");
         check(method(drawer,"void applyFilter(String q){").contains("boolean otherResults=activity.drawerSearch.update();"),"every query updates the panel");
@@ -122,6 +122,24 @@ public final class DrawerSearchTest {
         String panelChanged=method(drawer,"void panelChanged(boolean otherResults){");
         check(panelChanged.contains("emptyMessage(")&&!panelChanged.contains("applyFilter")&&method(drawer,"void applyFilter(String q){").contains("emptyMessage(query,otherResults,calculated);"),"only the empty grid's message follows");
 
+        // Findings 10, 12, 14 and 15: icons after a pause or a failure, keyboard focus on the chips, TalkBack's summary.
+        check(method(panel,"void resumed(){").contains("activity.shortcuts.resumeIcons();")&&shown.contains("activity.shortcuts.resumeIcons();")&&update.contains("{checkActions();activity.shortcuts.resumeIcons();}"),"icons left waiting by a pause are drawn on resume, when the Drawer shows and when the panel does");
+        String resume=method(cache,"void resumeIcons(){");
+        check(resume.contains("if(view.isShown()&&!failed.contains(key)&&!drawing.contains(key))ready.add(key);")&&method(cache,"private void draw(final String key){").contains("activity.mainHandler.postDelayed(retryIcons,ICON_RETRY_MS);"),"rows on screen draw again; a draw refused by full threads is retried");
+        String done=method(cache,"private void iconDone(String key,Bitmap bitmap,boolean drawn,boolean threw){");
+        check(done.contains("if(threw)failed.add(key);else if(bitmap!=null)icons.put(key,bitmap);else noIcon.add(key);")&&method(cache,"private void loaded(").contains("if(ok)failed.clear();")&&method(cache,"private void loaded(").contains("if(ok&&!cancelled)resumeIcons();"),"a failed draw is retried at the next load; only a missing icon stays the bolt");
+        check(searching.contains("return field.hasFocus()||p.hasFocus()||"),"focus on a view in the panel is still the search's");
+        check(build.contains("activity.search.setOnFocusChangeListener((v,focused)->activity.drawerSearch.focusChanged());")&&method(panel,"void focusChanged(){").contains("activity.mainHandler.post(focusUpdate);"),"the panel follows the focus once it has moved");
+        String chipViews=method(panel,"private void fillRecent(List<String> recent){");
+        check(chipViews.contains("chip.setOnFocusChangeListener(searchFocus);")&&panelBuild.contains("hapus.setOnFocusChangeListener(searchFocus);"),"focus leaving the chips hides them again");
+        check(method(panel,"private void fill(String entry){").contains("if(!field.hasFocus())field.requestFocus();")&&method(panel,"private void forget(String entry,View chip){").contains("if(keyboard)focusRecent();"),"a chip pressed or removed from the keyboard leaves the focus in the search");
+        check(chipViews.contains("chip.setAccessibilityDelegate(REMOVABLE);")&&panel.contains("new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK,\"Hapus dari riwayat\")"),"TalkBack names the long press");
+        String announce=method(panel,"private void announce(String summary){"),speak=method(panel,"private void speak(){");
+        check(panel.contains("static final long ANNOUNCE_MS=800;")&&announce.contains("activity.mainHandler.removeCallbacks(speak);")&&announce.contains("activity.mainHandler.postDelayed(speak,ANNOUNCE_MS);"),"the summary waits for the results to stop changing");
+        check(speak.contains("gap.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")&&speak.contains("gap.setContentDescription(summary);")&&!panel.contains("announceForAccessibility")&&!panel.contains("LIVE_REGION_ASSERTIVE"),"a polite live region, never an interruption");
+        check(update.contains("summary=SearchResults.announcement(Calculator.evaluate(activity.lastQuery),activity.filtered.size(),shortcuts.size(),settings.size());")&&update.contains("announce(summary);"),"what shows is what is said");
+        check(method(panel,"private void quiet(){").contains("gap.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);"),"outside a search the gap is a plain gap again");
+
         // Search history: recorded only for an action from the search, never while typing or for a calculator copy.
         String record=method(panel,"void record(){");
         check(record.contains("if(activity.recordSearches&&history.record(activity.lastQuery))save();"),"recorded while Simpan riwayat pencarian is on");
@@ -134,7 +152,7 @@ public final class DrawerSearchTest {
         check(count(panel,"(?<![\\w.])record\\(\\)")==5,"record() in DrawerSearch: shortcut, setting, chip, search key, and its declaration");
         String recent=method(panel,"private boolean showRecent(){"),chips=method(panel,"private void fillRecent(List<String> recent){");
         check(recent.contains("if(!activity.recordSearches||history.isEmpty())return false;")&&recent.contains("history.recent(SearchHistory.SHOWN)"),"the switch hides the chips; five at most");
-        check(chips.contains("chip(entry,R.drawable.ic_clock,()->fill(entry))")&&chips.contains("longPress(chip,v->{forget(entry);return true;});")&&chips.contains("SearchResults.historyDescription(entry)"),"clock chips fill the query, a long press removes one");
+        check(chips.contains("chip(entry,R.drawable.ic_clock,()->fill(entry))")&&chips.contains("longPress(chip,v->{forget(entry,v);return true;});")&&chips.contains("SearchResults.historyDescription(entry)"),"clock chips fill the query, a long press removes one");
         check(panel.contains("sectionHeader(\"Pencarian terakhir\",\"Hapus\",this::clearFromPanel)"),"Pencarian terakhir with a small Hapus");
         check(main.contains("recordSearches=prefs.getBoolean(\"record_searches\",true);drawerSearch.loadHistory();"),"the switch is on by default; the history is read at start");
         check(BackupRules.type("search_history")==0&&BackupRules.type("record_searches")=='b',"the history never goes into a backup; the switch does, like record_history");

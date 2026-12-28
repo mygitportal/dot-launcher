@@ -143,6 +143,12 @@ public final class SearchResultsTest {
         check(SearchResults.settingsPath(entry(3,"Tampilan")).equals("Pengaturan")&&SearchResults.settingsDescription(entry(3,"Tampilan")).equals("Pengaturan Tampilan"),"a page");
         check(SearchResults.webDescription(" kamera ").equals("Cari di web untuk kamera")&&SearchResults.playDescription("kamera").equals("Cari di Play Store untuk kamera"),"the chips");
         check(SearchResults.historyDescription("kamera").equals("Pencarian terakhir kamera, tahan untuk menghapus"),"a history chip");
+        // TalkBack's summary once the results stop changing.
+        check(SearchResults.announcement(null,3,2,0).equals("3 aplikasi, 2 shortcut")&&SearchResults.announcement(null,3,2,1).equals("3 aplikasi, 2 shortcut, 1 pengaturan"),"apps, shortcuts, settings");
+        check(SearchResults.announcement(null,5,0,0).equals("5 aplikasi")&&SearchResults.announcement(null,0,2,0).equals("0 aplikasi, 2 shortcut")&&SearchResults.announcement(null,0,0,1).equals("0 aplikasi, 1 pengaturan"),"the app count always leads");
+        check(SearchResults.announcement(null,0,0,0).equals("Tidak ada hasil")&&SearchResults.announcement("",0,0,0).equals("Tidak ada hasil"),"nothing");
+        check(SearchResults.announcement("12",0,0,0).equals("Hasil 12")&&SearchResults.announcement("12",1,0,0).equals("Hasil 12, 1 aplikasi"),"a calculation first");
+
         // The panel's heights (dp on the F7, 873 dp window, 36 dp status bar, 3-button bar). The Drawer above the panel:
         // header 48, gap 14, tabs 48 + 8, gap 4; below it the 8 dp gap and the 52 dp bar. One tile row 84 + 13 of padding.
         int header=48,bar=52,base=48+14+48+8+4+8+52,tile=84+13,chips=48+8;

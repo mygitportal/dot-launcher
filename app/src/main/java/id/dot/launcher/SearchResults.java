@@ -176,4 +176,19 @@ final class SearchResults {
     static String playDescription(String query){return "Cari di Play Store untuk "+searchText(query);}
     /** TalkBack: Pencarian terakhir kamera, tahan untuk menghapus. */
     static String historyDescription(String entry){return "Pencarian terakhir "+entry+", tahan untuk menghapus";}
+    /**
+     * What TalkBack hears once the results stop changing: 3 aplikasi, 2 shortcut, 1 pengaturan, the count of apps always
+     * when anything shows; Hasil 12 first for a calculation; Tidak ada hasil without any.
+     */
+    static String announcement(String calculated,int apps,int shortcuts,int settings){
+        StringBuilder b=new StringBuilder();
+        if(calculated!=null&&!calculated.isEmpty())b.append("Hasil ").append(calculated);
+        if(apps>0||shortcuts>0||settings>0){
+            if(b.length()>0)b.append(", ");
+            b.append(Math.max(0,apps)).append(" aplikasi");
+            if(shortcuts>0)b.append(", ").append(shortcuts).append(" shortcut");
+            if(settings>0)b.append(", ").append(settings).append(" pengaturan");
+        }
+        return b.length()>0?b.toString():"Tidak ada hasil";
+    }
 }

@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,10 +31,13 @@ import java.util.concurrent.RejectedExecutionException;
  */
 final class DrawerSearch extends Ui {
     DrawerSearch(MainActivity activity){super(activity);}
+    /** How long the results stay the same before TalkBack hears them, so typing is never talked over. */
+    static final long ANNOUNCE_MS=800;
 
     /** The recent searches (pref search_history), read at the activity's start. */
     final SearchHistory history=new SearchHistory();
-    private Panel panel;private Rows scroll;private LinearLayout rows,recentBox,recentChips;private HorizontalScrollView actions;private TextView web,play;
+    private Panel panel;private Rows scroll;private LinearLayout rows,recentBox,recentHead,recentChips;
+    private HorizontalScrollView recentStrip,actions;private TextView web,play;
     /** The chips Pencarian terakhir shows now. */
     private List<String> recentShown=Collections.emptyList();
     /** What the rows show now (keys and labels), so a keystroke that keeps the same results rebuilds nothing. */
@@ -53,6 +57,18 @@ final class DrawerSearch extends Ui {
     private int on=-1;
     /** The last update() found the search in use (searching()); a change to true starts a search. */
     private boolean active;
+    /** The summary waiting for ANNOUNCE_MS of quiet, and the one TalkBack heard last in this search. */
+    private String pending,announced;
+    private final Runnable focusUpdate=this::update,speak=this::speak;
+    /** Focus moving to, between or away from the recent chips and Hapus: the panel follows once it has moved. */
+    private final View.OnFocusChangeListener searchFocus=(v,focused)->focusChanged();
+    /** Recent chips: TalkBack names the long press Hapus dari riwayat, which is what it does. */
+    private static final View.AccessibilityDelegate REMOVABLE=new View.AccessibilityDelegate(){
+        @Override public void onInitializeAccessibilityNodeInfo(View host,AccessibilityNodeInfo info){
+            super.onInitializeAccessibilityNodeInfo(host,info);
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK,"Hapus dari riwayat"));
+        }
+    };
 
     /**
      * The panel: the rows (or Pencarian terakhir) in the part that scrolls, then the chips, which stay in view under it.
@@ -112,11 +128,12 @@ final class DrawerSearch extends Ui {
         rows=vertical();rows.setBackground(rounded(card(),R_MD));rows.setPadding(dp(SPACE_XS),dp(SPACE_XS),dp(SPACE_XS),dp(SPACE_XS));rows.setVisibility(View.GONE);
         body.addView(rows,lp(MATCH,WRAP));
         recentBox=vertical();
-        LinearLayout head=sectionHeader("Pencarian terakhir","Hapus",this::clearFromPanel);head.getChildAt(1).setContentDescription("Hapus riwayat pencarian");
-        recentBox.addView(head,lp(MATCH,WRAP));
+        recentHead=sectionHeader("Pencarian terakhir","Hapus",this::clearFromPanel);
+        View hapus=recentHead.getChildAt(1);hapus.setContentDescription("Hapus riwayat pencarian");hapus.setOnFocusChangeListener(searchFocus);
+        recentBox.addView(recentHead,lp(MATCH,WRAP));
         recentChips=horizontal();
-        HorizontalScrollView strip=new HorizontalScrollView(activity);strip.setHorizontalScrollBarEnabled(false);strip.addView(recentChips,new FrameLayout.LayoutParams(WRAP,WRAP));
-        recentBox.addView(strip,lp(MATCH,WRAP));
+        recentStrip=new HorizontalScrollView(activity);recentStrip.setHorizontalScrollBarEnabled(false);recentStrip.addView(recentChips,new FrameLayout.LayoutParams(WRAP,WRAP));
+        recentBox.addView(recentStrip,lp(MATCH,WRAP));
         recentBox.setVisibility(View.GONE);
         body.addView(recentBox,lp(MATCH,WRAP));
         Rows s=new Rows(activity);s.setVerticalScrollBarEnabled(false);s.addView(body,new FrameLayout.LayoutParams(MATCH,WRAP));s.setVisibility(View.GONE);
@@ -134,25 +151,32 @@ final class DrawerSearch extends Ui {
     }
     /** The Drawer was dropped (MainActivity.invalidateDrawer): its panel goes with it. */
     void invalidate(){
-        panel=null;scroll=null;rows=null;recentBox=null;recentChips=null;actions=null;web=null;play=null;
-        shown="";recentShown=Collections.emptyList();shortcuts.clear();settings.clear();shortcutRows.clear();active=false;
+        panel=null;scroll=null;rows=null;recentBox=null;recentHead=null;recentStrip=null;recentChips=null;actions=null;web=null;play=null;
+        shown="";recentShown=Collections.emptyList();shortcuts.clear();settings.clear();shortcutRows.clear();active=false;pending=null;announced=null;
+        activity.mainHandler.removeCallbacks(focusUpdate);activity.mainHandler.removeCallbacks(speak);
     }
-    /** The Drawer shows (not a prebuild): the panel follows the field. */
+    /** The Drawer shows (not a prebuild): the panel follows the field; icons left waiting by a pause are drawn. */
     void shown(){
         if(activity.prebuilding)return;
         update();
+        activity.shortcuts.resumeIcons();
     }
-    /** onResume: a search still showing starts again, so what changed meanwhile loads. */
-    void resumed(){if(panel!=null&&activity.drawer&&!activity.settingsOpen){active=false;update();}}
+    /** onResume: a search still showing starts again (what changed meanwhile loads), and waiting icons are drawn. */
+    void resumed(){
+        if(panel!=null&&activity.drawer&&!activity.settingsOpen){active=false;update();}
+        activity.shortcuts.resumeIcons();
+    }
+    /** The field's focus changed: the panel follows once the focus has moved, so focus going to a recent chip keeps it. */
+    void focusChanged(){activity.mainHandler.removeCallbacks(focusUpdate);activity.mainHandler.post(focusUpdate);}
     /**
-     * Whether the Drawer's search is in use: the Drawer shows with its search bar, and the field has the focus or holds
-     * a query. Shortcut loads and reloads and the chips' check happen only then; the idle Drawer, Home and Settings start
-     * none of them.
+     * Whether the Drawer's search is in use: the Drawer shows with its search bar, and the field (or a view in the panel)
+     * has the focus or the field holds a query. Shortcut loads and reloads, the chips' check and TalkBack's summary happen
+     * only then; the idle Drawer, Home and Settings start none of them.
      */
     boolean searching(){
         Panel p=panel;EditText field=activity.search;
         if(p==null||field==null||activity.searchShell==null||activity.searchShell.getVisibility()!=View.VISIBLE||!showing())return false;
-        return field.hasFocus()||!new SearchIndex.Query(activity.lastQuery).empty();
+        return field.hasFocus()||p.hasFocus()||!new SearchIndex.Query(activity.lastQuery).empty();
     }
     private boolean showing(){return activity.drawer&&!activity.settingsOpen&&!activity.prebuilding&&activity.visible&&!activity.isDestroyed();}
     /** Shortcuts were loaded or dropped. */
@@ -174,7 +198,7 @@ final class DrawerSearch extends Ui {
 
     /**
      * Shows what the field and the query call for; true when shortcut or settings rows show. DrawerScreen.applyFilter calls
-     * it for every query, after the apps are ranked, and the field's focus listener when the focus changes.
+     * it for every query, after the apps are ranked, and focus changes after the focus has moved.
      */
     boolean update(){
         shortcuts.clear();settings.clear();
@@ -182,10 +206,11 @@ final class DrawerSearch extends Ui {
         if(p==null||rows==null){setActive(false);return false;}
         boolean bar=field!=null&&activity.searchShell!=null&&activity.searchShell.getVisibility()==View.VISIBLE;
         SearchIndex.Query query=new SearchIndex.Query(activity.lastQuery);
-        boolean focused=bar&&field.hasFocus();
+        // A keyboard's focus on a recent chip or Hapus still belongs to the search.
+        boolean focused=bar&&(field.hasFocus()||p.hasFocus());
         setActive(bar&&showing()&&(focused||!query.empty()));
-        if(!bar){hide(p);return false;}
-        boolean before=p.getVisibility()==View.VISIBLE,any=false;
+        if(!bar){hide(p);announce(null);return false;}
+        boolean before=p.getVisibility()==View.VISIBLE,any=false;String summary=null;
         if(query.empty()){
             // An empty query in a focused field: Pencarian terakhir, if there is any.
             boolean recent=focused&&showRecent();
@@ -210,9 +235,11 @@ final class DrawerSearch extends Ui {
                 if(params.topMargin!=margin){params.topMargin=margin;actions.setLayoutParams(params);}
             }
             show(rows,any);show(scroll,any);show(actions,chips);show(p,any||chips);
+            if(active)summary=SearchResults.announcement(Calculator.evaluate(activity.lastQuery),activity.filtered.size(),shortcuts.size(),settings.size());
         }
-        // The panel shows again: a check of the chips that failed is tried again.
-        if(active&&!before&&p.getVisibility()==View.VISIBLE)checkActions();
+        // The panel shows again: a check of the chips that failed is tried again, and icons its rows wait for are drawn.
+        if(active&&!before&&p.getVisibility()==View.VISIBLE){checkActions();activity.shortcuts.resumeIcons();}
+        announce(summary);
         return any;
     }
     /** A search starts: SettingsScreen's ON_ bits are read again when needed, the shortcuts load if they have to, the chips are checked. */
@@ -231,19 +258,45 @@ final class DrawerSearch extends Ui {
         if(!recent.equals(recentShown)){recentShown=recent;fillRecent(recent);}
         return true;
     }
-    /** A tap fills the query in; a long press removes that search (Ui.longPress, so Getaran sentuh covers it). */
+    /**
+     * A tap fills the query in; a long press removes that search (Ui.longPress, so Getaran sentuh covers it). The chips
+     * take a keyboard's or D-pad's focus; a touch leaves the focus in the field.
+     */
     private void fillRecent(List<String> recent){
         recentChips.removeAllViews();
         for(int i=0;i<recent.size();i++){
             final String entry=recent.get(i);
             TextView chip=chip(entry,R.drawable.ic_clock,()->fill(entry));chip.setContentDescription(SearchResults.historyDescription(entry));
-            longPress(chip,v->{forget(entry);return true;});
+            chip.setAccessibilityDelegate(REMOVABLE);chip.setOnFocusChangeListener(searchFocus);
+            longPress(chip,v->{forget(entry,v);return true;});
             LinearLayout.LayoutParams params=lp(WRAP,WRAP);if(i<recent.size()-1)params.rightMargin=dp(SPACE_S);recentChips.addView(chip,params);
         }
     }
-    private void fill(String entry){EditText field=activity.search;if(field==null)return;field.setText(entry);field.setSelection(field.length());}
-    private void forget(String entry){if(history.remove(entry))save();update();}
-    private void clearFromPanel(){if(history.clear())save();update();toast("Riwayat pencarian dihapus");}
+    /** Fills the query in; a keyboard's focus on the chip goes back to the field. */
+    private void fill(String entry){
+        EditText field=activity.search;if(field==null)return;
+        if(!field.hasFocus())field.requestFocus();
+        field.setText(entry);field.setSelection(field.length());
+    }
+    private void forget(String entry,View chip){
+        boolean keyboard=chip.isFocused();
+        if(history.remove(entry))save();
+        update();
+        // The chip is gone: a keyboard's focus goes to the first chip left, else back to the field.
+        if(keyboard)focusRecent();
+    }
+    private void clearFromPanel(){
+        View hapus=recentHead==null?null:recentHead.getChildAt(1);boolean keyboard=hapus!=null&&hapus.isFocused();
+        if(history.clear())save();
+        update();toast("Riwayat pencarian dihapus");
+        // Pencarian terakhir is gone: a keyboard's focus goes back to the field.
+        if(keyboard)focusRecent();
+    }
+    /** A keyboard's focus after a recent chip or Hapus went: the first recent chip, else the field. */
+    private void focusRecent(){
+        View next=recentChips!=null&&recentChips.getChildCount()>0&&recentStrip.getVisibility()==View.VISIBLE&&recentBox.getVisibility()==View.VISIBLE?recentChips.getChildAt(0):activity.search;
+        if(next!=null)next.requestFocus();
+    }
     /** Reads search_history; a broken or mistyped pref is an empty history. */
     void loadHistory(){
         String text;try{text=activity.prefs.getString(SearchHistory.PREF,null);}catch(ClassCastException wrongType){text=null;}
@@ -371,4 +424,37 @@ final class DrawerSearch extends Ui {
         try{return pm.resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY)!=null?FOUND:NONE;}catch(RuntimeException e){return FAILED;}
     }
 
+    /**
+     * TalkBack's summary of the results (SearchResults.announcement) once they have not changed for ANNOUNCE_MS, through
+     * a polite live region: typing is never interrupted. null ends it: no query, or the search is not in use.
+     */
+    private void announce(String summary){
+        activity.mainHandler.removeCallbacks(speak);
+        if(summary!=null&&!accessibility())summary=null;
+        pending=summary;
+        if(summary==null){quiet();return;}
+        if(!summary.equals(announced))activity.mainHandler.postDelayed(speak,ANNOUNCE_MS);
+    }
+    /** An accessibility service such as TalkBack is on: only then the summary is worth preparing. */
+    private boolean accessibility(){
+        android.view.accessibility.AccessibilityManager a11y=(android.view.accessibility.AccessibilityManager)activity.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        return a11y!=null&&a11y.isEnabled();
+    }
+    /**
+     * The 8 dp gap above the search bar carries the summary while a search shows: a polite live region with the summary
+     * as its description, so the layout does not change and TalkBack reads it just before the field.
+     */
+    private void speak(){
+        String summary=pending;View gap=activity.searchGap;pending=null;
+        if(summary==null||gap==null||!searching())return;
+        announced=summary;
+        if(gap.getAccessibilityLiveRegion()!=View.ACCESSIBILITY_LIVE_REGION_POLITE){gap.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);gap.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);}
+        gap.setContentDescription(summary);
+    }
+    /** The gap is a plain gap again, outside TalkBack's view. */
+    private void quiet(){
+        announced=null;View gap=activity.searchGap;
+        if(gap==null||gap.getAccessibilityLiveRegion()==View.ACCESSIBILITY_LIVE_REGION_NONE)return;
+        gap.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);gap.setContentDescription(null);gap.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+    }
 }

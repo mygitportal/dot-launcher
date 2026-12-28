@@ -105,8 +105,8 @@ final class DrawerScreen extends Ui {
         SearchBox box=searchBox("Cari aplikasi");activity.searchShell=box.shell;activity.search=box.field;activity.screen.addView(activity.searchShell,lp(MATCH,52));
 
         activity.search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){activity.tabPositions.clear();applyFilter(s.toString());if(activity.grid!=null)activity.grid.setSelection(0);}public void afterTextChanged(Editable e){}});
-        // Focus alone shows Pencarian terakhir; the search key opens the first app, shortcut or setting (DrawerSearch.enter).
-        activity.search.setOnFocusChangeListener((v,focused)->activity.drawerSearch.update());
+        // Focus alone shows Pencarian terakhir, once the focus has moved; the search key opens the first app, shortcut or setting (DrawerSearch.enter).
+        activity.search.setOnFocusChangeListener((v,focused)->activity.drawerSearch.focusChanged());
         activity.search.setOnEditorActionListener((v,id,event)->activity.drawerSearch.enter(event));
         activity.lastQuery=restoreQuery;setFilter(restoreFilter);
         if(!restoreQuery.isEmpty())activity.search.setText(restoreQuery);

@@ -20,7 +20,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.RejectedExecutionException;
 
@@ -69,6 +71,8 @@ final class ShortcutCache extends Ui {
     private static final int ICON_BYTES=2*MainActivity.MIB;
     /** How long a change waits for more changes before the reload, as package changes wait before an app scan. */
     private static final long CHANGE_DELAY_MS=350;
+    /** How long a draw the full icon threads refused waits before it is asked again, as app icons wait. */
+    private static final long ICON_RETRY_MS=180;
 
     private List<Entry> entries=Collections.emptyList();
     /**
@@ -83,12 +87,22 @@ final class ShortcutCache extends Ui {
     /** The entries and the app scan (MainActivity.lastAppScan) appKey was last bound to. */
     private List<Entry> boundEntries;private long boundScan=-1;
     private final Runnable reload=()->{if(searching())load();};
+    private final Runnable retryIcons=this::resumeIcons;
     private final android.util.LruCache<String,Bitmap> icons=new android.util.LruCache<String,Bitmap>(ICON_BYTES){
         @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
     };
-    /** The view each icon goes to, the latest one bound to it; the icons being drawn; the shortcuts without an icon. */
-    private final HashMap<String,WeakReference<ImageView>> waiting=new HashMap<>();
-    private final HashSet<String> drawing=new HashSet<>(),noIcon=new HashSet<>();
+    /** A view that waits for an icon (the latest bound to it) and the shortcut it shows. */
+    private static final class Pending {
+        final WeakReference<ImageView> view;final Entry entry;
+        Pending(ImageView view,Entry entry){this.view=new WeakReference<>(view);this.entry=entry;}
+    }
+    /**
+     * The views waiting for their icon, until it shows: a placeholder bound while Dot was paused, a draw skipped because
+     * Dot paused or refused by the full icon threads, or a draw that failed, which the next load tries again.
+     */
+    private final HashMap<String,Pending> waiting=new HashMap<>();
+    /** The icons being drawn; the shortcuts that have no icon; those whose draw failed, until the next load. */
+    private final HashSet<String> drawing=new HashSet<>(),noIcon=new HashSet<>(),failed=new HashSet<>();
     /** A profile locked, unlocked, paused or resumed: its shortcuts appear, go or cannot start, so the set is stale. */
     private final BroadcastReceiver profiles=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){if(!activity.isDestroyed()&&!activity.startupFailed)changed();}
@@ -194,9 +208,12 @@ final class ShortcutCache extends Ui {
             entries=ok?Collections.unmodifiableList(list):Collections.<Entry>emptyList();loaded=ok;boundEntries=null;
             // Tried again at the next search, not now: a profile that keeps failing must not reload in a loop.
             if(ok&&!complete)stale=true;
+            // A new load draws again the icons whose draw failed.
+            if(ok)failed.clear();
         }
         if(dirty&&loaded&&searching()){activity.mainHandler.removeCallbacks(reload);activity.mainHandler.postDelayed(reload,CHANGE_DELAY_MS);}
         activity.drawerSearch.shortcutsChanged();
+        if(ok&&!cancelled)resumeIcons();
     }
     /** Listens for profiles being locked or unlocked while shortcuts are loaded; the profile broadcasts come from the system. */
     private void listen(){
@@ -221,25 +238,35 @@ final class ShortcutCache extends Ui {
     void bindIcon(ImageView view,Entry e){
         final String key=e.iconKey;view.setTag(key);
         if(noIcon.contains(key)){glyph(view);return;}
-        view.setImageTintList(null);
         Bitmap hit=icons.get(key);
-        if(hit!=null){view.setImageBitmap(hit);return;}
-        view.setImageDrawable(rounded(panel(),R_SM));
-        waiting.put(key,new WeakReference<>(view));
-        if(drawing.contains(key)||!activity.visible)return;
+        if(hit!=null){view.setImageTintList(null);view.setImageBitmap(hit);return;}
+        waiting.put(key,new Pending(view,e));
+        // A failed draw shows the bolt until the next load tries it again.
+        if(failed.contains(key)){glyph(view);return;}
+        view.setImageTintList(null);view.setImageDrawable(rounded(panel(),R_SM));
+        draw(key);
+    }
+    /** Draws the icon a view waits for, on the icon threads, while Dot is visible. */
+    private void draw(final String key){
+        Pending pending=waiting.get(key);
+        if(pending==null||drawing.contains(key)||!activity.visible)return;
         final LauncherApps service=activity.launcherApps();if(service==null)return;
+        final Entry e=pending.entry;
         final int size=dp(ICON_DP),density=activity.getResources().getDisplayMetrics().densityDpi,epoch=activity.workEpoch;
         drawing.add(key);
         try{activity.iconLoader.execute(()->{
-            Bitmap bitmap=null;boolean drawn=BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch);
+            Bitmap bitmap=null;boolean drawn=BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch),threw=false;
             if(drawn)try{
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                 Drawable d=e.primary?service.getShortcutIconDrawable(e.info,density):service.getShortcutBadgedIconDrawable(e.info,density);
                 if(d!=null)bitmap=draw(d,size);
-            }catch(RuntimeException unavailable){bitmap=null;}
-            final Bitmap result=bitmap;final boolean done=drawn;
-            activity.runOnUiThread(()->iconDone(key,result,done));
-        });}catch(RejectedExecutionException full){drawing.remove(key);}
+            }catch(RuntimeException unavailable){threw=true;}
+            final Bitmap result=bitmap;final boolean done=drawn,failure=threw;
+            activity.runOnUiThread(()->iconDone(key,result,done,failure));
+        });}catch(RejectedExecutionException full){
+            drawing.remove(key);
+            activity.mainHandler.removeCallbacks(retryIcons);if(activity.visible)activity.mainHandler.postDelayed(retryIcons,ICON_RETRY_MS);
+        }
     }
     private static Bitmap draw(Drawable d,int size){
         Bitmap bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);
@@ -247,14 +274,33 @@ final class ShortcutCache extends Ui {
         int dw=Math.round(w*scale),dh=Math.round(h*scale);d.setBounds((size-dw)/2,(size-dh)/2,(size+dw)/2,(size+dh)/2);d.draw(canvas);
         return bitmap;
     }
-    /** drawn false: skipped because Dot went away; the view keeps its placeholder and the next binding asks again. */
-    private void iconDone(String key,Bitmap bitmap,boolean drawn){
+    /**
+     * drawn false: skipped because Dot went away; the view keeps its placeholder and waits for resumeIcons. threw: the draw
+     * failed (a profile paused meanwhile): the bolt shows and the next load tries again. A null drawable has no icon.
+     */
+    private void iconDone(String key,Bitmap bitmap,boolean drawn,boolean threw){
         drawing.remove(key);
         if(activity.isDestroyed()||!drawn)return;
-        if(bitmap!=null)icons.put(key,bitmap);else noIcon.add(key);
-        WeakReference<ImageView> ref=waiting.remove(key);ImageView view=ref==null?null:ref.get();
-        if(view==null||!key.equals(view.getTag()))return;
-        if(bitmap!=null)view.setImageBitmap(bitmap);else glyph(view);
+        if(threw)failed.add(key);else if(bitmap!=null)icons.put(key,bitmap);else noIcon.add(key);
+        Pending pending=threw?waiting.get(key):waiting.remove(key);ImageView view=pending==null?null:pending.view.get();
+        if(view==null||!key.equals(view.getTag())){if(threw)waiting.remove(key);return;}
+        if(bitmap!=null){view.setImageTintList(null);view.setImageBitmap(bitmap);}else glyph(view);
+    }
+    /**
+     * Draws the icons still waiting, for views still showing their shortcut: after a pause (onResume, as the grid's icons
+     * are), when the Drawer shows again, after a load and a moment after the icon threads were full.
+     */
+    void resumeIcons(){
+        activity.mainHandler.removeCallbacks(retryIcons);
+        if(!activity.visible||waiting.isEmpty())return;
+        ArrayList<String> ready=new ArrayList<>();
+        for(Iterator<Map.Entry<String,Pending>> it=waiting.entrySet().iterator();it.hasNext();){
+            Map.Entry<String,Pending> w=it.next();ImageView view=w.getValue().view.get();String key=w.getKey();
+            if(view==null||!key.equals(view.getTag())){it.remove();continue;}
+            // Only rows on screen: a GONE panel's rows stay attached, and an idle Drawer draws nothing.
+            if(view.isShown()&&!failed.contains(key)&&!drawing.contains(key))ready.add(key);
+        }
+        for(String key:ready)draw(key);
     }
     /** A shortcut without an icon shows the bolt the app sheet uses for shortcuts. */
     private void glyph(ImageView view){view.setImageResource(R.drawable.ic_bolt);view.setImageTintList(ColorStateList.valueOf(secondary()));}
@@ -264,6 +310,7 @@ final class ShortcutCache extends Ui {
     /** Drops the shortcuts and their icons: Dot is not the default launcher now, or the activity ends. */
     void release(){
         generation++;loading=false;loaded=false;dirty=false;stale=false;entries=Collections.emptyList();boundEntries=null;
-        activity.mainHandler.removeCallbacks(reload);icons.evictAll();waiting.clear();drawing.clear();noIcon.clear();unlisten();
+        activity.mainHandler.removeCallbacks(reload);activity.mainHandler.removeCallbacks(retryIcons);
+        icons.evictAll();waiting.clear();drawing.clear();noIcon.clear();failed.clear();unlisten();
     }
 }
