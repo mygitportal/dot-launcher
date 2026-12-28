@@ -84,6 +84,8 @@ public class MainActivity extends Activity {
     int homeLayout=HomeGridScreen.GRID;
     boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
     boolean showClock=true,drawerLabels=true,recordHistory=true;int savedClockStyle=-1;
+    /** Simpan riwayat pencarian (pref record_searches): the Drawer search records queries that led to an action. */
+    boolean recordSearches=true;
     int drawerIconMode=LauncherOptions.NORMAL;
     int drawerAccess=DrawerAccess.BOTH;
     int themeMode=LauncherPalette.MIDNIGHT,tabDirection;
@@ -157,6 +159,7 @@ public class MainActivity extends Activity {
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
         prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);
         showClock=prefs.getBoolean("show_clock",true);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
+        recordSearches=prefs.getBoolean("record_searches",true);drawerSearch.loadHistory();
         ActivityManager am=getSystemService(ActivityManager.class);
         if(am!=null){cacheLimit=am.isLowRamDevice()?8*MIB:Math.max(8*MIB,Math.min(32*MIB,(int)Math.min(32L*MIB,(long)am.getMemoryClass()*MIB/8)));iconCache.resize(cacheLimit);}
         iconLoader.allowCoreThreadTimeOut(true);

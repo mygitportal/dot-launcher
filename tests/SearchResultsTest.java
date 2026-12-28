@@ -106,6 +106,13 @@ public final class SearchResultsTest {
             for(SettingsIndex.Entry e:quick)check(e.available(on),q+": only rows shown now: "+e.label);
         }
         check(labels(SettingsIndex.quick("wallpaper",2,SettingsIndex.ON_KLASIK)).equals(list("Latar","Parallax latar")),"wallpaper on Klasik without a photo: "+labels(SettingsIndex.quick("wallpaper",2,SettingsIndex.ON_KLASIK)));
+        // The new switch is found the way the chips name it, in Settings and in the Drawer.
+        SettingsIndex.Entry searches=entry(4,"Simpan riwayat pencarian");
+        check(searches.kind==SettingsIndex.SWITCH&&searches.path().equals("Aplikasi & data › Data lokal")&&searches.note==null,"Simpan riwayat pencarian: a DATA LOKAL switch on every look");
+        for(String q:new String[]{"riwayat pencarian","pencarian terakhir","simpan riwayat","search history"}){
+            check(SettingsIndex.search(q,1).get(0)==searches,q+" finds the switch first in Settings: "+labels(SettingsIndex.search(q,3)));
+            check(SettingsIndex.quick(q,SearchResults.SETTINGS,SettingsIndex.ON_KLASIK).get(0)==searches,q+" finds it first in the Drawer");
+        }
 
         // The panel's order: shortcuts, then settings, then the chips; the search key follows it and never searches the web.
         check(SearchResults.enter("",3,1,1)==SearchResults.ENTER_HIDE&&SearchResults.enter("   ",3,1,1)==SearchResults.ENTER_HIDE&&SearchResults.enter(null,3,1,1)==SearchResults.ENTER_HIDE,"no query: the keyboard goes");

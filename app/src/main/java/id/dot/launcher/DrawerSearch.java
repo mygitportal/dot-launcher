@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.*;
 import java.util.ArrayList;
@@ -20,16 +21,21 @@ import java.util.concurrent.RejectedExecutionException;
 
 /**
  * The Drawer's results panel, between the app grid and the search bar. For a query it shows app shortcuts, Dot settings
- * and the Cari di web and Play Store chips, in that order. It is GONE without a query and whenever it has nothing to
- * show, so the idle Drawer looks as before. SearchResults decides what shows; ShortcutCache holds the shortcuts.
- * Dot itself sends nothing anywhere: a query leaves the phone only through a chip the user taps.
+ * and the Cari di web and Play Store chips, in that order; for an empty query in a focused field, Pencarian terakhir.
+ * It is GONE otherwise and whenever it has nothing to show, so the idle Drawer looks as before. SearchResults decides
+ * what shows, ShortcutCache holds the shortcuts and SearchHistory the queries. Dot itself sends nothing anywhere: a
+ * query leaves the phone only through a chip the user taps.
  */
 final class DrawerSearch extends Ui {
     DrawerSearch(MainActivity activity){super(activity);}
     /** The most the panel takes of the space between the Drawer's header and its search bar. */
     static final float CAP=.4f;
 
-    private Panel panel;private LinearLayout rows;private HorizontalScrollView actions;private TextView web,play;
+    /** The recent searches (pref search_history), read at the activity's start. */
+    final SearchHistory history=new SearchHistory();
+    private Panel panel;private LinearLayout rows,recentBox,recentChips;private HorizontalScrollView actions;private TextView web,play;
+    /** The chips Pencarian terakhir shows now. */
+    private List<String> recentShown=Collections.emptyList();
     /** What the rows show now (keys and labels), so a keystroke that keeps the same results rebuilds nothing. */
     private String shown="";
     /** The shortcut and settings rows shown, in order; the search key opens the first. */
@@ -70,12 +76,19 @@ final class DrawerSearch extends Ui {
         LinearLayout.LayoutParams first=lp(WRAP,WRAP);first.rightMargin=dp(SPACE_S);chips.addView(web,first);chips.addView(play,lp(WRAP,WRAP));
         actions=new HorizontalScrollView(activity);actions.setHorizontalScrollBarEnabled(false);actions.addView(chips,new FrameLayout.LayoutParams(WRAP,WRAP));actions.setVisibility(View.GONE);
         body.addView(actions,lp(MATCH,WRAP));
+        recentBox=vertical();
+        LinearLayout head=sectionHeader("Pencarian terakhir","Hapus",this::clearFromPanel);head.getChildAt(1).setContentDescription("Hapus riwayat pencarian");
+        recentBox.addView(head,lp(MATCH,WRAP));
+        recentChips=horizontal();
+        HorizontalScrollView strip=new HorizontalScrollView(activity);strip.setHorizontalScrollBarEnabled(false);strip.addView(recentChips,new FrameLayout.LayoutParams(WRAP,WRAP));
+        recentBox.addView(strip,lp(MATCH,WRAP));recentBox.setVisibility(View.GONE);
+        body.addView(recentBox,lp(MATCH,WRAP));
         p.addView(body,new FrameLayout.LayoutParams(MATCH,WRAP));
         LinearLayout.LayoutParams params=lp(MATCH,WRAP);params.topMargin=dp(SPACE_XS);activity.screen.addView(p,params);
         panel=p;
     }
     /** The Drawer was dropped (MainActivity.invalidateDrawer): its panel goes with it. */
-    void invalidate(){panel=null;rows=null;actions=null;web=null;play=null;shown="";shortcuts.clear();settings.clear();shortcutRows.clear();}
+    void invalidate(){panel=null;rows=null;recentBox=null;recentChips=null;actions=null;web=null;play=null;shown="";recentShown=Collections.emptyList();shortcuts.clear();settings.clear();shortcutRows.clear();}
     /** The Drawer shows (not a prebuild): shortcuts load if they have to, the chips are checked once, the panel follows. */
     void shown(){
         if(activity.prebuilding)return;
@@ -92,8 +105,8 @@ final class DrawerSearch extends Ui {
     private void refresh(){if(activity.drawer&&!activity.settingsOpen&&panel!=null&&!activity.isDestroyed())activity.drawerScreen.applyFilter(activity.lastQuery);}
 
     /**
-     * Shows what the query calls for; true when shortcut or settings rows show. DrawerScreen.applyFilter calls it for every
-     * query, after the apps are ranked.
+     * Shows what the field and the query call for; true when shortcut or settings rows show. DrawerScreen.applyFilter calls
+     * it for every query, after the apps are ranked, and the field's focus listener when the focus changes.
      */
     boolean update(){
         shortcuts.clear();settings.clear();
@@ -101,7 +114,14 @@ final class DrawerSearch extends Ui {
         if(p==null||rows==null)return false;
         boolean bar=field!=null&&activity.searchShell!=null&&activity.searchShell.getVisibility()==View.VISIBLE;
         SearchIndex.Query query=new SearchIndex.Query(activity.lastQuery);
-        if(!bar||query.empty()){hide(p);return false;}
+        if(!bar){hide(p);return false;}
+        if(query.empty()){
+            // An empty query in a focused field: Pencarian terakhir, if there is any.
+            boolean recent=field.hasFocus()&&showRecent();
+            show(rows,false);show(actions,false);show(recentBox,recent);show(p,recent);
+            return false;
+        }
+        show(recentBox,false);
         App top=activity.filtered.isEmpty()?null:activity.filtered.get(0);
         List<ShortcutCache.Entry> found=SearchResults.shortcuts(query,activity.shortcuts.entries(),activity.hidden,new ArrayList<>(activity.recent),top==null?null:top.key(),top==null?-1:top.searchable.score(query));
         List<SettingsIndex.Entry> matched=settingsFor(activity.lastQuery);
@@ -121,6 +141,52 @@ final class DrawerSearch extends Ui {
         }
         show(rows,any);show(actions,chips);show(p,any||chips);
         return any;
+    }
+    /** Pencarian terakhir's chips, newest first, while recording is on; false when there is none. */
+    private boolean showRecent(){
+        if(!activity.recordSearches||history.isEmpty())return false;
+        List<String> recent=history.recent(SearchHistory.SHOWN);
+        if(!recent.equals(recentShown)){recentShown=recent;fillRecent(recent);}
+        return true;
+    }
+    /** A tap fills the query in; a long press removes that search (Ui.longPress, so Getaran sentuh covers it). */
+    private void fillRecent(List<String> recent){
+        recentChips.removeAllViews();
+        for(int i=0;i<recent.size();i++){
+            final String entry=recent.get(i);
+            TextView chip=chip(entry,R.drawable.ic_clock,()->fill(entry));chip.setContentDescription(SearchResults.historyDescription(entry));
+            longPress(chip,v->{forget(entry);return true;});
+            LinearLayout.LayoutParams params=lp(WRAP,WRAP);if(i<recent.size()-1)params.rightMargin=dp(SPACE_S);recentChips.addView(chip,params);
+        }
+    }
+    private void fill(String entry){EditText field=activity.search;if(field==null)return;field.setText(entry);field.setSelection(field.length());}
+    private void forget(String entry){if(history.remove(entry))save();update();}
+    private void clearFromPanel(){if(history.clear())save();update();toast("Riwayat pencarian dihapus");}
+    /** Reads search_history; a broken or mistyped pref is an empty history. */
+    void loadHistory(){
+        String text;try{text=activity.prefs.getString(SearchHistory.PREF,null);}catch(ClassCastException wrongType){text=null;}
+        history.load(text);
+    }
+    /**
+     * The query led to an action from the search (an app or folder opened, a shortcut, a settings result, a chip): it is
+     * recorded, unless Simpan riwayat pencarian is off. Typing and a calculator copy record nothing.
+     */
+    void record(){if(activity.recordSearches&&history.record(activity.lastQuery))save();}
+    private void save(){activity.prefs.edit().putString(SearchHistory.PREF,history.format()).apply();}
+    /**
+     * The keyboard's search key: the first app, else the first shortcut, else the first setting shown; else the keyboard
+     * goes. Never a web search.
+     */
+    boolean enter(KeyEvent event){
+        // A hardware Enter calls the listener on its down and on its up: one action.
+        if(event!=null&&event.getAction()!=KeyEvent.ACTION_DOWN)return true;
+        switch(SearchResults.enter(activity.lastQuery,activity.filtered.size(),shortcuts.size(),settings.size())){
+            case SearchResults.ENTER_APP:record();activity.launch(activity.filtered.get(0));break;
+            case SearchResults.ENTER_SHORTCUT:startShortcut(shortcuts.get(0),shortcutRows.isEmpty()?null:shortcutRows.get(0));break;
+            case SearchResults.ENTER_SETTING:openSetting(settings.get(0));break;
+            default:hideKeyboard();
+        }
+        return true;
     }
     private static void show(View v,boolean visible){int want=visible?View.VISIBLE:View.GONE;if(v.getVisibility()!=want)v.setVisibility(want);}
     private static void hide(View v){show(v,false);}
@@ -173,7 +239,7 @@ final class DrawerSearch extends Ui {
     /** Starts a shortcut in its own profile, from the row's place on the screen; a failure reloads the shortcuts. */
     private void startShortcut(ShortcutCache.Entry e,View row){
         if(!activity.launchStats.allow(e.key,SystemClock.uptimeMillis()))return;
-        hideKeyboard();
+        record();hideKeyboard();
         Rect bounds=null;
         if(row!=null&&row.isAttachedToWindow()){Rect r=new Rect();if(row.getGlobalVisibleRect(r)&&!r.isEmpty())bounds=r;}
         try{
@@ -184,12 +250,12 @@ final class DrawerSearch extends Ui {
         }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Shortcut start failed",ex);toast("Shortcut tidak bisa dibuka.");activity.shortcuts.changed();}
     }
     /** Opens the result's Settings page and outlines its row; Back from there comes back to the Drawer. */
-    private void openSetting(SettingsIndex.Entry s){activity.settingsScreen.openFromDrawer(s);}
+    private void openSetting(SettingsIndex.Entry s){record();activity.settingsScreen.openFromDrawer(s);}
     private void searchWeb(){String text=SearchResults.searchText(activity.lastQuery);if(!text.isEmpty())start("web:"+text,webIntent(text),"Pencarian web tidak tersedia.");}
     private void searchPlay(){String text=SearchResults.searchText(activity.lastQuery);if(!text.isEmpty())start("play:"+text,playIntent(text),"Play Store tidak tersedia.");}
     private void start(String key,Intent intent,String failure){
         if(!activity.launchStats.allow(key,SystemClock.uptimeMillis()))return;
-        hideKeyboard();
+        record();hideKeyboard();
         try{activity.startActivity(intent);activity.returnHomeOnResume=activity.drawer;}
         catch(RuntimeException e){toast(failure);packagesChanged();checkActions();}
     }

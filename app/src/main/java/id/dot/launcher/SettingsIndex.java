@@ -325,6 +325,7 @@ final class SettingsIndex {
         t.add(ROW,"Pulihkan backup","restore, impor, import, kembalikan pengaturan, file backup");
         t.card("DATA LOKAL","Data lokal","privasi, privacy, penyimpanan, offline");
         t.add(SWITCH,"Catat aplikasi yang dibuka","riwayat, history, recent, catat riwayat");
+        t.add(SWITCH,"Simpan riwayat pencarian","pencarian terakhir, search history, histori, recent searches");
         t.add(ROW,"Bersihkan cache ikon","clear cache, bangun ulang ikon, ikon rusak");
         t.add(ROW,"Reset favorit","favorites, atur ulang favorit, favorit awal");
         t.add(ROW,"Hapus riwayat","history, clear history, recent, bersihkan riwayat");

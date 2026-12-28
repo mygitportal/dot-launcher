@@ -35,7 +35,8 @@ public final class DrawerSearchTest {
         check(ordered(build,"activity.screen.addView(activity.drawerPage,","activity.drawerSearch.build(top);","activity.searchGap=new View(activity);","activity.screen.addView(activity.searchShell,"),"the panel sits between the grid and the search bar");
         check(method(panel,"void build(View header){").contains("p.setVisibility(View.GONE);"),"the panel starts GONE: the idle Drawer is unchanged");
         String update=method(panel,"boolean update(){");
-        check(update.contains("if(!bar||")&&update.contains("hide(p);return false;"),"no search bar, no panel");
+        check(update.contains("if(!bar){hide(p);return false;}"),"no search bar, no panel");
+        check(update.contains("boolean recent=field.hasFocus()&&showRecent();")&&update.contains("show(p,recent);"),"an empty query shows Pencarian terakhir only in a focused field");
         check(update.contains("show(p,any||chips);"),"an empty panel stays GONE");
         check(method(drawer,"void applyFilter(String q){").contains("boolean otherResults=activity.drawerSearch.update();"),"every query updates the panel");
         check(build.contains("if(!activity.prebuilding)activity.drawerSearch.shown();")&&method(panel,"void shown(){").contains("if(activity.prebuilding)return;"),"a prebuilt Drawer loads nothing");
@@ -76,6 +77,31 @@ public final class DrawerSearchTest {
                 for(String api:new String[]{"java.net.","HttpURLConnection","Socket(","WebView","okhttp"})check(!code.contains(api),path.getFileName()+": no network API "+api);
             }
         }
+
+        // Search history: recorded only for an action from the search, never while typing or for a calculator copy.
+        String record=method(panel,"void record(){");
+        check(record.contains("if(activity.recordSearches&&history.record(activity.lastQuery))save();"),"recorded while Simpan riwayat pencarian is on");
+        check(method(panel,"private void startShortcut(ShortcutCache.Entry e,View row){").contains("record();")&&method(panel,"private void openSetting(SettingsIndex.Entry s){").contains("record();")
+            &&method(panel,"private void start(String key,Intent intent,String failure){").contains("record();"),"a shortcut, a settings result and the chips record the query");
+        String clicks=build.substring(build.indexOf("activity.grid.setOnItemClickListener("),build.indexOf("activity.grid.setHapticFeedbackEnabled(false);"));
+        check(clicks.contains("{activity.drawerSearch.record();activity.folderSheets.openDrawerFolder(")&&clicks.contains("{activity.drawerSearch.record();activity.launch(activity.filtered.get(i),view);}"),"an app launch or a folder opened from the grid records it");
+        String watcher=build.substring(build.indexOf("activity.search.addTextChangedListener("),build.indexOf("activity.search.setOnEditorActionListener("));
+        check(!watcher.contains("record(")&&!method(drawer,"private void copyCalculation(){").contains("record("),"typing and a calculator copy record nothing");
+        int recorded=0;Matcher calls=Pattern.compile("(?<![\\w.])record\\(\\)").matcher(panel);while(calls.find())recorded++;
+        check(recorded==5,"record() in DrawerSearch: shortcut, setting, chip, search key, and its declaration: "+recorded);
+        String recent=method(panel,"private boolean showRecent(){"),chips=method(panel,"private void fillRecent(List<String> recent){");
+        check(recent.contains("if(!activity.recordSearches||history.isEmpty())return false;")&&recent.contains("history.recent(SearchHistory.SHOWN)"),"the switch hides the chips; five at most");
+        check(chips.contains("chip(entry,R.drawable.ic_clock,()->fill(entry))")&&chips.contains("longPress(chip,v->{forget(entry);return true;});")&&chips.contains("SearchResults.historyDescription(entry)"),"clock chips fill the query, a long press removes one");
+        check(panel.contains("sectionHeader(\"Pencarian terakhir\",\"Hapus\",this::clearFromPanel)"),"Pencarian terakhir with a small Hapus");
+        check(main.contains("recordSearches=prefs.getBoolean(\"record_searches\",true);drawerSearch.loadHistory();"),"the switch is on by default; the history is read at start");
+        check(BackupRules.type("search_history")==0&&BackupRules.type("record_searches")=='b',"the history never goes into a backup; the switch does, like record_history");
+        String data=settings.substring(settings.indexOf("LinearLayout data=settingsCard(body,\"DATA LOKAL\");"),settings.indexOf("}else if(activity.settingsPage==6){"));
+        check(data.contains("toggle(\"Simpan riwayat pencarian\",activity.recordSearches,(b,v)->{activity.recordSearches=v;activity.prefs.edit().putBoolean(\"record_searches\",v).apply();})"),"the switch in Aplikasi & data, DATA LOKAL");
+        check(data.contains("settingRow(data,\"Hapus riwayat\",\"Aplikasi dan pencarian yang dicatat Dot\",")&&data.contains("activity.drawerSearch.history.clear();activity.prefs.edit().remove(\"recent\").remove(SearchHistory.PREF).apply();"),"Hapus riwayat clears the searches too");
+        // The search key: the first app, shortcut or setting; never the web.
+        String enter=method(panel,"boolean enter(KeyEvent event){");
+        check(enter.contains("SearchResults.enter(activity.lastQuery,activity.filtered.size(),shortcuts.size(),settings.size())")&&enter.contains("default:hideKeyboard();")&&!enter.contains("searchWeb")&&!enter.contains("searchPlay")&&!enter.contains("start("),"the search key never searches the web");
+        check(build.contains("activity.search.setOnEditorActionListener((v,id,event)->activity.drawerSearch.enter(event));")&&build.contains("activity.search.setOnFocusChangeListener((v,focused)->activity.drawerSearch.update());"),"the field's search key and focus");
 
         // A settings result: its page opens through SettingsScreen's own path; Back from it goes to the Drawer.
         check(method(panel,"private void openSetting(SettingsIndex.Entry s){").contains("activity.settingsScreen.openFromDrawer(s);")&&method(settings,"void openFromDrawer(SettingsIndex.Entry result){").contains("openResult(result);"),"the existing open-and-outline path");

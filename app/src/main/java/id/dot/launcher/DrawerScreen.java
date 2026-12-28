@@ -74,9 +74,10 @@ final class DrawerScreen extends Ui {
             @Override public void onScrollStateChanged(AbsListView view,int state){if(view==activity.grid)activity.drawerScrolling=state!=SCROLL_STATE_IDLE;}
             @Override public void onScroll(AbsListView view,int first,int visibleCount,int total){if(view==activity.grid&&activity.scrollRail!=null)activity.scrollRail.update(first,visibleCount,total);}
         });
+        // A query that leads to an app or a folder goes into Pencarian terakhir; without a query nothing is recorded.
         activity.grid.setOnItemClickListener((parent,view,pos,id)->{
-            if(pos<activity.folderTiles.size()){activity.folderSheets.openDrawerFolder(activity.folderTiles.get(pos).id,view);return;}
-            int i=pos-activity.folderTiles.size();if(i<activity.filtered.size())activity.launch(activity.filtered.get(i),view);
+            if(pos<activity.folderTiles.size()){activity.drawerSearch.record();activity.folderSheets.openDrawerFolder(activity.folderTiles.get(pos).id,view);return;}
+            int i=pos-activity.folderTiles.size();if(i<activity.filtered.size()){activity.drawerSearch.record();activity.launch(activity.filtered.get(i),view);}
         });
         // AbsListView plays its own LONG_PRESS after a taken item long click; Dot's comes from the listener, under Getaran sentuh.
         activity.grid.setHapticFeedbackEnabled(false);
@@ -104,7 +105,9 @@ final class DrawerScreen extends Ui {
         SearchBox box=searchBox("Cari aplikasi");activity.searchShell=box.shell;activity.search=box.field;activity.screen.addView(activity.searchShell,lp(MATCH,52));
 
         activity.search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){activity.tabPositions.clear();applyFilter(s.toString());if(activity.grid!=null)activity.grid.setSelection(0);}public void afterTextChanged(Editable e){}});
-        activity.search.setOnEditorActionListener((v,id,event)->{if(!activity.filtered.isEmpty()&&!new SearchIndex.Query(activity.lastQuery).empty())activity.launch(activity.filtered.get(0));else hideKeyboard();return true;});
+        // Focus alone shows Pencarian terakhir; the search key opens the first app, shortcut or setting (DrawerSearch.enter).
+        activity.search.setOnFocusChangeListener((v,focused)->activity.drawerSearch.update());
+        activity.search.setOnEditorActionListener((v,id,event)->activity.drawerSearch.enter(event));
         activity.lastQuery=restoreQuery;setFilter(restoreFilter);
         if(!restoreQuery.isEmpty())activity.search.setText(restoreQuery);
         else if(activity.grid!=null)activity.grid.setSelection(activity.tabPositions.restore(restoreFilter,gridCount()));
