@@ -66,9 +66,23 @@ final class Gestures extends Ui {
         }
         return true;
     }
-    /** Swipe turun buka notifikasi: on Home, off the Dock, where Home leaves vertical moves to Dot. */
+    /**
+     * Swipe turun buka notifikasi: on Home, off the Dock bar (slots, Drawer button and padding), off widgets and the grid in
+     * edit mode. Klasik's scrolling middle takes it only at the top of its scroll and off its widget, as the Drawer's grid
+     * takes the close swipe only at its top.
+     */
     private boolean eligibleShade(MotionEvent e){
-        return activity.notificationSwipe&&!activity.drawer&&!activity.startupFailed&&!activity.settingsOpen&&activity.visible&&activity.screen!=null&&!activity.homeDockTouchDown&&homeSwipe(e);
+        if(!activity.notificationSwipe||activity.drawer||activity.startupFailed||activity.settingsOpen||!activity.visible||activity.screen==null||activity.homeDockTouchDown)return false;
+        float x=e.getRawX(),y=e.getRawY();
+        if(on(activity.dock,x,y)||!activity.gridHome.swipeUpAllowed(x,y))return false;
+        if(on(activity.homeScroll,x,y)&&(activity.homeScroll.canScrollVertically(-1)||activity.widgets.touches(x,y)))return false;
+        return true;
+    }
+    /** Whether a screen point is on v as it shows now. */
+    private boolean on(View v,float rawX,float rawY){
+        if(v==null||!v.isAttachedToWindow()||!v.isShown())return false;
+        v.getLocationOnScreen(touchLocation);
+        return rawX>=touchLocation[0]&&rawX<touchLocation[0]+v.getWidth()&&rawY>=touchLocation[1]&&rawY<touchLocation[1]+v.getHeight();
     }
     private boolean eligibleTabGesture(MotionEvent e){
         if(activity.startupFailed||activity.settingsOpen||!activity.visible||!activity.drawer||DrawerTabs.visible(activity.drawerTabMask).length<=1||activity.drawerPage==null||!activity.drawerPage.isAttachedToWindow())return false;
@@ -187,12 +201,13 @@ final class Gestures extends Ui {
                 }
             }
             if(activity.gestureDragging&&shadeDragging){
-                if(action==MotionEvent.ACTION_UP){
-                    float speed=0;
-                    if(gestureVelocity!=null){gestureVelocity.computeCurrentVelocity(1000);speed=gestureVelocity.getYVelocity()/density;}
-                    boolean commit=MotionPolicy.commit(dx,dy,1,speed);
+                // The panel opens as soon as the pull is long enough, or on a fast release; the rest of the touch is swallowed.
+                float speed=0;
+                if(action==MotionEvent.ACTION_UP&&gestureVelocity!=null){gestureVelocity.computeCurrentVelocity(1000);speed=gestureVelocity.getYVelocity()/density;}
+                boolean commit=MotionPolicy.commit(dx,dy,1,speed);
+                if(commit||action==MotionEvent.ACTION_UP){
                     activity.dockBar.clearHeld();resetGesture();
-                    if(commit)activity.shade.open();
+                    if(commit){if(action==MotionEvent.ACTION_MOVE)activity.consumeGesture=true;activity.shade.open();}
                 }
                 return true;
             }
