@@ -228,13 +228,13 @@ public class MainActivity extends Activity {
             // The display may have changed modes or its mode list while Dot was away: the first touch chooses again.
             refreshChoice.clear();
             visible=true;PowerManager power=getSystemService(PowerManager.class);systemSaver=power!=null&&power.isPowerSaveMode();boolean zoomChanged=wallpapers.refreshParallaxZoom();launchStats.resetGate();mainHandler.removeCallbacks(delayedScan);defaultHomeKnown=false;
-            boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;
+            boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;shortcuts.roleChecked(now);
             wallpapers.resumeDeferredRefresh();
             if(returnHomeOnResume){returnHomeOnResume=false;homeScreen.showHomeContent();}
             else if(root!=null&&!drawer&&!settingsOpen&&(defaultAtRender!=now||zoomChanged))homeScreen.showHome();
             else if(drawer&&drawerDataDirty)drawerScreen.applyFilter(lastQuery);
             else if(!drawer&&!settingsOpen)homeScreen.renderFavorites();
-            appIcons.resumeVisibleIcons(root);catalog.refreshApps();drawerScreen.prebuildDrawer();themePacks.resumeClock();
+            appIcons.resumeVisibleIcons(root);drawerSearch.resumed();catalog.refreshApps();drawerScreen.prebuildDrawer();themePacks.resumeClock();
         }
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }

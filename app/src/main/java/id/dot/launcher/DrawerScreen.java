@@ -195,17 +195,22 @@ final class DrawerScreen extends Ui {
             String detail=total==0?(query.empty()&&!activity.appsLoaded?"Memuat aplikasi…":"0 aplikasi"):total+" aplikasi"+(tiles.isEmpty()?"":" · "+tiles.size()+" folder");
             if(!detail.contentEquals(activity.resultCount.getText()))activity.resultCount.setText(detail);
         }
-        if(activity.emptyState!=null&&activity.filtered.isEmpty()){
-            String message=!activity.appsLoaded?"Memuat aplikasi…":!query.empty()?"Tidak ada hasil.\nCoba nama atau kata kunci lain."
-                    :activity.drawerFilter==1?"Belum ada favorit.\nTahan ikon di tab Semua, lalu tambah ke favorit."
-                    :activity.drawerFilter==2?"Belum ada riwayat.\nBuka aplikasi melalui Dot untuk melihatnya di sini.":"Tidak ada aplikasi.\nCoba refresh di Pengaturan.";
-            if(activity.drawerFilter==DrawerTabs.CATEGORIES&&query.empty()&&activity.appsLoaded)message="Tidak ada aplikasi di kategori ini.\nPilih kategori lain atau ubah kategori lewat menu ikon.";
-            // No app matches, but the panel under the grid shows shortcuts or settings.
-            if(otherResults&&activity.appsLoaded)message="Tidak ada aplikasi yang cocok.\nLihat hasil lain di bawah.";
-            if(calculated!=null)message="Ketuk hasil untuk menyalin.";
-            if(!message.contentEquals(activity.emptyState.getText()))activity.emptyState.setText(message);
-        }
+        emptyMessage(query,otherResults,calculated);
         if(activity.categoryPicker!=null&&activity.drawerFilter==DrawerTabs.CATEGORIES){String label=AppCategories.label(activity.selectedCategory);if(!label.contentEquals(activity.categoryPicker.getText()))activity.categoryPicker.setText(label);}
+    }
+    /** The panel changed without a new query (a result that arrived off the main thread): only the empty grid's message follows it. */
+    void panelChanged(boolean otherResults){emptyMessage(new SearchIndex.Query(activity.lastQuery),otherResults,Calculator.evaluate(activity.lastQuery));}
+    /** The message an empty grid shows; otherResults: the panel under the grid shows shortcuts or settings. */
+    private void emptyMessage(SearchIndex.Query query,boolean otherResults,String calculated){
+        if(activity.emptyState==null||!activity.filtered.isEmpty())return;
+        String message=!activity.appsLoaded?"Memuat aplikasi…":!query.empty()?"Tidak ada hasil.\nCoba nama atau kata kunci lain."
+                :activity.drawerFilter==1?"Belum ada favorit.\nTahan ikon di tab Semua, lalu tambah ke favorit."
+                :activity.drawerFilter==2?"Belum ada riwayat.\nBuka aplikasi melalui Dot untuk melihatnya di sini.":"Tidak ada aplikasi.\nCoba refresh di Pengaturan.";
+        if(activity.drawerFilter==DrawerTabs.CATEGORIES&&query.empty()&&activity.appsLoaded)message="Tidak ada aplikasi di kategori ini.\nPilih kategori lain atau ubah kategori lewat menu ikon.";
+        // No app matches, but the panel under the grid shows shortcuts or settings.
+        if(otherResults&&activity.appsLoaded)message="Tidak ada aplikasi yang cocok.\nLihat hasil lain di bawah.";
+        if(calculated!=null)message="Ketuk hasil untuk menyalin.";
+        if(!message.contentEquals(activity.emptyState.getText()))activity.emptyState.setText(message);
     }
     private void copyCalculation(){
         String result=Calculator.evaluate(activity.lastQuery);if(result==null)return;

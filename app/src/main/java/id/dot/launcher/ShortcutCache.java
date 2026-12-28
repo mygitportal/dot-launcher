@@ -1,12 +1,17 @@
 package id.dot.launcher;
 
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.LauncherApps;
 import android.content.pm.ShortcutInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.UserHandle;
 import android.os.UserManager;
 import android.widget.ImageView;
@@ -22,9 +27,10 @@ import java.util.concurrent.RejectedExecutionException;
 /**
  * App shortcuts for the Drawer's search: every profile's enabled dynamic and manifest shortcuts, read on the loader
  * thread while Dot is the default launcher, each with its SearchIndex, and their icons in a small cache of their own.
- * The Drawer showing loads them the first time and after a change. A change (onShortcutsChanged, a package change)
- * reloads them CHANGE_DELAY_MS later while Dot is visible, like an app scan, else when the Drawer shows next. Typing only
- * matches what is loaded.
+ * They load when the Drawer's search becomes active (DrawerSearch.searching) the first time, after a change and when the
+ * last set is stale. A change (onShortcutsChanged, a package change, a profile locked or unlocked) reloads them
+ * CHANGE_DELAY_MS later while the search is active, else it only marks them for the next search; Home and an idle Drawer
+ * never load them. Typing only matches what is loaded.
  */
 final class ShortcutCache extends Ui {
     ShortcutCache(MainActivity activity){super(activity);}
@@ -41,7 +47,7 @@ final class ShortcutCache extends Ui {
         final boolean primary;
         final ShortcutInfo info;
         Entry(ShortcutInfo info,UserHandle user,long serial,boolean primary,int order){
-            super(serial+"/"+info.getPackage()+"/"+info.getId(),label(info),text(info.getLongLabel()),info.getRank(),order);
+            super(key(serial,info.getPackage(),info.getId()),label(info),text(info.getLongLabel()),info.getRank(),order);
             this.info=info;this.user=user;this.primary=primary;pkg=info.getPackage();id=info.getId();
             ComponentName owner=info.getActivity();
             activityKey=owner==null?"":ProfileKey.key(owner.flattenToString(),primary,serial);
@@ -54,6 +60,8 @@ final class ShortcutCache extends Ui {
             s=text(info.getLongLabel());return s!=null&&!s.isEmpty()?s:info.getId();
         }
     }
+    /** A shortcut's key, unique across profiles: user serial, package and shortcut id. */
+    static String key(long serial,String pkg,String id){return serial+"/"+pkg+"/"+id;}
 
     /** A row's icon, in dp. */
     static final int ICON_DP=32;
@@ -63,30 +71,54 @@ final class ShortcutCache extends Ui {
     private static final long CHANGE_DELAY_MS=350;
 
     private List<Entry> entries=Collections.emptyList();
-    /** loaded: entries came from a load as the default launcher; dirty: a change came after the last load started. */
-    private boolean loaded,dirty,loading;
+    /**
+     * loaded: entries came from a load as the default launcher; dirty: a change came after the last load started;
+     * stale: the current profile could not be read, or Dot's home role changed, so the next search loads again.
+     */
+    private boolean loaded,dirty,loading,stale;
+    /** isDefault() at the last resume; null before the first. */
+    private Boolean role;
     /** Counts loads and releases; a load's result applies only while it is the latest. */
     private int generation;
     /** The entries and the app scan (MainActivity.lastAppScan) appKey was last bound to. */
     private List<Entry> boundEntries;private long boundScan=-1;
-    private final Runnable reload=()->{if(activity.visible&&!activity.isDestroyed()&&!activity.startupFailed)load();};
+    private final Runnable reload=()->{if(searching())load();};
     private final android.util.LruCache<String,Bitmap> icons=new android.util.LruCache<String,Bitmap>(ICON_BYTES){
         @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
     };
     /** The view each icon goes to, the latest one bound to it; the icons being drawn; the shortcuts without an icon. */
     private final HashMap<String,WeakReference<ImageView>> waiting=new HashMap<>();
     private final HashSet<String> drawing=new HashSet<>(),noIcon=new HashSet<>();
+    /** A profile locked, unlocked, paused or resumed: its shortcuts appear, go or cannot start, so the set is stale. */
+    private final BroadcastReceiver profiles=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent i){if(!activity.isDestroyed()&&!activity.startupFailed)changed();}
+    };
+    private boolean listening;
 
-    /** The Drawer shows (not a prebuild): the first time and after a change the shortcuts load, as the default launcher only. */
-    void drawerShown(){
+    /**
+     * The Drawer's search became active: the shortcuts load the first time, after a change and when stale, as the
+     * default launcher only. With both search bars off nothing ever loads.
+     */
+    void activate(){
+        if(!activity.homeSearchEnabled&&!activity.drawerSearchEnabled)return;
         if(!activity.isDefault()){if(loaded||loading||!entries.isEmpty())release();return;}
-        if(!loading&&(!loaded||dirty))load();
+        if(!loading&&(!loaded||dirty||stale))load();
     }
-    /** Shortcuts or packages changed: a reload CHANGE_DELAY_MS later while Dot is visible, else at the next Drawer. */
+    /** Shortcuts, packages or profiles changed: a reload CHANGE_DELAY_MS later while the search is active, else at the next. */
     void changed(){
         dirty=true;activity.mainHandler.removeCallbacks(reload);
-        if(activity.visible&&loaded)activity.mainHandler.postDelayed(reload,CHANGE_DELAY_MS);
+        if(searching())activity.mainHandler.postDelayed(reload,CHANGE_DELAY_MS);
     }
+    /**
+     * onResume, with isDefault(): Android sends shortcut changes to the default launcher only, so after the role went and
+     * came back the set may be old; losing the role drops it.
+     */
+    void roleChecked(boolean isDefault){
+        Boolean before=role;role=isDefault;
+        if(before==null||before==isDefault)return;
+        if(isDefault)stale=true;else release();
+    }
+    private boolean searching(){return !activity.isDestroyed()&&!activity.startupFailed&&activity.drawerSearch.searching();}
     /** The shortcuts to match, each bound to its app in the current catalog; none unless Dot is the default launcher. */
     List<Entry> entries(){
         if(!loaded||!activity.isDefault())return Collections.emptyList();
@@ -112,47 +144,77 @@ final class ShortcutCache extends Ui {
     private void load(){
         activity.mainHandler.removeCallbacks(reload);
         if(loading){dirty=true;return;}
+        if(!activity.homeSearchEnabled&&!activity.drawerSearchEnabled)return;
         final LauncherApps service=activity.launcherApps();final UserManager users=activity.getSystemService(UserManager.class);
         if(service==null||users==null)return;
+        listen();
         final int gen=++generation,epoch=activity.workEpoch;final String self=activity.getPackageName();
-        loading=true;dirty=false;
+        loading=true;dirty=false;stale=false;
         try{activity.loader.execute(()->{
-            ArrayList<Entry> list=new ArrayList<>();boolean allowed=false,cancelled=false;
+            ArrayList<Entry> list=new ArrayList<>();boolean allowed=false,cancelled=false,complete=true;
             try{
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                 if(!BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch))throw new CancellationException();
                 allowed=service.hasShortcutHostPermission();
-                if(allowed)read(service,users,self,list);
+                if(allowed)complete=read(service,users,self,list);
             }catch(CancellationException stop){cancelled=true;}
             catch(RuntimeException e){android.util.Log.w("DotLauncher","Shortcuts unavailable",e);allowed=false;}
-            final boolean ok=allowed,stopped=cancelled;
-            activity.runOnUiThread(()->loaded(gen,ok,stopped,list));
+            final boolean ok=allowed,stopped=cancelled,whole=complete;
+            activity.runOnUiThread(()->loaded(gen,ok,stopped,whole,list));
         });}catch(RejectedExecutionException closed){loading=false;dirty=true;}
     }
-    /** Every profile's enabled dynamic and manifest shortcuts, Dot's own left out, in the order Android lists them. */
-    private static void read(LauncherApps service,UserManager users,String self,List<Entry> out){
-        List<UserHandle> profiles=service.getProfiles();if(profiles==null)return;
-        UserHandle me=android.os.Process.myUserHandle();
+    /**
+     * Every profile's enabled dynamic and manifest shortcuts, Dot's own left out, in the order Android lists them. False
+     * when the current profile's could not be read: the set is partial.
+     */
+    private static boolean read(LauncherApps service,UserManager users,String self,List<Entry> out){
+        List<UserHandle> profiles=service.getProfiles();if(profiles==null)return false;
+        UserHandle me=android.os.Process.myUserHandle();boolean complete=true;
         for(UserHandle user:profiles){
             if(user==null)continue;
+            boolean primary=user.equals(me);
             try{
                 long serial=users.getSerialNumberForUser(user);if(serial<0)continue;
                 LauncherApps.ShortcutQuery query=new LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC|LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST);
                 List<ShortcutInfo> found=service.getShortcuts(query,user);if(found==null)continue;
-                boolean primary=user.equals(me);
                 for(ShortcutInfo info:found)if(info!=null&&info.isEnabled()&&!self.equals(info.getPackage()))out.add(new Entry(info,user,serial,primary,out.size()));
             }catch(RuntimeException unavailable){
-                // A locked or paused profile, or one Android does not let Dot read: the others still load.
+                // A locked or paused profile, or one Android does not let Dot read: the others still load. The receiver
+                // reports a profile coming back; the current profile failing marks the set for the next search.
+                if(primary)complete=false;
             }
         }
+        return complete;
     }
-    private void loaded(int gen,boolean ok,boolean cancelled,List<Entry> list){
+    private void loaded(int gen,boolean ok,boolean cancelled,boolean complete,List<Entry> list){
         if(activity.isDestroyed()||activity.startupFailed||gen!=generation)return;
         loading=false;
         if(cancelled)dirty=true;
-        else{entries=ok?Collections.unmodifiableList(list):Collections.<Entry>emptyList();loaded=ok;boundEntries=null;}
-        if(dirty&&loaded&&activity.visible){activity.mainHandler.removeCallbacks(reload);activity.mainHandler.postDelayed(reload,CHANGE_DELAY_MS);}
+        else{
+            entries=ok?Collections.unmodifiableList(list):Collections.<Entry>emptyList();loaded=ok;boundEntries=null;
+            // Tried again at the next search, not now: a profile that keeps failing must not reload in a loop.
+            if(ok&&!complete)stale=true;
+        }
+        if(dirty&&loaded&&searching()){activity.mainHandler.removeCallbacks(reload);activity.mainHandler.postDelayed(reload,CHANGE_DELAY_MS);}
         activity.drawerSearch.shortcutsChanged();
+    }
+    /** Listens for profiles being locked or unlocked while shortcuts are loaded; the profile broadcasts come from the system. */
+    private void listen(){
+        if(listening)return;
+        IntentFilter filter=new IntentFilter();
+        filter.addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE);filter.addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE);filter.addAction(Intent.ACTION_MANAGED_PROFILE_UNLOCKED);
+        if(Build.VERSION.SDK_INT>=31){filter.addAction(Intent.ACTION_PROFILE_ACCESSIBLE);filter.addAction(Intent.ACTION_PROFILE_INACCESSIBLE);}
+        if(Build.VERSION.SDK_INT>=35){filter.addAction(Intent.ACTION_PROFILE_AVAILABLE);filter.addAction(Intent.ACTION_PROFILE_UNAVAILABLE);}
+        try{
+            if(Build.VERSION.SDK_INT>=33)activity.registerReceiver(profiles,filter,Context.RECEIVER_NOT_EXPORTED);
+            else activity.registerReceiver(profiles,filter);
+            listening=true;
+        }catch(RuntimeException e){android.util.Log.w("DotLauncher","Profile changes unavailable",e);}
+    }
+    private void unlisten(){
+        if(!listening)return;
+        listening=false;
+        try{activity.unregisterReceiver(profiles);}catch(IllegalArgumentException ignored){}
     }
 
     /** Shows e's icon in view: from the cache, else a placeholder until the icon threads have drawn it (while Dot is visible). */
@@ -201,7 +263,7 @@ final class ShortcutCache extends Ui {
     void trim(int level){int target=BatteryPolicy.cacheTarget(level,ICON_BYTES);if(target<ICON_BYTES)icons.trimToSize(target);}
     /** Drops the shortcuts and their icons: Dot is not the default launcher now, or the activity ends. */
     void release(){
-        generation++;loading=false;loaded=false;dirty=false;entries=Collections.emptyList();boundEntries=null;
-        activity.mainHandler.removeCallbacks(reload);icons.evictAll();waiting.clear();drawing.clear();noIcon.clear();
+        generation++;loading=false;loaded=false;dirty=false;stale=false;entries=Collections.emptyList();boundEntries=null;
+        activity.mainHandler.removeCallbacks(reload);icons.evictAll();waiting.clear();drawing.clear();noIcon.clear();unlisten();
     }
 }

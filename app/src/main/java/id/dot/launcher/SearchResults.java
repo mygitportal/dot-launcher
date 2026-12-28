@@ -8,8 +8,9 @@ import java.util.Set;
 
 /**
  * What the Drawer's results panel shows for a query, without Android types: app shortcuts, Dot settings and the web and
- * Play Store chips, how many rows fit, what the keyboard's search key does and the texts TalkBack reads. DrawerSearch
- * shows them, ShortcutCache supplies the shortcuts, SettingsIndex.quick the settings; tests/SearchResultsTest checks them.
+ * Play Store chips, how many rows fit, how tall the panel may be, what the keyboard's search key does and the texts
+ * TalkBack reads. DrawerSearch shows them, ShortcutCache supplies the shortcuts, SettingsIndex.quick the settings;
+ * tests/SearchResultsTest checks them.
  */
 final class SearchResults {
     private SearchResults(){}
@@ -28,6 +29,8 @@ final class SearchResults {
     static final int ENTER_HIDE=0,ENTER_APP=1,ENTER_SHORTCUT=2,ENTER_SETTING=3;
     /** The Play Store's package: the chip says Play Store, so another store that handles market: links does not take it. */
     static final String PLAY="com.android.vending";
+    /** The most the panel's scrolling rows take of the space between the Drawer's header and its search bar. */
+    static final float CAP=.4f;
 
     /** One app shortcut as the panel matches it; ShortcutCache.Entry adds what launching it and its icon need. */
     static class Shortcut {
@@ -117,6 +120,18 @@ final class SearchResults {
     }
     /** ONE_ROW while the app results fit in one grid row (no result included), else MORE_ROWS. */
     static int rowCap(int apps,int columns){return apps<=Math.max(1,columns)?ONE_ROW:MORE_ROWS;}
+    /**
+     * The panel's heights, {rows, panel}, in any one unit: the most its scrolling part (the rows or Pencarian terakhir)
+     * and the whole panel may take. size is the height the Drawer offers the panel; header and bar are its header's and
+     * search bar's heights; others is every other part of the Drawer but the grid, margins included; gridRow is one row
+     * of tiles with the grid's padding; chips is the chip row with its margin, 0 while it is hidden. The rows keep within
+     * CAP of the space between header and bar, the chips stay in view under them, and the grid keeps one row at least.
+     */
+    static int[] panel(int size,int header,int bar,int others,int gridRow,int chips){
+        int limit=Math.max(0,size-others-gridRow);
+        int rows=Math.max(0,Math.min(Math.round((size-header-bar)*CAP),limit-chips));
+        return new int[]{rows,Math.max(0,Math.min(size,limit))};
+    }
     /** Whether settings results show for this query: SETTINGS_FROM characters, spaces not counted. */
     static boolean settingsQuery(String query){
         String text=new SearchIndex.Query(query).text.replace(" ","");

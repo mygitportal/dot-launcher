@@ -143,6 +143,26 @@ public final class SearchResultsTest {
         check(SearchResults.settingsPath(entry(3,"Tampilan")).equals("Pengaturan")&&SearchResults.settingsDescription(entry(3,"Tampilan")).equals("Pengaturan Tampilan"),"a page");
         check(SearchResults.webDescription(" kamera ").equals("Cari di web untuk kamera")&&SearchResults.playDescription("kamera").equals("Cari di Play Store untuk kamera"),"the chips");
         check(SearchResults.historyDescription("kamera").equals("Pencarian terakhir kamera, tahan untuk menghapus"),"a history chip");
+        // The panel's heights (dp on the F7, 873 dp window, 36 dp status bar, 3-button bar). The Drawer above the panel:
+        // header 48, gap 14, tabs 48 + 8, gap 4; below it the 8 dp gap and the 52 dp bar. One tile row 84 + 13 of padding.
+        int header=48,bar=52,base=48+14+48+8+4+8+52,tile=84+13,chips=48+8;
+        // Keyboard up (about 340 dp with the bar it covers): the panel is offered about 461 dp.
+        int[] up=SearchResults.panel(461,header,bar,base,tile,chips);
+        check(up[0]==126&&up[1]==182&&461-base-up[1]==tile,"keyboard up: 126 dp of rows, the chips under them, the grid keeps one row: "+Arrays.toString(up));
+        check(up[0]+chips<=up[1],"the chips always fit under the rows");
+        check(Arrays.equals(SearchResults.panel(461,header,bar,base,tile,0),new int[]{144,182}),"Pencarian terakhir, no chips: the cap of 40%");
+        check(Arrays.equals(SearchResults.panel(763,header,bar,base,tile,chips),new int[]{265,484}),"keyboard down: four rows (200 dp) fit under the cap");
+        check(Arrays.equals(SearchResults.panel(461,header,bar,base+48,tile,chips),new int[]{78,134}),"Kategori's picker too: fewer rows, the grid still one row");
+        check(Arrays.equals(SearchResults.panel(461,header,bar,base+48+54,tile,chips),new int[]{24,80}),"and the calculator row: the chips still fit");
+        check(Arrays.equals(SearchResults.panel(150,header,bar,base,tile,chips),new int[]{0,0}),"no room for the grid's row: the panel takes nothing");
+        check(Arrays.equals(SearchResults.panel(0,header,bar,base,tile,chips),new int[]{0,0})&&Arrays.equals(SearchResults.panel(100,200,bar,0,0,0),new int[]{0,100}),"never negative");
+        for(int size=0;size<=900;size+=7)for(int others=0;others<=320;others+=23)for(int row=60;row<=130;row+=35)for(int c:new int[]{0,48,56,72}){
+            int[] h=SearchResults.panel(size,header,bar,others,row,c);
+            check(h[0]>=0&&h[1]>=0&&h[1]<=Math.max(0,size),"in bounds: "+size+" "+others);
+            check(h[0]<=Math.max(0,Math.round((size-header-bar)*SearchResults.CAP)),"the rows keep the cap: "+size+" "+others);
+            if(size-others>=row)check(size-others-h[1]>=row,"the grid keeps one row: "+size+" "+others+" "+row);
+            if(h[1]>=c)check(h[0]+c<=h[1],"rows and chips fit the panel: "+size+" "+others+" "+c);
+        }
         // Labels: the long label only when it differs.
         check(new SearchResults.Shortcut("k","Chat","Chat",0,0).longLabel==null&&new SearchResults.Shortcut("k","Chat","",0,0).longLabel==null&&"Chat lama".equals(new SearchResults.Shortcut("k","Chat","Chat lama",0,0).longLabel),"long labels");
         check(new SearchResults.Shortcut("k",null,null,0,0).label.isEmpty()&&new SearchResults.Shortcut("k",null,null,0,0).score(new SearchIndex.Query("a"))<0,"a shortcut without a label matches nothing");
