@@ -206,15 +206,15 @@ final class DrawerScreen extends Ui {
         if(old!=null&&old.getTag() instanceof FolderTile){cell=(LinearLayout)old;tile=(FolderTile)old.getTag();}
         else{
             tile=new FolderTile();cell=vertical();cell.setGravity(Gravity.CENTER);cell.setPadding(dp(2),dp(4),dp(2),dp(3));
-            int size=activity.appIcons.drawerIconDp(),mini=kosmos()?KosmosShapes.miniIcon(size):Math.max(10,(size-12)/2);
+            int size=activity.appIcons.drawerIconDp(),mini=cosmicDecor()?KosmosShapes.miniIcon(size):Math.max(10,(size-12)/2);
             LinearLayout plate=vertical();plate.setGravity(Gravity.CENTER);
-            if(kosmos()){plate.setBackground(planet(false,true));plate.setForeground(planet(true,true));}else plate.setBackground(rounded(folderPlate(),18));
+            if(cosmicDecor()){plate.setBackground(planet(false,true));plate.setForeground(planet(true,true));}else plate.setBackground(rounded(folderPlate(),18));
             for(int row=0;row<2;row++){LinearLayout pair=horizontal();pair.setGravity(Gravity.CENTER);
                 for(int col=0;col<2;col++){ImageView image=new ImageView(activity);image.setScaleType(ImageView.ScaleType.FIT_CENTER);if(activity.themeMode==LauncherPalette.MONO&&activity.monoIcons)image.setColorFilter(GRAYSCALE);tile.icons[row*2+col]=image;LinearLayout.LayoutParams ip=lp(mini,mini);ip.setMargins(dp(1),dp(1),dp(1),dp(1));
                     if(row==1&&col==1){FrameLayout last=new FrameLayout(activity);last.addView(image,new FrameLayout.LayoutParams(MATCH,MATCH));tile.more=text("",10,WHITE,true);tile.more.setGravity(Gravity.CENTER);last.addView(tile.more,new FrameLayout.LayoutParams(MATCH,MATCH));pair.addView(last,ip);}
                     else pair.addView(image,ip);}
                 plate.addView(pair,lp(WRAP,WRAP));}
-            cell.addView(plate,lp(kosmos()?KosmosShapes.planetWidth(size,LauncherOptions.columnContentDp(activity.columns,activity.getResources().getConfiguration().screenWidthDp)):size,size));
+            cell.addView(plate,lp(cosmicDecor()?KosmosShapes.planetWidth(size,LauncherOptions.columnContentDp(activity.columns,activity.getResources().getConfiguration().screenWidthDp)):size,size));
             tile.title=text("",activity.columns==5?11:12,WHITE,false);tile.title.setGravity(Gravity.CENTER);tile.title.setMaxLines(1);tile.title.setEllipsize(TextUtils.TruncateAt.END);tile.title.setPadding(dp(1),dp(7),dp(1),0);cell.addView(tile.title,lp(MATCH,WRAP));
             if(!activity.drawerLabels)tile.title.setVisibility(View.GONE);
             cell.setTag(tile);pressScale(cell);cell.setLayoutParams(new AbsListView.LayoutParams(MATCH,activity.appIcons.tileHeight(false)));
@@ -238,7 +238,7 @@ final class DrawerScreen extends Ui {
         if(letters.length==0){toast("Belum ada aplikasi");return;}
         LinearLayout body=vertical();body.addView(text("Lompat ke huruf",20,WHITE,true),lp(MATCH,WRAP));gap(body,14);
         final int perRow=6;
-        final ConstellationLayout sky=kosmos()?new ConstellationLayout(activity,(accent()&0xFFFFFF)|0x55000000,Math.max(1,dp(1))):null;
+        final ConstellationLayout sky=cosmicDecor()?new ConstellationLayout(activity,(accent()&0xFFFFFF)|0x55000000,Math.max(1,dp(1))):null;
         LinearLayout rows=sky!=null?sky:body;
         for(int start=0;start<letters.length;start+=perRow){
             LinearLayout row=horizontal();if(sky!=null)sky.startRow();

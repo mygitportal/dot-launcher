@@ -44,6 +44,18 @@
     <item name="android:textColorPrimary">#F2F6FF</item>
     <item name="android:textColorSecondary">#A9B8D6</item>
   </style>
+  <style name="DotDialog.Nebula" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#EDA4F2</item>
+    <item name="android:colorBackground">#160E26</item>
+    <item name="android:textColorPrimary">#F6F0FF</item>
+    <item name="android:textColorSecondary">#B9AED0</item>
+  </style>
+  <style name="DotDialog.Mars" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#FF7A59</item>
+    <item name="android:colorBackground">#1A1716</item>
+    <item name="android:textColorPrimary">#FFFFFF</item>
+    <item name="android:textColorSecondary">#B5AFAB</item>
+  </style>
   <style name="DotSheetFade">
     <item name="android:windowEnterAnimation">@android:anim/fade_in</item>
     <item name="android:windowExitAnimation">@android:anim/fade_out</item>

@@ -4,6 +4,32 @@ package id.dot.launcher;
 final class WallpaperPolicy {
     static final int MAX_DIM=80,DEFAULT_DIM=45;
     private WallpaperPolicy(){}
+    /** Latar (pref backdrop_mode): the theme colour, the generated sky or the picked photo. Stored, so only append. */
+    static final int BACKDROP_THEME=0,BACKDROP_SKY=1,BACKDROP_PHOTO=2;
+    static final String[] BACKDROP_NAMES={"Warna tema","Langit","Foto saya"};
+    /** The Latar segments: short enough for three to fit at large font scales. TalkBack still reads BACKDROP_NAMES. */
+    static final String[] BACKDROP_LABELS={"Warna","Langit","Foto"};
+    /**
+     * Without a saved choice: the photo when one was picked, else the sky on a space palette, else the theme colour.
+     * That is what Dot showed before the setting existed.
+     */
+    static int backdrop(int saved,boolean photoSaved,int palette){
+        if(saved>=BACKDROP_THEME&&saved<=BACKDROP_PHOTO)return saved;
+        return photoSaved?BACKDROP_PHOTO:LauncherPalette.cosmic(palette)?BACKDROP_SKY:BACKDROP_THEME;
+    }
+    /**
+     * What a Latar mode shows, as a Latar value. Foto saya shows its photo once it is loaded; while it is not (still
+     * decoding, missing or undecodable) a space palette shows its sky and the others the theme colour, as Dot showed
+     * before the setting existed.
+     */
+    static int shown(int mode,boolean photoLoaded,int palette){
+        if(mode==BACKDROP_PHOTO)return photoLoaded?BACKDROP_PHOTO:LauncherPalette.cosmic(palette)?BACKDROP_SKY:BACKDROP_THEME;
+        return mode==BACKDROP_SKY?BACKDROP_SKY:BACKDROP_THEME;
+    }
+    /** Whether a screen shows the backdrop (shown) through it: Home any image; the Drawer the sky, and the photo with Tampilkan di Drawer. */
+    static boolean throughLayers(int shown,boolean drawer,boolean photoInDrawer){
+        return shown!=BACKDROP_THEME&&(!drawer||shown!=BACKDROP_PHOTO||photoInDrawer);
+    }
     /** The backdrop is drawn slightly enlarged so it can shift without showing an edge. */
     static final float PARALLAX_ZOOM=1.06f,PARALLAX_FACTOR=.25f;
     static float parallaxLimit(int heightPx,float zoom){return Math.max(0,heightPx*(zoom-1)/2f);}

@@ -27,7 +27,7 @@ final class HomeScreen extends Ui {
             return true;
         });
     }
-    int clockStyle(){return ClockStyle.resolve(activity.savedClockStyle,activity.themeMode==LauncherPalette.MONO,activity.themeMode==LauncherPalette.KOSMOS);}
+    int clockStyle(){return ClockStyle.resolve(activity.savedClockStyle,activity.themeMode==LauncherPalette.MONO,LauncherPalette.cosmic(activity.themeMode));}
     private TextClock clockText(TextClock view,String format12,String format24,float size,int color){
         view.setFormat12Hour(format12);view.setFormat24Hour(format24);view.setTextSize(size);view.setTextColor(color);view.setIncludeFontPadding(false);return view;
     }
@@ -145,7 +145,7 @@ final class HomeScreen extends Ui {
         LinearLayout dockArea=activity.dockVertical?dockColumn:homeContent;
         activity.dock=activity.dockVertical?vertical():horizontal();activity.dock.setGravity(Gravity.CENTER);activity.dock.setPadding(dp(6),dp(4),dp(6),dp(4));
         activity.dock.setBackground(activity.wallpapers.glassOrFill(activity.dock,DockLayout.opaqueBlend(panel(),surface(),80),activity.dockTransparency,activity.dockGlass,28));
-        if(kosmos())activity.dock.setForeground(new EdgeGlowDrawable(accent(),dp(28),Math.max(1,dp(1.2f))));
+        if(cosmicDecor())activity.dock.setForeground(new EdgeGlowDrawable(accent(),dp(28),Math.max(1,dp(1.2f))));
         // Keep Home minimal. A background long press or Settings can enter edit mode.
         longPress(activity.dock,v->{activity.dockBar.setDockEdit(!activity.dockEdit);return true;});
         if(activity.dockVertical){dockArea.addView(activity.dock,new LinearLayout.LayoutParams(MATCH,0,1));}

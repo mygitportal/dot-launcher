@@ -8,7 +8,10 @@ import android.view.*;
 import static id.dot.launcher.MainActivity.REQ_WALLPAPER;
 import static id.dot.launcher.MainActivity.latest;
 
-/** Picked wallpaper, Kosmos sky, glass panels and parallax behind Home and the Drawer. */
+/**
+ * The backdrop behind Home and the Drawer (Latar): the picked photo, the generated sky of the palette, or the theme
+ * colour; glass panels over it and its parallax.
+ */
 final class Wallpapers extends Ui {
     Wallpapers(MainActivity activity){super(activity);}
     private float parallaxZoom(){return activity.parallaxEnabled&&activity.motionEnabled()?WallpaperPolicy.PARALLAX_ZOOM:1f;}
@@ -30,24 +33,109 @@ final class Wallpapers extends Ui {
         int fill=(color&0xFFFFFF)|((100-transparency)*255/100<<24);
         if(!glass)return rounded(fill,corner);
         owner.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->v.invalidate());
-        return new GlassDrawable(owner,activity.screenHost,activity.wallpaperBitmap!=null?wallpaperBlur:backdropBitmap()!=null?spaceBlur:null,fill,backdropDim(),dp(corner),Math.max(1,dp(1)),parallaxZoom());
+        Bitmap shown=backdropBitmap();
+        return new GlassDrawable(owner,activity.screenHost,blurOf(shown),fill,dimOf(shown),dp(corner),Math.max(1,dp(1)),parallaxZoom());
     }
-    boolean transparentLayers(boolean isDrawer){return backdropBitmap()!=null&&!activity.rendersSettings&&(!isDrawer||activity.wallpaperInDrawer||activity.wallpaperBitmap==null);}
+    /** Home shows the backdrop through it; the Drawer too for the sky, and for the photo with Tampilkan di Drawer. */
+    boolean transparentLayers(boolean isDrawer){
+        if(activity.rendersSettings||!WallpaperPolicy.throughLayers(shown(),isDrawer,activity.wallpaperInDrawer))return false;
+        return backdropBitmap()!=null;
+    }
+    /** The one generated sky and its blur, for the key skies.installed() names; SkyRequests decides when one is painted. */
     private Bitmap spaceSky,spaceBlur;
-    /** The picked image wins; otherwise the Kosmos theme paints its own sky, once. */
+    private final SkyRequests skies=new SkyRequests();
+    /** The key of the palette's sky at the screen's portrait size. */
+    private long skyKeyNow(){
+        android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();
+        return SkyRequests.key(activity.themeMode,Math.min(m.widthPixels,m.heightPixels),Math.max(m.widthPixels,m.heightPixels));
+    }
+    /**
+     * What the backdrop shows now (WallpaperPolicy.shown): Foto saya's photo once it is loaded, else a space palette's sky
+     * or the theme colour. A sky that could not be painted shows the theme colour.
+     */
+    private int shown(){
+        int shown=WallpaperPolicy.shown(activity.backdropMode(),activity.wallpaperBitmap!=null,activity.themeMode);
+        return shown==WallpaperPolicy.BACKDROP_SKY&&skies.failed(skyKeyNow())?WallpaperPolicy.BACKDROP_THEME:shown;
+    }
+    /** The backdrop shown now: the loaded photo, the sky (Langit, or Foto saya on a space palette until its photo is loaded), or none. */
     private Bitmap backdropBitmap(){
-        if(activity.wallpaperBitmap!=null)return activity.wallpaperBitmap;
-        if(activity.themeMode!=LauncherPalette.KOSMOS)return null;
-        if(spaceSky==null)try{
-            android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();
-            spaceSky=SpaceBackdrop.create(Math.min(m.widthPixels,m.heightPixels),Math.max(m.widthPixels,m.heightPixels),m.density,LauncherPalette.get(LauncherPalette.KOSMOS).surface);
-            spaceBlur=blurredCopy(spaceSky);
-        }catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Space backdrop unavailable",e);}
+        int shown=shown();
+        return shown==WallpaperPolicy.BACKDROP_PHOTO?activity.wallpaperBitmap:shown==WallpaperPolicy.BACKDROP_SKY?sky():null;
+    }
+    /** Latar shows a photo or a sky now, so glass has something to blur. Paints nothing: Settings asks. */
+    boolean showsBackdrop(){return shown()!=WallpaperPolicy.BACKDROP_THEME;}
+    private Bitmap blurOf(Bitmap shown){return shown==null?null:shown==activity.wallpaperBitmap?wallpaperBlur:shown==spaceSky?spaceBlur:null;}
+    /** The dim slider darkens the photo only. */
+    private int dimOf(Bitmap shown){return shown!=null&&shown==activity.wallpaperBitmap?activity.wallpaperDim:0;}
+    /**
+     * The palette's sky at the screen's portrait size, for a screen that shows it now. A sky that is not ready is painted
+     * here on the main thread, as Dot always did, so Home never shows the theme colour or another palette's sky in its
+     * place; a head start (requestSky) usually has it ready. null after a failed paint, until the palette changes or Dot
+     * resumes. Only one sky and its blur are kept.
+     */
+    private Bitmap sky(){
+        android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();
+        int width=Math.min(m.widthPixels,m.heightPixels),height=Math.max(m.widthPixels,m.heightPixels),palette=activity.themeMode;
+        long key=SkyRequests.key(palette,width,height);
+        int action=skies.show(key);
+        if(action==SkyRequests.SHOW)return spaceSky;
+        if(action==SkyRequests.FAILED)return null;
+        dropSky();
+        Bitmap[] made=paintSky(width,height,m.density,palette);
+        skies.painted(key,made!=null);
+        if(made!=null){spaceSky=made[0];spaceBlur=made[1];}
         return spaceSky;
     }
-    private int backdropDim(){return activity.wallpaperBitmap!=null?activity.wallpaperDim:0;}
-    private java.io.File wallpaperFile(){return new java.io.File(activity.getFilesDir(),"wallpaper.jpg");}
-    /** The host paints behind the system bars too, so it must match the attached screen: sky or solid. */
+    /**
+     * A head start while no screen shows the sky yet (Settings is open): it is painted on the loader thread and installed
+     * only if SkyRequests.landed agrees. Otherwise the screen that shows the sky paints it.
+     */
+    private void requestSky(){
+        android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();
+        final int width=Math.min(m.widthPixels,m.heightPixels),height=Math.max(m.widthPixels,m.heightPixels),palette=activity.themeMode;
+        final float density=m.density;final long key=SkyRequests.key(palette,width,height);
+        final int number=skies.headStart(key);
+        if(number==0)return;
+        try{
+            activity.loader.execute(()->{
+                if(!skies.running(number))return;
+                final Bitmap[] made=paintSky(width,height,density,palette);
+                activity.runOnUiThread(()->{
+                    boolean usable=made!=null&&!activity.isFinishing()&&!activity.isDestroyed()&&!activity.startupFailed;
+                    if(!skies.landed(number,key,usable,skyKeyNow(),shown()==WallpaperPolicy.BACKDROP_SKY))return;
+                    dropSky();spaceSky=made[0];spaceBlur=made[1];refreshWallpaperUi(false);
+                });
+            });
+        }catch(java.util.concurrent.RejectedExecutionException e){skies.cancel();}
+    }
+    /** The sky and its blur (null when the blur failed), or null when the sky cannot be painted. Any thread. */
+    private static Bitmap[] paintSky(int width,int height,float density,int palette){
+        Bitmap sky=null,blur=null;
+        try{sky=SpaceBackdrop.create(width,height,density,SkyStyle.forPalette(palette),LauncherPalette.get(palette).surface);blur=blurredCopy(sky);}
+        catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Sky backdrop unavailable",e);}
+        return sky==null?null:new Bitmap[]{sky,blur};
+    }
+    private void dropSky(){Bitmap gone=spaceSky;spaceSky=null;spaceBlur=null;forget(gone);}
+    /** activity.backdrop lets go of a bitmap that is no longer kept; the next image shown gets a new drawable. */
+    private void forget(Bitmap gone){if(gone!=null&&activity.backdrop!=null&&activity.backdrop.bitmap()==gone)activity.backdrop=null;}
+    /** Leaving Foto saya: the decoded photo, its blur and the drawable that showed it go. The file stays for Foto saya. */
+    private void dropPhoto(){Bitmap gone=activity.wallpaperBitmap;activity.wallpaperBitmap=null;wallpaperBlur=null;forget(gone);}
+    /** The sky no longer shows: none is kept or painted. One that failed is tried again only after a palette change or a resume. */
+    private void releaseSky(){skies.release();dropSky();}
+    /**
+     * After a change of palette, Latar or the photo. Foto saya decodes its photo and any other Latar lets it go. The
+     * attached screen follows at once (one that shows the sky paints it now); while none shows the sky yet, as in
+     * Settings, it gets a head start on the loader thread.
+     */
+    void lookChanged(){
+        if(activity.backdropMode()!=WallpaperPolicy.BACKDROP_PHOTO)dropPhoto();
+        else if(activity.wallpaperBitmap==null)loadWallpaperAsync();
+        skies.paletteNow(activity.themeMode);
+        applyBackdrop(activity.root);
+        if(shown()==WallpaperPolicy.BACKDROP_SKY)requestSky();else releaseSky();
+    }
+    java.io.File photoFile(){return new java.io.File(activity.getFilesDir(),"wallpaper.jpg");}
+    /** The host paints behind the system bars too, so it must match the attached screen: backdrop or solid. */
     void applyBackdrop(View attached){
         if(activity.screenHost==null)return;
         Bitmap image=transparent(attached)?backdropBitmap():null;
@@ -59,7 +147,7 @@ final class Wallpapers extends Ui {
         return root!=null&&root.getBackground() instanceof ColorDrawable&&((ColorDrawable)root.getBackground()).getAlpha()==0;
     }
     /**
-     * Predictive back: the host shows the backdrop of the screen Back goes to (Home, or a Drawer with the wallpaper)
+     * Predictive back: the host shows the backdrop of the screen Back goes to (Home, or a Drawer showing the backdrop)
      * behind the shrinking card. False when that screen is opaque or there is no backdrop. applyBackdrop restores the host.
      */
     boolean previewBackdrop(boolean drawerTarget){
@@ -68,49 +156,94 @@ final class Wallpapers extends Ui {
         showBackdrop(image);return true;
     }
     private void showBackdrop(Bitmap image){
-        if(activity.backdrop==null||activity.backdrop.bitmap()!=image)activity.backdrop=new WallpaperDrawable(image,backdropDim());
+        // The dim belongs to the photo: a drawable kept for the sky, or moved by the slider, gets the right one back.
+        if(activity.backdrop==null||activity.backdrop.bitmap()!=image)activity.backdrop=new WallpaperDrawable(image,dimOf(image));
+        else activity.backdrop.setDim(dimOf(image));
         appliedZoom=parallaxZoom();activity.backdrop.setZoom(appliedZoom);syncParallax();
         if(activity.screenHost.getBackground()!=activity.backdrop)activity.screenHost.setBackground(activity.backdrop);
     }
     /** The only refresh ever posted: it retries every 500 ms while a Dock drag runs. */
-    private final Runnable deferredRefresh=this::refreshWallpaperUi;
-    /** A drag held back a refresh that has not run yet. */
-    private boolean refreshOwed;
-    /** Rebuilds only what shows the wallpaper, and never under a drag or a search being typed. */
-    private void refreshWallpaperUi(){
-        activity.mainHandler.removeCallbacks(deferredRefresh);refreshOwed=false;
+    private final Runnable deferredRefresh=()->refreshWallpaperUi(false);
+    /** A drag held back a refresh that has not run yet, and whether that refresh also redraws Tampilan or Jam. */
+    private boolean refreshOwed,settingsOwed;
+    /**
+     * Rebuilds only what shows the backdrop, and never under a drag or a search being typed. settings: Tampilan and Jam
+     * show the photo, so a new photo redraws them; a new sky does not.
+     */
+    private void refreshWallpaperUi(boolean settings){
+        activity.mainHandler.removeCallbacks(deferredRefresh);settings|=settingsOwed;refreshOwed=false;settingsOwed=false;
         if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;
-        if(activity.activeDockDrag!=null){refreshOwed=true;activity.mainHandler.postDelayed(deferredRefresh,500);return;}
+        if(activity.activeDockDrag!=null){refreshOwed=true;settingsOwed=settings;activity.mainHandler.postDelayed(deferredRefresh,500);return;}
         applyBackdrop(activity.root);
         boolean typing=activity.drawer&&activity.search!=null&&activity.search.hasFocus();
-        if(activity.wallpaperInDrawer&&!typing)activity.invalidateDrawer();else if(activity.wallpaperInDrawer)activity.drawerWallpaperStale=true;
+        // The Drawer has no glass: it needs a rebuild only when it starts or stops showing the backdrop. Nothing is painted
+        // here, as this may run under Settings: the Drawer paints a sky that is not ready when it is shown.
+        boolean drawerChanges=activity.drawerRoot!=null&&transparent(activity.drawerRoot)!=WallpaperPolicy.throughLayers(shown(),true,activity.wallpaperInDrawer);
+        if(drawerChanges&&!typing)activity.invalidateDrawer();else if(drawerChanges)activity.drawerWallpaperStale=true;
         activity.invalidateHome();
-        if(activity.settingsOpen){if(activity.settingsPage==3||activity.settingsPage==6)activity.settingsScreen.redisplaySettings();}
+        if(activity.settingsOpen){if(settings&&(activity.settingsPage==3||activity.settingsPage==6))activity.settingsScreen.redisplaySettings();}
         else if(!activity.drawer)activity.homeScreen.showHomeContent();
-        else if(activity.wallpaperInDrawer&&!typing)activity.drawerScreen.showDrawerContent(false);
+        else if(drawerChanges&&!typing)activity.drawerScreen.showDrawerContent(false);
     }
     /** onPause and onDestroy: nothing stays posted. A refresh still owed waits for the next resume. */
     void cancelDeferredRefresh(){activity.mainHandler.removeCallbacks(deferredRefresh);}
-    /** onResume: onPause ended any drag, so a refresh it held back runs now. */
-    void resumeDeferredRefresh(){if(refreshOwed)refreshWallpaperUi();}
-    void loadWallpaperAsync(){
-        final java.io.File file=wallpaperFile();if(!file.exists())return;
-        activity.loader.execute(()->{
-            Bitmap loaded=null,soft=null;
-            try{loaded=android.graphics.BitmapFactory.decodeFile(file.getPath());if(loaded!=null)soft=blurredCopy(loaded);}catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper unavailable",e);}
-            final Bitmap result=loaded,blur=soft;
-            activity.runOnUiThread(()->{if(result==null||activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;activity.wallpaperBitmap=result;wallpaperBlur=blur;refreshWallpaperUi();});
-        });
+    /** onResume: onPause ended any drag, so a refresh it held back runs now; a sky that could not be painted is tried once more. */
+    void resumeDeferredRefresh(){
+        if(skies.resumed()&&shown()==WallpaperPolicy.BACKDROP_SKY)refreshOwed=true;
+        if(refreshOwed)refreshWallpaperUi(false);
     }
+    /** Counts changes of the photo file (picked, removed), so a decode of an older file is dropped when it comes back. */
+    private int photoGeneration;
+    /** The generation being decoded on the loader thread (-1: none), so one file is not decoded twice at once. */
+    private int loadingPhoto=-1;
+    /** Decodes the saved photo on the loader thread, only while Latar is Foto saya; it replaces the sky or colour shown meanwhile. */
+    void loadWallpaperAsync(){
+        final java.io.File file=photoFile();
+        if(!file.exists()||activity.backdropMode()!=WallpaperPolicy.BACKDROP_PHOTO||loadingPhoto==photoGeneration)return;
+        final int generation=photoGeneration;loadingPhoto=generation;
+        try{
+            activity.loader.execute(()->{
+                Bitmap loaded=null,soft=null;
+                try{loaded=android.graphics.BitmapFactory.decodeFile(file.getPath());if(loaded!=null)soft=blurredCopy(loaded);}catch(RuntimeException|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper unavailable",e);}
+                final Bitmap result=loaded,blur=soft;
+                activity.runOnUiThread(()->{
+                    if(loadingPhoto==generation)loadingPhoto=-1;
+                    // A newer file, or a Latar other than Foto saya, came meanwhile: nothing is kept.
+                    if(result==null||generation!=photoGeneration||activity.backdropMode()!=WallpaperPolicy.BACKDROP_PHOTO||activity.isFinishing()||activity.isDestroyed()||activity.startupFailed)return;
+                    Bitmap old=activity.wallpaperBitmap;activity.wallpaperBitmap=result;wallpaperBlur=blur;forget(old);
+                    refreshWallpaperUi(true);
+                    // The sky shown while the photo loaded is let go.
+                    if(shown()!=WallpaperPolicy.BACKDROP_SKY)releaseSky();
+                });
+            });
+        }catch(java.util.concurrent.RejectedExecutionException e){loadingPhoto=-1;}
+    }
+    /**
+     * Latar choices made in this process: a Latar segment, a pack applied or undone, the photo removed, a restore. A photo
+     * still being processed switches Latar to Foto saya only if none was made since its pick started (pickStamp). Static,
+     * as the pick may end in an activity created meanwhile (a rotation).
+     */
+    private static int latarChanges,pickStamp=-1;
+    /** Every write of the Latar pref outside a pick calls this. */
+    static void latarChanged(){latarChanges++;}
     void pickWallpaper(){
+        pickStamp=latarChanges;
         try{activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),REQ_WALLPAPER);}
         catch(RuntimeException e){toast("Pemilih gambar tidak tersedia.");}
     }
+    /** The photo goes, and so does the saved Latar: the derived default applies again (the sky on a space palette). */
     void removeWallpaper(){
-        wallpaperFile().delete();activity.wallpaperBitmap=null;wallpaperBlur=null;refreshWallpaperUi();toast("Wallpaper dihapus");
+        photoFile().delete();activity.photoSaved=photoFile().exists();photoGeneration++;dropPhoto();
+        activity.savedBackdrop=-1;activity.prefs.edit().remove("backdrop_mode").apply();latarChanged();
+        lookChanged();refreshWallpaperUi(true);toast("Wallpaper dihapus");
     }
-    /** Reads the picked image off the main thread, crops it to the screen shape and keeps a private copy. */
+    /**
+     * Reads the picked image off the main thread, crops it to the screen shape and keeps a private copy. Sets Foto saya
+     * unless another Latar was chosen while the pick ran; the photo then waits for Foto saya.
+     */
     void setWallpaper(Uri uri){
+        // A pick started before the process was recreated counts from now.
+        final int stamp=pickStamp>=0?pickStamp:latarChanges;
         final android.util.DisplayMetrics metrics=activity.getResources().getDisplayMetrics();
         final int shortSide=Math.min(metrics.widthPixels,metrics.heightPixels),longSide=Math.max(metrics.widthPixels,metrics.heightPixels);
         toast("Memproses gambar…");
@@ -137,22 +270,40 @@ final class Wallpapers extends Ui {
                 java.io.File temp=new java.io.File(activity.getFilesDir(),"wallpaper.tmp");
                 boolean written;try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){written=cropped.compress(Bitmap.CompressFormat.JPEG,90,out);}
                 if(!written){temp.delete();throw new java.io.IOException("Cannot write image");}
-                if(!temp.renameTo(wallpaperFile()))throw new java.io.IOException("Cannot save");
+                if(!temp.renameTo(photoFile()))throw new java.io.IOException("Cannot save");
                 result=cropped;soft=blurredCopy(cropped);
             }catch(Exception|OutOfMemoryError e){android.util.Log.w("DotLauncher","Wallpaper failed",e);}
             final Bitmap saved=result,blur=soft;
             activity.runOnUiThread(()->{
+                // Foto saya only if no Latar was chosen since the pick started. Saved first, so an activity created
+                // meanwhile, and the next start, open on it too.
+                boolean choose=saved!=null&&latarChanges==stamp;
+                if(choose)activity.prefs.edit().putInt("backdrop_mode",WallpaperPolicy.BACKDROP_PHOTO).apply();
                 if(activity.isDestroyed()){
                     // Rotated while processing: let the current screen pick up the new file.
-                    MainActivity now=latest==null?null:latest.get();if(saved!=null&&now!=null&&now!=activity&&!now.isDestroyed()&&!now.startupFailed)now.wallpapers.loadWallpaperAsync();return;
+                    MainActivity now=latest==null?null:latest.get();
+                    if(saved!=null&&now!=null&&now!=activity&&!now.isDestroyed()&&!now.startupFailed)now.wallpapers.photoReplaced(choose);
+                    return;
                 }
                 if(activity.isFinishing()||activity.startupFailed)return;
                 if(saved==null){toast("Gambar tidak bisa dipakai. Coba gambar lain.");return;}
-                activity.wallpaperBitmap=saved;wallpaperBlur=blur;refreshWallpaperUi();toast("Wallpaper dipasang");
+                photoGeneration++;activity.photoSaved=true;
+                if(choose)activity.savedBackdrop=WallpaperPolicy.BACKDROP_PHOTO;
+                // Decoded pixels are kept only for Foto saya; otherwise the file waits for it.
+                boolean shows=activity.backdropMode()==WallpaperPolicy.BACKDROP_PHOTO;
+                Bitmap old=activity.wallpaperBitmap;activity.wallpaperBitmap=shows?saved:null;wallpaperBlur=shows?blur:null;forget(old);
+                lookChanged();refreshWallpaperUi(true);toast(shows?"Wallpaper dipasang":"Foto disimpan untuk Foto saya");
             });
         });
     }
-    /** Small blurred copy used behind glass panels. Built once per wallpaper on the loader thread. */
+    /** A pick that ended in an earlier activity (rotated meanwhile) saved a new file: Foto saya if chosen, and the file is decoded for it. */
+    void photoReplaced(boolean choose){
+        photoGeneration++;activity.photoSaved=photoFile().exists();
+        if(choose&&activity.photoSaved)activity.savedBackdrop=WallpaperPolicy.BACKDROP_PHOTO;
+        // The photo on screen, if any, stays until the new one is decoded.
+        loadWallpaperAsync();lookChanged();
+    }
+    /** Small blurred copy used behind glass panels. Built once per backdrop on a background thread. */
     private static Bitmap blurredCopy(Bitmap source){
         int w=Math.max(1,source.getWidth()/8),h=Math.max(1,source.getHeight()/8);
         Bitmap small=Bitmap.createScaledBitmap(source,w,h,true);int[] pixels=new int[w*h];small.getPixels(pixels,0,w,0,0,w,h);

@@ -5,7 +5,7 @@ final class BackupRules {
     static final String FORMAT="dot-launcher-backup";
     static final int VERSION=1,MAX_BYTES=256*1024;
     private static final String BOOLEANS=" extra_saver show_clock drawer_labels record_history labels show_shortcuts show_recents mono_icons reduce_motion home_search drawer_search fav_initialized dock_labels dock_left dock_secondary smooth_motion alternate_theme wallpaper_drawer dock_glass clock_glass parallax haptics ";
-    private static final String INTEGERS=" drawer_icon_mode theme_mode drawer_access drawer_tabs selected_category columns dock_count widget_height clock_style wallpaper_dim dock_transparency home_layout ";
+    private static final String INTEGERS=" drawer_icon_mode theme_mode drawer_access drawer_tabs selected_category columns dock_count widget_height clock_style wallpaper_dim dock_transparency home_layout decor backdrop_mode motion_style ";
     private static final String STRINGS=" category_overrides favorites recent hidden dock_swipe_actions dock_slots dock_folders icon_pack drawer_folders home_grid ";
     static final int MAX_DEPTH=8;
     /** Opening bracket a stored JSON setting must start with, or 0 for plain text such as a package name. */
@@ -40,6 +40,16 @@ final class BackupRules {
         for(HomeGrid.Item item:grid.items())if(item.kind==HomeGrid.WIDGET)grid.remove(item);
         grid.dropEmptyPages();
         return grid.serialize();
+    }
+    /**
+     * The look keys a restore removes: those of the seven a theme pack sets (ThemePacks.KEYS) that the file does not
+     * contain. For them absent means derived, so removing them brings back the look the backup was made with. Any other
+     * key the file lacks keeps its current value.
+     */
+    static java.util.List<String> lookKeysToRemove(java.util.Set<String> inFile){
+        java.util.ArrayList<String> absent=new java.util.ArrayList<>();
+        for(String key:ThemePacks.KEYS)if(!inFile.contains(key))absent.add(key);
+        return absent;
     }
     /** 'b', 'i' or 's'; 0 for keys that must not be exported or restored. */
     static char type(String key){

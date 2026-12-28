@@ -10,7 +10,8 @@ public final class CalcBackupTest {
         calc("5",null);calc("-5",null);calc("1.1.1.1",null);calc("whatsapp",null);calc("2+",null);calc("1/0",null);calc("(1+2",null);calc("",null);calc(null,null);
         calc("((((((((((((((((((((((((1+1))))))))))))))))))))))))",null);
         check(BackupRules.type("favorites")=='s'&&BackupRules.type("columns")=='i'&&BackupRules.type("show_clock")=='b',"types");
-        for(String key:new String[]{"widget_id","pending_widget","reset_epoch","last_error","frame_report","idle_report","unknown","","a b",null})check(BackupRules.type(key)==0,"excluded "+key);
+        for(String key:new String[]{"widget_id","pending_widget","reset_epoch","last_error","frame_report","idle_report","pack_undo","unknown","","a b",null})check(BackupRules.type(key)==0,"excluded "+key);
+        for(String key:new String[]{"decor","backdrop_mode","motion_style"})check(BackupRules.type(key)=='i',"look setting backed up as an int: "+key);
         check(BackupRules.shallow("{\"a\":[1,{\"b\":2}]}"),"normal nesting");
         StringBuilder deep=new StringBuilder();for(int i=0;i<5000;i++)deep.append('[');check(!BackupRules.shallow(deep.toString()),"deep nesting rejected");
         check(BackupRules.shallow("[\"[[[[[[[[[[[[\"]"),"brackets inside text ignored");
@@ -18,7 +19,70 @@ public final class CalcBackupTest {
         check(!BackupRules.shallow("/*\"*/[[[[[[[[[[[[")&&!BackupRules.shallow(null)&&!BackupRules.shallow("[\"open"),"comments and broken text rejected");
         check(BackupRules.shape("favorites")=='['&&BackupRules.shape("dock_folders")=='{'&&BackupRules.shape("icon_pack")==0,"shapes");
         homeGrid();
+        restoreLook();
         System.out.println("CalcBackup: "+n+" checks passed");
+    }
+
+    /** writeBackup: every backed-up pref. */
+    private static java.util.Map<String,Object> backup(java.util.Map<String,Object> prefs){
+        java.util.Map<String,Object> file=new java.util.HashMap<>();
+        for(java.util.Map.Entry<String,Object> e:prefs.entrySet())if(BackupRules.type(e.getKey())!=0)file.put(e.getKey(),e.getValue());
+        return file;
+    }
+    /** restoreBackup: the file's values, the look keys it lacks removed, the undo snapshot dropped. */
+    private static void restore(java.util.Map<String,Object> prefs,java.util.Map<String,Object> file){
+        prefs.putAll(file);
+        for(String key:BackupRules.lookKeysToRemove(file.keySet()))prefs.remove(key);
+        prefs.remove("pack_undo");
+    }
+    /** ThemePackSettings.apply: the seven values and a snapshot. */
+    private static void applyPack(java.util.Map<String,Object> prefs,ThemePacks.Pack pack){
+        Object[] before=new Object[ThemePacks.KEYS.length],values=pack.values();
+        for(int i=0;i<before.length;i++)before[i]=prefs.get(ThemePacks.KEYS[i]);
+        prefs.put("pack_undo",ThemePacks.undoText(pack,before));
+        for(int i=0;i<values.length;i++)prefs.put(ThemePacks.KEYS[i],values[i]);
+    }
+    private static int number(java.util.Map<String,Object> prefs,String key,int absent){Object v=prefs.get(key);return v instanceof Integer?(Integer)v:absent;}
+    /** The look in effect, as MainActivity.readLook and the derived defaults resolve it: KEYS order, glass as 0 or 1. */
+    private static int[] look(java.util.Map<String,Object> prefs,boolean photoSaved){
+        int palette=LauncherPalette.migrate(number(prefs,"theme_mode",-1),Boolean.TRUE.equals(prefs.get("alternate_theme")));
+        return new int[]{palette,ClockStyle.resolve(number(prefs,"clock_style",-1),palette==LauncherPalette.MONO,LauncherPalette.cosmic(palette)),
+            WallpaperPolicy.backdrop(number(prefs,"backdrop_mode",-1),photoSaved,palette),Decor.resolve(number(prefs,"decor",-1),palette),
+            Boolean.TRUE.equals(prefs.get("dock_glass"))?1:0,Math.max(0,Math.min(100,number(prefs,"dock_transparency",0))),MotionStyle.sanitize(number(prefs,"motion_style",-1))};
+    }
+    /** A restore brings back the backed-up look: a look key the file lacks was derived then, so it is removed. */
+    private static void restoreLook(){
+        java.util.List<String> all=java.util.Arrays.asList(ThemePacks.KEYS);
+        check(BackupRules.lookKeysToRemove(new java.util.HashSet<String>()).equals(all),"a file without look keys resets all seven");
+        check(BackupRules.lookKeysToRemove(new java.util.HashSet<>(all)).isEmpty(),"a file with all seven removes none");
+        java.util.Set<String> phase4=new java.util.HashSet<>(java.util.Arrays.asList("theme_mode","clock_style","dock_glass","dock_transparency","favorites","columns","show_clock"));
+        check(BackupRules.lookKeysToRemove(phase4).equals(java.util.Arrays.asList("backdrop_mode","decor","motion_style")),"a phase 4 backup resets the three new keys");
+        for(String key:all)check(BackupRules.type(key)!=0,"every look key is backed up: "+key);
+
+        // The default Midnight look (no look pref at all), a backup, the Kosmos pack, a restore: Midnight again, no undo.
+        java.util.Map<String,Object> prefs=new java.util.HashMap<>();prefs.put("favorites","[]");prefs.put("show_clock",true);
+        java.util.Map<String,Object> file=backup(prefs);int[] before=look(prefs,false);
+        applyPack(prefs,ThemePacks.byId("kosmos"));
+        check(!java.util.Arrays.equals(look(prefs,false),before),"the pack changed the look");
+        prefs.put("show_clock",false);
+        restore(prefs,file);
+        check(java.util.Arrays.equals(look(prefs,false),before)&&!prefs.containsKey("pack_undo"),"the default Midnight look comes back, the undo goes");
+        check(ThemePacks.match(before[0],before[1],before[2],before[3],before[4]==1,before[5],before[6])==ThemePacks.byId("midnight"),"which is the Midnight pack");
+        check(Boolean.TRUE.equals(prefs.get("show_clock")),"keys in the file are restored");
+        // A phase 4 Kosmos user with a glass Dock and a photo: theme, glass and transparency saved, the rest derived.
+        prefs=new java.util.HashMap<>();prefs.put("theme_mode",LauncherPalette.KOSMOS);prefs.put("dock_glass",true);prefs.put("dock_transparency",55);prefs.put("labels",false);
+        file=backup(prefs);before=look(prefs,true);
+        applyPack(prefs,ThemePacks.byId("mars"));prefs.put("columns",5);
+        restore(prefs,file);
+        check(java.util.Arrays.equals(look(prefs,true),before),"the phase 4 Kosmos look comes back, Foto saya derived from the photo");
+        check(before[2]==WallpaperPolicy.BACKDROP_PHOTO&&before[3]==Decor.COSMIC&&before[6]==MotionStyle.STANDARD,"with its derived Latar, Hiasan and Gaya gerak");
+        check(Integer.valueOf(5).equals(prefs.get("columns")),"a key the file lacks that is not a look key keeps its value");
+        // A backup made after a pack carries all seven: restoring it over another pack gives that pack back.
+        prefs=new java.util.HashMap<>();applyPack(prefs,ThemePacks.byId("nebula"));
+        file=backup(prefs);check(!file.containsKey("pack_undo"),"the snapshot is not backed up");
+        applyPack(prefs,ThemePacks.byId("mono"));restore(prefs,file);
+        int[] nebula=look(prefs,false);
+        check(ThemePacks.match(nebula[0],nebula[1],nebula[2],nebula[3],nebula[4]==1,nebula[5],nebula[6])==ThemePacks.byId("nebula"),"the backed-up pack comes back");
     }
 
     /** The grid Home is backed up as text that must parse; a restore brings it back without widgets. */

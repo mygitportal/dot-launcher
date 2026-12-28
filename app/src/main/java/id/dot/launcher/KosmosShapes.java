@@ -1,6 +1,6 @@
 package id.dot.launcher;
 
-/** Pure sizes for Kosmos decorations, in dp. */
+/** Pure sizes for the Kosmik decorations (Hiasan), in dp. */
 final class KosmosShapes {
     private KosmosShapes(){}
     /** Largest mini icon whose 2x2 grid (1 dp margins) still fits inside the planet's circle. */

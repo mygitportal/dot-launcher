@@ -229,7 +229,7 @@ final class HomeGridScreen extends Ui {
         // A drag that ended while Dot was paused never sent its end to us.
         if(dragging&&activity.activeDockDrag==null){dragging=false;if(dimmed!=null){dimmed.setAlpha(1f);dimmed=null;}clearHighlight();if(!editing&&compact())save();}
         if(editing)ensureTrailingPage();
-        String layout=g.columns()+"x"+g.rows()+"|"+activity.iconGeneration+"|"+activity.showLabels+"|"+activity.themeMode+"|"+activity.monoIcons;
+        String layout=g.columns()+"x"+g.rows()+"|"+activity.iconGeneration+"|"+activity.showLabels+"|"+activity.themeMode+"|"+activity.decor()+"|"+activity.monoIcons;
         boolean rebuilt=!layout.equals(layoutSignature);
         if(rebuilt){layoutSignature=layout;dropPages();}
         page=Math.max(0,Math.min(g.pages()-1,page));
@@ -443,10 +443,10 @@ final class HomeGridScreen extends Ui {
     private void marks(Page v){
         if(grid==null)return;
         if(!(editing()||dragging)){v.setMarks(false,null,0,null);return;}
-        if(mark==null){mark=activity.getDrawable(kosmos()?R.drawable.ic_sparkle:R.drawable.ic_plus).mutate();mark.setTint(kosmos()?(accent()&0xFFFFFF)|0x80000000:(secondary()&0xFFFFFF)|0x59000000);}
+        if(mark==null){mark=activity.getDrawable(cosmicDecor()?R.drawable.ic_sparkle:R.drawable.ic_plus).mutate();mark.setTint(cosmicDecor()?(accent()&0xFFFFFF)|0x80000000:(secondary()&0xFFFFFF)|0x59000000);}
         boolean[] used=new boolean[grid.columns()*grid.rows()];
         for(HomeGrid.Item i:grid.items(v.index))for(int y=i.y();y<i.y()+i.spanY();y++)for(int x=i.x();x<i.x()+i.spanX();x++)used[y*grid.columns()+x]=true;
-        v.setMarks(true,mark,dp(kosmos()?12:14),used);
+        v.setMarks(true,mark,dp(cosmicDecor()?12:14),used);
     }
 
     // Items: tap, hold, menus
@@ -896,11 +896,11 @@ final class HomeGridScreen extends Ui {
         cell.addView(tile,new FrameLayout.LayoutParams(MATCH,MATCH));
         return cell;
     }
-    /** Drawer folder style: a plate (a planet on Kosmos) with four minis and the name below. */
+    /** Drawer folder style: a plate (a planet with Kosmik decorations) with four minis and the name below. */
     private View folderCell(HomeGrid.Item item,ArrayList<App> members){
         LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(2),dp(4),dp(2),dp(3));
         LinearLayout plate=vertical();plate.setGravity(Gravity.CENTER);
-        if(kosmos()){plate.setBackground(planet(false,true));plate.setForeground(planet(true,true));}else plate.setBackground(rounded(folderPlate(),18));
+        if(cosmicDecor()){plate.setBackground(planet(false,true));plate.setForeground(planet(true,true));}else plate.setBackground(rounded(folderPlate(),18));
         ImageView[] minis=new ImageView[4];
         for(int row=0;row<2;row++){
             LinearLayout pair=horizontal();pair.setGravity(Gravity.CENTER);
@@ -921,8 +921,8 @@ final class HomeGridScreen extends Ui {
         press(tile,()->openFolder(item,plate));longPress(tile,v->hold(item,plate));
         final float density=activity.getResources().getDisplayMetrics().density;
         HomePages.IconCell cell=new HomePages.IconCell(activity,activity.showLabels,52,(icon,width)->{
-            int iconDp=Math.round(icon/density),miniDp=kosmos()?KosmosShapes.miniIcon(iconDp):Math.max(10,(iconDp-12)/2);
-            ViewGroup.LayoutParams p=plate.getLayoutParams();p.height=icon;p.width=kosmos()?dp(KosmosShapes.planetWidth(iconDp,Math.round(width/density)-4)):icon;
+            int iconDp=Math.round(icon/density),miniDp=cosmicDecor()?KosmosShapes.miniIcon(iconDp):Math.max(10,(iconDp-12)/2);
+            ViewGroup.LayoutParams p=plate.getLayoutParams();p.height=icon;p.width=cosmicDecor()?dp(KosmosShapes.planetWidth(iconDp,Math.round(width/density)-4)):icon;
             for(ImageView m:minis){View box=m.getParent() instanceof FrameLayout?(View)m.getParent():m;ViewGroup.LayoutParams mp=box.getLayoutParams();mp.width=dp(miniDp);mp.height=dp(miniDp);}
         });
         cell.addView(tile,new FrameLayout.LayoutParams(MATCH,MATCH));

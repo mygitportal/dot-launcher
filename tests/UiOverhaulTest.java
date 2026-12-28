@@ -28,7 +28,8 @@ public final class UiOverhaulTest {
             check(!Pattern.compile("new\\s+(?:android\\.app\\.)?AlertDialog\\.Builder\\(\\s*[\\w.]+\\s*\\)").matcher(code).find(),file+": dialogs use the themed builder");
         }
         String styles=read("app/src/main/res/values/styles.xml").toUpperCase(java.util.Locale.ROOT);
-        String[] styleNames={"MIDNIGHT","FOREST","MONO","AMOLED","KOSMOS"};
+        String[] styleNames={"MIDNIGHT","FOREST","MONO","AMOLED","KOSMOS","NEBULA","MARS"};
+        check(styleNames.length==LauncherPalette.THEMES.length,"a dialog style name for every palette");
         for(int i=0;i<LauncherPalette.THEMES.length;i++){
             LauncherPalette p=LauncherPalette.get(i);
             int start=styles.indexOf("DOTDIALOG."+styleNames[i]),end=styles.indexOf("</STYLE>",start);

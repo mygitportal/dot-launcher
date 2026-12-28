@@ -114,7 +114,7 @@ final class BackNavigation {
         r.setOutlineProvider(rounded);r.setClipToOutline(true);
         // Behind the card: the backdrop of the screen Back goes to, or a slightly darker plain colour.
         darken=target==BackProgress.SETTINGS_PAGE||!activity.wallpapers.previewBackdrop(target==BackProgress.SETTINGS_TO_DRAWER);
-        // A transparent screen (the Drawer with the wallpaper, Kosmos without an image) over that backdrop would be only its
+        // A transparent screen (the Drawer with the wallpaper, Home over the sky) over that backdrop would be only its
         // icons shrinking over the same image: it gets a translucent surface while it is the card. A new drawable, because
         // setBackgroundColor would recolour the saved one.
         filled=!darken&&Wallpapers.transparent(r);
@@ -136,7 +136,7 @@ final class BackNavigation {
         stopSettle();
         if(amount<=0f){restoreCard();return;}
         final View r=card;
-        final ValueAnimator spring=spring(amount,.9f,500);
+        final ValueAnimator spring=spring(amount,.9f,500,activity.motionStyle);
         spring.addUpdateListener(x->{if(settle==x&&card==r)apply(Math.max(0f,(float)x.getAnimatedValue()));});
         spring.addListener(new AnimatorListenerAdapter(){@Override public void onAnimationEnd(Animator x){if(settle==x){settle=null;restoreCard();}}});
         settle=spring;spring.start();
@@ -168,9 +168,9 @@ final class BackNavigation {
         if(!boosted)return;
         boosted=false;activity.mainHandler.removeCallbacks(activity.relaxRefreshRate);activity.mainHandler.postDelayed(activity.relaxRefreshRate,MainActivity.RELAX_REFRESH_MS);
     }
-    /** A ValueAnimator from the given amount to 0 on the same spring curve as Ui.spring. */
-    private static ValueAnimator spring(float from,float damping,float stiffness){
-        SpringCurve curve=new SpringCurve(damping,stiffness,0);
+    /** A ValueAnimator from the given amount to 0 on the same spring curve as Ui.spring, Gaya gerak included. */
+    private static ValueAnimator spring(float from,float damping,float stiffness,int style){
+        SpringCurve curve=new SpringCurve(MotionStyle.damping(damping,style),MotionStyle.stiffness(stiffness,style),0);
         ValueAnimator a=ValueAnimator.ofFloat(from,0f);a.setDuration(curve.durationMs());a.setInterpolator(curve::interpolate);return a;
     }
 
@@ -211,7 +211,7 @@ final class BackNavigation {
             if(!active)return;
             active=false;stop();
             if(amount<=0f||dialog.closing){rest();return;}
-            final ValueAnimator spring=BackNavigation.spring(amount,.9f,500);
+            final ValueAnimator spring=BackNavigation.spring(amount,.9f,500,activity.motionStyle);
             spring.addUpdateListener(x->{
                 if(settle!=x)return;
                 // A close that starts meanwhile animates from wherever the sheet is.
