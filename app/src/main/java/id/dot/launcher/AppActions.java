@@ -29,7 +29,7 @@ final class AppActions extends Ui {
         LinearLayout head=horizontal();
         ImageView img=new ImageView(activity);img.setScaleType(ImageView.ScaleType.FIT_CENTER);img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);if(activity.themeMode==LauncherPalette.MONO&&activity.monoIcons)img.setColorFilter(GRAYSCALE);activity.appIcons.bindIcon(img,a);head.addView(img,lp(48,48));
         LinearLayout words=vertical();TextView name=text(a.label,18,WHITE,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);gap(words,4);
-        words.addView(text(AppCategories.label(activity.categoryOf(a))+(a.additional?" · profil tambahan":"")+(pinned?" · favorit":""),13,MUTE,false));
+        words.addView(text(AppCategories.label(activity.categoryOf(a))+(a.additional?" · Dual Apps":"")+(pinned?" · favorit":""),13,MUTE,false));
         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.leftMargin=dp(14);wp.rightMargin=dp(8);head.addView(words,wp);
         TextView open=pill("Buka",INK,accent(),dismissThen(()->activity.launch(a)));open.setContentDescription("Buka "+a.label);head.addView(open,lp(WRAP,WRAP));
         body.addView(head,lp(MATCH,WRAP));gap(body,18);

@@ -3,12 +3,15 @@
 Aplikasi home screen Android native independen. Tidak menggantikan atau memodifikasi launcher sistem. Tidak membutuhkan root, ADB, Accessibility Service, QUERY_ALL_PACKAGES, izin jaringan, izin penyimpanan, akun, atau layanan eksternal.
 
 ## Fitur
-- Home dengan jam dan tanggal sistem, warna solid opaque agar home dan drawer tidak bertumpuk, dan dock 4 ikon.
-- Hingga 8 favorit: tahan ikon di drawer atau home untuk tambah/hapus/pindah ke awal dock.
-- Swipe ke atas atau tombol Semua aplikasi; drawer 4/5 kolom dan pencarian nama/package aplikasi.
-- Ikon aplikasi asli dari package manager, info aplikasi Android, pengaturan tema solid serta pilihan launcher default.
-- Pengaturan grid, label home, tema solid, dan reset favorit tersimpan lokal.
-- Tidak ada iklan / telemetry. Aplikasi yang ditampilkan adalah aplikasi launchable di profil Android saat ini.
+- **Home**: mode Klasik (jam, Pintasan, widget, Terakhir dibuka) atau Grid bebas beberapa halaman dengan ikon, folder, widget, blok jam dan Terakhir dibuka yang bisa dipindah dan diubah ukurannya. Tahan area kosong untuk mengedit.
+- **Jam**: sembilan model jam (termasuk Tebal, Orbit dan Fase bulan), dengan efek kaca yang ikut tema Kosmos, Nebula dan Mars.
+- **Drawer**: tab Semua, Favorit, Terakhir dan Kategori; folder; lompat A–Z; pencarian khusus aplikasi yang toleran salah ketik.
+- **Dock**: jumlah slot bisa diatur, folder, aksi geser per ikon, kaca dan transparansi.
+- **Tampilan**: paket tema satu ketukan (Kosmos, Nebula, Mars, Midnight, Forest, Dot Mono, AMOLED), warna dari foto wallpaper, latar Warna tema, Langit atau Foto saya, icon pack, dan gaya gerak Lembut, Standar atau Cepat.
+- **Dual Apps**: ikon asli dan clone (bertanda "Dual") terbuka tanpa pemilih HyperOS; untuk clone perlu perintah ADB sekali dari PC.
+- **Gestur**: geser ke atas membuka Drawer, swipe turun membuka panel notifikasi (opsional), gestur kembali prediktif, getaran seragam, dan 120 Hz saat disentuh.
+- **Data**: backup dan pulihkan ke file, cari Pengaturan, ukur kelancaran dan uji idle.
+- Offline: tanpa izin Internet, iklan atau telemetry. Tanpa Accessibility, akses notifikasi, root atau Shizuku.
 
 ## Instalasi aman pada POCO F7
 1. Download DotLauncher-v4.1-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
@@ -18,7 +21,7 @@ Aplikasi home screen Android native independen. Tidak menggantikan atau memodifi
 5. Jika launcher gagal terbuka, buka Settings lewat quick settings/notification shade, lalu pilih launcher bawaan. 
 
 ## Kompatibilitas
-Compile API 35 (Android 15), target API 34 (Android 14), minimum API 26 (Android 8). APK universal Java/Dex tanpa native library. Home role dan visibility aplikasi menggunakan API Android publik. Ditujukan untuk HyperOS 3 POCO F7, tetapi belum diuji pada perangkat fisik HyperOS. Widget Android standar dan sembunyikan aplikasi di Dot didukung. Tidak mengimplementasikan widget eksklusif POCO, icon pack proprietary, tema MIUI/HyperOS, gesture Recents/Quickstep, atau work profile; gesture navigasi sistem dapat dibatasi OEM. Jangan menganggap dukungan 120 Hz atau animasi gesture sistem tersertifikasi.
+Compile API 35 (Android 15), target API 34 (Android 14), minimum API 26 (Android 8). APK universal Java/Dex tanpa native library. Home role dan visibility aplikasi menggunakan API Android publik. Ditujukan untuk HyperOS 3 POCO F7 dan diuji di perangkat itu. Widget Android standar dan sembunyikan aplikasi di Dot didukung. Tidak mengimplementasikan widget eksklusif POCO, icon pack proprietary, tema MIUI/HyperOS, gesture Recents/Quickstep, atau work profile; gesture navigasi sistem dapat dibatasi OEM. Jangan menganggap dukungan 120 Hz atau animasi gesture sistem tersertifikasi.
 
 ## Build dari sumber
 Android Studio: buka direktori ini, install Android SDK 35, JDK 17 atau yang kompatibel dengan AGP 8.7.3, Sync Gradle; Build > Build APK(s). Tidak ada dependensi runtime pihak ketiga.

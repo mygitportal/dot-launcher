@@ -58,9 +58,10 @@ final class DrawerScreen extends Ui {
         String[] names={"Semua","Favorit","Terakhir","Kategori"};int[] enabledTabs=DrawerTabs.visible(activity.drawerTabMask);
         if(enabledTabs.length>1){
             LinearLayout chips=segmentTrack();
-            for(int i=0;i<enabledTabs.length;i++){final int f=enabledTabs[i];TextView chip=segment(chips,names[f],()->setFilter(f));if(enabledTabs.length==4)chip.setTextSize(12);
+            for(int i=0;i<enabledTabs.length;i++){final int f=enabledTabs[i];TextView chip=segment(chips,names[f],()->setFilter(f));chip.getLayoutParams().height=dp(36);if(enabledTabs.length==4)chip.setTextSize(12);
                 chip.setContentDescription(names[f]+", tab "+(i+1)+" dari "+enabledTabs.length);activity.filterChips.add(chip);activity.filterIds.add(f);}
-            activity.screen.addView(chips,lp(MATCH,48));gap(activity.screen,8);
+            // 36 dp: the owner found the 48 dp bar too tall; the grid also switches tabs by swiping.
+            activity.screen.addView(chips,lp(MATCH,36));gap(activity.screen,6);
         }
         activity.categoryPicker=text("Semua kategori",14,WHITE,true);activity.categoryPicker.setGravity(Gravity.CENTER_VERTICAL);activity.categoryPicker.setPadding(dp(16),0,dp(14),0);activity.categoryPicker.setBackground(rounded(card(),R_PILL));endIcon(activity.categoryPicker,R.drawable.ic_expand,secondary());press(activity.categoryPicker,R_PILL,this::selectCategory);
         activity.categoryPicker.setContentDescription("Pilih kategori aplikasi");activity.categoryPicker.setMinHeight(dp(48));LinearLayout.LayoutParams pickerParams=lp(WRAP,WRAP);activity.screen.addView(activity.categoryPicker,pickerParams);activity.categoryPicker.setVisibility(View.GONE);gap(activity.screen,4);
@@ -225,7 +226,13 @@ final class DrawerScreen extends Ui {
         }
         tile.more.setText(members.size()>4?"+"+(members.size()-3):"");tile.title.setText(folder.name);cell.setContentDescription("Folder "+folder.name+", "+members.size()+" aplikasi");return cell;
     }
-    private int usageRank(List<String> used,App a){int i=used.indexOf(a.key());return i>=0?i:activity.favorites.contains(a.key())?used.size():used.size()+1;}
+    // An app and its Dual Apps clone share the better rank of the two, so opening one never swaps their places.
+    private int usageRank(List<String> used,App a){
+        String c=a.component.flattenToString();
+        for(int i=0;i<used.size();i++)if(ProfileKey.component(used.get(i)).equals(c))return i;
+        for(String f:activity.favorites)if(ProfileKey.component(f).equals(c))return used.size();
+        return used.size()+1;
+    }
     private void collectMatch(App a,SearchIndex.Query q,TreeMap<Integer,ArrayList<App>> buckets){
         if(!activity.listed(a))return;
         int score=a.searchable.score(q);if(score>=0)buckets.computeIfAbsent(score,k->new ArrayList<>()).add(a);

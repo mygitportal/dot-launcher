@@ -10,7 +10,8 @@ final class App {
     App(ComponentName c,String l,ResolveInfo ri){component=c;label=l;info=ri;profileInfo=null;user=android.os.Process.myUserHandle();additional=false;key=ProfileKey.key(c.flattenToString(),true,0);searchable=new SearchIndex(l,c.getPackageName());category=AppCategories.androidCategory(ri.activityInfo!=null&&ri.activityInfo.applicationInfo!=null?ri.activityInfo.applicationInfo.category:-1,c.getPackageName());}
     App(LauncherActivityInfo item,long serial){
         component=item.getComponentName();user=item.getUser();additional=!user.equals(android.os.Process.myUserHandle());profileInfo=item;info=null;
-        key=ProfileKey.key(component.flattenToString(),!additional,serial);CharSequence rawLabel=item.getLabel();label=(rawLabel==null?component.getPackageName():rawLabel.toString())+(additional?" · P"+serial:"");searchable=new SearchIndex(label,component.getPackageName());
+        // shortcut: every additional profile is labelled "Dual"; tell profiles apart if the owner ever adds a work profile.
+        key=ProfileKey.key(component.flattenToString(),!additional,serial);CharSequence rawLabel=item.getLabel();label=(rawLabel==null?component.getPackageName():rawLabel.toString())+(additional?" Dual":"");searchable=new SearchIndex(label,component.getPackageName());
         ApplicationInfo a=item.getApplicationInfo();category=AppCategories.androidCategory(a==null?-1:a.category,component.getPackageName());
     }
     String key(){return key;}
