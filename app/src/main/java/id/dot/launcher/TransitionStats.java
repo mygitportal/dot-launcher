@@ -18,11 +18,15 @@ final class TransitionStats {
     static final int MAX=256;
     /** Longest animation a window covers; a longer duration is cut to it. */
     static final long MAX_DURATION=10_000_000_000L;
+    /** A tab chip tap switches the list without an animation; this window covers the frames that lay out the new list. */
+    static final long TAP_MS=100;
     private final long interval;
     private final int[] windows=new int[MAX],kinds=new int[MAX],frames=new int[MAX],missed=new int[MAX];
     private final long[] starts=new long[MAX],ends=new long[MAX],firsts=new long[MAX],worst=new long[MAX];
     private int count,overflow;
     private boolean finished;
+    /** The window and VSYNC_TIMESTAMP of the last few frames, so a frame reported twice counts once. */
+    private final int[] recentWindows=new int[8];private final long[] recentVsyncs=new long[8];private int recentAt;
 
     /** frameIntervalNanos is one frame of the display: a window ends that long after its animation, for the last frame. */
     TransitionStats(long frameIntervalNanos){interval=Math.max(0,Math.min(frameIntervalNanos,MAX_DURATION));}
@@ -52,10 +56,14 @@ final class TransitionStats {
     synchronized void frame(long vsyncNanos,long totalNanos,boolean missedDeadline){frame(0,vsyncNanos,totalNanos,missedDeadline);}
     /**
      * One frame of window: its VSYNC_TIMESTAMP and TOTAL_DURATION, and whether it missed its deadline
-     * (FrameStats.missedDeadline).
+     * (FrameStats.missedDeadline). A vsync one of the window's last few frames had is the same frame again: ignored.
      */
     synchronized void frame(int window,long vsyncNanos,long totalNanos,boolean missedDeadline){
         if(finished||vsyncNanos<0)return;
+        if(vsyncNanos>0){
+            for(int i=0;i<recentVsyncs.length;i++)if(recentVsyncs[i]==vsyncNanos&&recentWindows[i]==window)return;
+            recentWindows[recentAt]=window;recentVsyncs[recentAt]=vsyncNanos;recentAt=(recentAt+1)%recentVsyncs.length;
+        }
         long done=vsyncNanos+Math.max(0,totalNanos);
         for(int i=0;i<count;i++){
             if(windows[i]!=window||vsyncNanos>ends[i]||done<starts[i])continue;

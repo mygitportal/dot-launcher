@@ -28,6 +28,8 @@ public final class TransitionStatsTest {
         overlap();
         delays();
         sameRuleAsFrameStats();
+        repeats();
+        tap();
         bounded();
         finished();
         threads();
@@ -189,6 +191,50 @@ public final class TransitionStatsTest {
         String report=frames.summary(),l=line(t.summary(),"Kembali ke Home");
         long missed=number(report,"Deadline terlewat: ");
         check(missed==3&&l.contains("7 frame · deadline terlewat "+missed+" ")&&l.contains("terburuk 30.0 ms"),"same count as FrameStats: "+report+" / "+l);
+    }
+
+    /**
+     * The F7's drawer opens: 3 transitions, 274 frames, as every frame came twice with one VSYNC_TIMESTAMP. A window counts
+     * a vsync once; the same vsync in another window is another frame. Missed deadlines use the report's budget.
+     */
+    private static void repeats(){
+        final int MAIN=0x1234,SHEET=0x5678;final long D0=13_670_000L;
+        TransitionStats t=new TransitionStats(FRAME);FrameStats all=new FrameStats(FRAME);int vsyncs=0;
+        for(int n=0;n<3;n++){
+            long start=T0+n*2000*MS;t.begin(MAIN,TransitionStats.DRAWER_OPEN,start,371*MS);
+            for(long v=start,k=0;v<=start+371*MS+FRAME;v+=FRAME,k++){
+                long total=k==5?17_500_000L:4*MS,deadline=k==0?D0:D0+(k+2)*FRAME;   // DEADLINE grows a frame per frame
+                for(int copy=0;copy<2;copy++){long budget=all.budget(deadline);all.addDetailed(total,0,deadline,false,MS,MS,MS,v);t.frame(MAIN,v,total,FrameStats.missedDeadline(total,budget,false));}
+                vsyncs++;
+            }
+        }
+        String l=line(t.summary(),"Buka drawer");
+        check(vsyncs==138&&l.startsWith("Buka drawer: 3 transisi · 138 frame · deadline terlewat 3 · terburuk 17.5 ms"),"one frame per vsync, misses by the budget: "+l);
+        check(number(all.summary(),"Deadline terlewat: ")==3&&all.summary().startsWith("Frame: 138 "),"the whole capture agrees: "+all.summary());
+        // Another window's frame at the same vsync is its own; copies interleaved across windows count once each.
+        TransitionStats two=new TransitionStats(FRAME);
+        two.begin(MAIN,TransitionStats.SETTLE,T0,100*MS);two.begin(SHEET,TransitionStats.SHEET,T0,100*MS);
+        for(int copy=0;copy<2;copy++)for(int k=0;k<3;k++){two.frame(MAIN,T0+k*FRAME,3*MS,false);two.frame(SHEET,T0+k*FRAME,6*MS,false);}
+        String s=two.summary();
+        check(line(s,"Swipe batal").contains("1 transisi · 3 frame · deadline terlewat 0 · terburuk 3.0 ms")&&line(s,"Panel").contains("1 transisi · 3 frame · deadline terlewat 0 · terburuk 6.0 ms"),"per window: "+s);
+        // The copy is ignored even when it reports more: the first report of a vsync is the frame.
+        TransitionStats copy=new TransitionStats(FRAME);copy.begin(TransitionStats.TAB,T0,100*MS);copy.frame(T0+FRAME,5*MS,false);copy.frame(T0+FRAME,30*MS,true);copy.frame(T0,9*MS,false);
+        check(line(copy.summary(),"Ganti tab").startsWith("Ganti tab: 1 transisi · 2 frame · deadline terlewat 0 · terburuk 9.0 ms"),"copy ignored, an older new vsync counted: "+line(copy.summary(),"Ganti tab"));
+    }
+
+    /** A tab chip tap: a TAP_MS window, begun in the chip's click before the list switches; the wiring is in the source. */
+    private static void tap()throws Exception{
+        check(TransitionStats.TAP_MS*MS>=2*16_666_667L&&TransitionStats.TAP_MS<=150,"a short window that still covers two 60 Hz frames");
+        TransitionStats t=new TransitionStats(FRAME);t.begin(TransitionStats.TAB,T0,TransitionStats.durationNanos(TransitionStats.TAP_MS,1f));
+        int inside=0;for(long v=T0+FRAME;v<=T0+TransitionStats.TAP_MS*MS+FRAME;v+=FRAME){t.frame(v,6*MS,false);inside++;}
+        t.frame(T0+TransitionStats.TAP_MS*MS+FRAME+1,6*MS,false);
+        check(line(t.summary(),"Ganti tab").startsWith("Ganti tab: 1 transisi · "+inside+" frame"),"the re-layout frames after a tap: "+line(t.summary(),"Ganti tab"));
+        String j="app/src/main/java/id/dot/launcher/";
+        String drawer=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(j+"DrawerScreen.java")),java.nio.charset.StandardCharsets.UTF_8);
+        String diagnostics=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(j+"Diagnostics.java")),java.nio.charset.StandardCharsets.UTF_8);
+        check(drawer.contains("segment(chips,names[f],()->{if(f!=activity.drawerFilter)activity.diagnostics.transition(TransitionStats.TAB,TransitionStats.TAP_MS);setFilter(f);})"),"a chip tap that changes the tab begins a Ganti tab transition before setFilter");
+        check(diagnostics.contains("captureStats=new FrameStats(frame);transitionStats=new TransitionStats(frame);"),"both samples get the display frame");
+        check(diagnostics.contains("long budget=current.budget(deadline);")&&diagnostics.contains("FrameStats.missedDeadline(total,budget,first)"),"transition frames miss by the report's budget");
     }
 
     private static void bounded(){

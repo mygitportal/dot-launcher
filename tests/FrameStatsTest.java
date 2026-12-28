@@ -42,6 +42,50 @@ public final class FrameStatsTest {
    check(number(report,">8.33 ms: ")==frames&&number(report,">16.67 ms: ")==frames&&number(report,">33.33 ms: ")==0,"thresholds match the frame count");
    check(number(report,"Deadline terlewat: ")==frames&&number(report,"Deadline terlewat: "+frames+"/")==frames,"deadline details match the frame count");
    refresh();
+   hyperos();
+ }
+
+ /**
+  * HyperOS 3 on the F7 (2712 frames in 20 s, only 1342 with a new vsync; DEADLINE 13.67 ms, then 38, 46, ... 971 ms, median
+  * 4151.5 ms): a vsync counts once, and a DEADLINE above four frame intervals gives way to the smallest plausible one.
+  */
+ private static void hyperos(){
+   final long MS=1_000_000L,F120=8_333_333L,T0=9_000_000_000L,D0=13_670_000L;
+   // Every frame twice in a row: one frame per vsync, the copy's dropped count still counts.
+   FrameStats twice=new FrameStats(F120);long v=T0;
+   for(int i=0;i<100;i++){twice.addDetailed(5*MS,0,D0,false,MS,MS,MS,v);twice.addDetailed(5*MS,1,D0,false,MS,MS,MS,v);v+=F120;}
+   String s=twice.summary();
+   check(s.startsWith("Frame: 100 · callback terlewat: 100 · sampel berlebih: 0 · vsync ganda dilewati: 100\n"),"a repeated vsync counts once: "+s);
+   check(twice.refreshSummary().startsWith("Refresh terukur: 120 Hz (jarak vsync median 8.3 ms)\nFrame ≥100 Hz: 100% (99/99)"),"every counted frame has a vsync gap: "+twice.refreshSummary());
+   check(number(s,"Deadline terlewat: 0/")==100,"a repeat adds no deadline");
+   // Copies out of order (v1 v2 v1 v2) count once too; a new vsync older than the last one still counts.
+   FrameStats mixed=new FrameStats(F120);v=T0;
+   for(int i=0;i<50;i++){for(int k=0;k<2;k++){mixed.addDetailed(5*MS,0,D0,false,MS,MS,MS,v);mixed.addDetailed(5*MS,0,D0,false,MS,MS,MS,v+F120);}v+=2*F120;}
+   check(mixed.summary().startsWith("Frame: 100 · callback terlewat: 0 · sampel berlebih: 0 · vsync ganda dilewati: 100\n"),"interleaved repeats: "+mixed.summary());
+   FrameStats late=new FrameStats(F120);late.addDetailed(5*MS,0,D0,false,MS,MS,MS,T0+F120);late.addDetailed(5*MS,0,D0,false,MS,MS,MS,T0);
+   check(late.summary().startsWith("Frame: 2 · callback terlewat: 0 · sampel berlebih: 0\n"),"no repeat, no repeat count: "+late.summary());
+
+   // The drawer open as the phone reported it: one plausible 13.67 ms deadline, then 38.7 ms and a frame more per frame.
+   FrameStats grown=new FrameStats(F120);v=T0;int slow=0;
+   grown.addDetailed(5*MS,0,D0,false,MS,MS,MS,v);
+   for(int k=3;k<=117;k++){v+=F120;boolean jank=k%10==0;if(jank)slow++;grown.addDetailed(jank?17_500_000L:5*MS,0,D0+k*F120,false,MS,MS,MS,v);}
+   check(slow==11&&number(grown.summary(),"Deadline terlewat: ")==slow&&grown.summary().contains("Deadline terlewat: 11/116 "),"17.5 ms frames miss the 13.67 ms budget: "+grown.summary());
+   check(grown.refreshSummary().endsWith("\nAnggaran frame (deadline) median: 13.7 ms · deadline tidak wajar diganti: 115"),"budget line: "+grown.refreshSummary());
+   check(!twice.refreshSummary().contains("tidak wajar"),"plausible deadlines: the budget line as before");
+   // No plausible deadline yet: two frame intervals.
+   FrameStats early=new FrameStats(F120);early.addDetailed(17*MS,0,4151*MS,false,MS,MS,MS,T0);early.addDetailed(15*MS,0,4160*MS,false,MS,MS,MS,T0+F120);
+   check(number(early.summary(),"Deadline terlewat: ")==1&&early.refreshSummary().endsWith("Anggaran frame (deadline) median: 16.7 ms · deadline tidak wajar diganti: 2"),"two intervals before a plausible deadline: "+early.refreshSummary());
+
+   // budget(): the rule Diagnostics also gives each transition frame.
+   FrameStats b=new FrameStats(F120);
+   check(b.budget(-1)==-1&&b.budget(0)==-1,"no deadline, no budget");
+   check(b.budget(4*F120+1)==2*F120,"above four intervals before any plausible one");
+   check(b.budget(20_500_000L)==20_500_000L&&b.budget(28_800_000L)==28_800_000L&&b.budget(4*F120)==4*F120,"up to four intervals, a buffer-stuffed 28.8 ms too, is trusted");
+   check(b.budget(4*F120+1)==20_500_000L&&b.budget(971*MS)==20_500_000L,"above it, the smallest plausible deadline so far");
+   check(b.budget(D0)==D0&&b.budget(4151*MS)==D0,"a smaller plausible deadline becomes the fallback");
+   FrameStats sixty=new FrameStats();check(sixty.budget(60*MS)==60*MS&&sixty.budget(67*MS)==60*MS,"no display frame known: 60 Hz, four frames 66.7 ms");
+   FrameStats fixed=new FrameStats(F120);fixed.budget(20*MS);fixed.finish();fixed.budget(10*MS);
+   check(fixed.budget(900*MS)==20*MS,"after finish the fallback stays");
  }
 
  /**
