@@ -104,7 +104,15 @@ public final class LangTest {
             else check(forms.length==2&&Lang.n(1,e.getKey()).equals(String.format(forms[0],1))&&Lang.n(3,e.getKey()).equals(String.format(forms[1],3)),"n picks the singular for 1 and the plural else: \""+e.getKey()+"\"");
         }
         check(Lang.t("teks tanpa terjemahan").equals("teks tanpa terjemahan")&&Lang.t(null)==null,"text without English stays");
+        // Settings search follows the language: English words find the row, and the index is built again on a change.
+        SettingsIndex.Entry dock=null;
+        for(SettingsIndex.Entry e:SettingsIndex.entries())if(e.title.equals("Transparansi Dock"))dock=e;
+        List<SettingsIndex.Entry> found=SettingsIndex.search("dock transparency",1);
+        check(dock!=null&&!found.isEmpty()&&found.get(0).title.equals("Transparansi Dock")&&SettingsIndex.ready(),"English search finds Dock transparency");
         Lang.use("in");
+        check(!SettingsIndex.ready(),"the English index is not ready for Indonesian");
+        found=SettingsIndex.search("transparansi dock",1);
+        check(!found.isEmpty()&&found.get(0).title.equals("Transparansi Dock")&&SettingsIndex.ready(),"Indonesian search after the change");
         for(String key:en.keySet())check(Lang.t(key)==key,"Indonesian keeps the text");
         System.out.println("LangTest: "+n+" checks");
     }
