@@ -51,6 +51,8 @@ public class MainActivity extends Activity {
     /** The Drawer's search results panel and the app shortcuts it matches. */
     final ShortcutCache shortcuts=new ShortcutCache(this);
     final DrawerSearch drawerSearch=new DrawerSearch(this);
+    /** Apps with a Dual Apps clone open without HyperOS's chooser where it can (DualLaunch). */
+    final DualApps dualApps=new DualApps(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -83,6 +85,8 @@ public class MainActivity extends Activity {
     /** HomeGridScreen.KLASIK or GRID (pref home_layout). */
     int homeLayout=HomeGridScreen.GRID;
     boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
+    /** Tampilkan Dual Apps (pref show_dual_apps): the catalog lists additional profiles' apps. Off keeps their keys in Dock, folders and Home. */
+    boolean showDualApps=true;
     boolean showClock=true,drawerLabels=true,recordHistory=true;int savedClockStyle=-1;
     /** Simpan riwayat pencarian (pref record_searches): the Drawer search records queries that led to an action. */
     boolean recordSearches=true;
@@ -157,7 +161,7 @@ public class MainActivity extends Activity {
     void endBackPreview(){if(backNavigation!=null)backNavigation.interrupt(true);}
     private void initialize(){
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
-        prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);
+        prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);dualApps.load();showDualApps=prefs.getBoolean("show_dual_apps",true);
         showClock=prefs.getBoolean("show_clock",true);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
         // Simpan riwayat pencarian starts as Catat aplikasi yang dibuka is set; loadHistory saves that start.
         recordSearches=prefs.getBoolean("record_searches",recordHistory);drawerSearch.loadHistory();
@@ -224,7 +228,7 @@ public class MainActivity extends Activity {
         sc.addView(body);if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(true);else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);getWindow().setStatusBarColor(INK);getWindow().setNavigationBarColor(INK);setContentView(sc);
     }
     @Override protected void onResume(){
-        super.onResume();if(prefs!=null&&prefs.getLong("reset_epoch",0)!=prefsResetEpoch){recreate();return;}if(startupFailed)return;
+        super.onResume();if(prefs!=null&&prefs.getLong("reset_epoch",0)!=prefsResetEpoch){if(!startupFailed)dualApps.restore();recreate();return;}if(startupFailed)return;
         try {
             // The display may have changed modes or its mode list while Dot was away: the first touch chooses again.
             refreshChoice.clear();
@@ -235,7 +239,7 @@ public class MainActivity extends Activity {
             else if(root!=null&&!drawer&&!settingsOpen&&(defaultAtRender!=now||zoomChanged))homeScreen.showHome();
             else if(drawer&&drawerDataDirty)drawerScreen.applyFilter(lastQuery);
             else if(!drawer&&!settingsOpen)homeScreen.renderFavorites();
-            appIcons.resumeVisibleIcons(root);drawerSearch.resumed();catalog.refreshApps();drawerScreen.prebuildDrawer();themePacks.resumeClock();
+            appIcons.resumeVisibleIcons(root);drawerSearch.resumed();catalog.refreshApps();drawerScreen.prebuildDrawer();themePacks.resumeClock();dualApps.resumed();
         }
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }
@@ -368,23 +372,25 @@ public class MainActivity extends Activity {
     /** Starts a; true when Android took the start, false for a repeated tap or a failure (which says why). */
     boolean launch(App a,View source){
         if(!launchStats.allow(a.key(),SystemClock.uptimeMillis()))return false;
-        final long started=System.nanoTime();boolean nativePath=false;
+        final long started=System.nanoTime();boolean nativePath=false;int way=DualLaunch.PLAIN;
         try{
             // Retain actual source icon for Android/OEM transition. Avoid extra animations or UI rebuilds.
             ui.hideKeyboard();
             View anchor=source;if(source!=null&&source.getTag() instanceof Tile)anchor=((Tile)source.getTag()).icon;
             Rect bounds=null;if(anchor!=null&&anchor.isAttachedToWindow()){Rect r=new Rect();if(anchor.getGlobalVisibleRect(r)&&!r.isEmpty())bounds=r;}
-            try{
+            // A package with a Dual Apps clone opens another way where it can; PLAIN, and every app without a clone, as before.
+            way=dualApps.start(a,bounds);nativePath=way==DualLaunch.AUTO_PICK;
+            if(way==DualLaunch.PLAIN)try{
                 LauncherApps service=launcherApps();
                 if(service!=null){service.startMainActivity(a.component,a.user,bounds,null);nativePath=true;}
             }catch(RuntimeException e){launcherService=null;android.util.Log.w("DotLauncher","Native launch unavailable; fallback to explicit launcher intent");}
-            if(!nativePath){
+            if(way==DualLaunch.PLAIN&&!nativePath){
                 if(a.additional)throw new SecurityException("Profile unavailable; no fallback to original app");
                 Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(a.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 if(bounds!=null)i.setSourceBounds(bounds);startActivity(i);
             }
-        }catch(RuntimeException e){launchStats.record(System.nanoTime()-started,nativePath,false);ui.toast(a.additional?"Profil aplikasi tidak dapat dibuka oleh sistem.":"Aplikasi tidak dapat dibuka.");appsDirty=true;mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);return false;}
-        launchStats.record(System.nanoTime()-started,nativePath,true);
+        }catch(RuntimeException e){dualApps.launched(a,way,false);launchStats.record(System.nanoTime()-started,nativePath,false);ui.toast(a.additional?"Profil aplikasi tidak dapat dibuka oleh sistem.":"Aplikasi tidak dapat dibuka.");appsDirty=true;mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);return false;}
+        dualApps.launched(a,way,true);launchStats.record(System.nanoTime()-started,nativePath,true);
         // Reopening the same app needs no preference write or home-row invalidation.
         if(recordHistory&&(recent.isEmpty()||!recent.iterator().next().equals(a.key()))){
             LinkedHashSet<String> ordered=new LinkedHashSet<>();ordered.add(a.key());ordered.addAll(recent);recent.clear();

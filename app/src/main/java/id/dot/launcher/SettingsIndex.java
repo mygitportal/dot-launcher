@@ -320,6 +320,9 @@ final class SettingsIndex {
         t.add(ROW,"Widget Home","tambah widget, add widget, ukuran widget");
         t.add(ROW,"Aplikasi tersembunyi","sembunyikan, hidden apps, hide, tampilkan kembali");
         t.add(ROW,"Refresh aplikasi","pindai ulang, scan, muat ulang, reload, perbarui daftar");
+        t.card("DUAL APPS","Dual Apps","clone, kloning, aplikasi ganda, dual app, xspace, profil tambahan, second space");
+        t.add(SWITCH,"Tampilkan Dual Apps","sembunyikan clone, hide clones, sembunyikan kloning, ikon p, profil tambahan");
+        t.add(ROW,"Buka clone tanpa pemilih","dual apps, kloning, aplikasi ganda, xspace, adb, pemilih, chooser, pilih aplikasi, which app, langsung, otomatis");
         t.card("BACKUP","Backup","cadangan, cadangkan, restore, ekspor, impor");
         t.add(ROW,"Simpan backup","cadangkan, ekspor, export, simpan pengaturan, file backup");
         t.add(ROW,"Pulihkan backup","restore, impor, import, kembalikan pengaturan, file backup");

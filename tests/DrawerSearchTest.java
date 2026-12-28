@@ -101,7 +101,8 @@ public final class DrawerSearchTest {
         check(queries.contains("WEB_SEARCH")&&queries.contains("android:scheme=\"market\""),"inside <queries>");
         Matcher permission=Pattern.compile("<uses-permission[^>]*android:name=\"([^\"]+)\"").matcher(manifest);List<String> permissions=new ArrayList<>();
         while(permission.find())permissions.add(permission.group(1));
-        check(permissions.equals(Collections.singletonList("android.permission.BIND_APPWIDGET")),"no new permission: "+permissions);
+        // Dual Apps adds two permissions only ADB can grant (DualApps); nothing else.
+        check(permissions.equals(Arrays.asList("android.permission.BIND_APPWIDGET","android.permission.INTERACT_ACROSS_USERS","android.permission.WRITE_SECURE_SETTINGS")),"only the expected permissions: "+permissions);
         check(!manifest.contains("INTERNET")&&!manifest.contains("QUERY_ALL_PACKAGES"),"no Internet, no broad package visibility");
         try(java.util.stream.Stream<Path> all=Files.walk(Paths.get("app/src/main/java"))){
             for(Path path:(Iterable<Path>)all.filter(p->p.toString().endsWith(".java"))::iterator){
