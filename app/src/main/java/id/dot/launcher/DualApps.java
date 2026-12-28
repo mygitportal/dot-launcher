@@ -69,7 +69,11 @@ final class DualApps extends Ui {
                 else if(way==DualLaunch.DIRECT)startAsUser(a,bounds);
                 else if(way==DualLaunch.AUTO_PICK)autoPick(a,bounds);
                 return way;
-            }catch(RuntimeException|LinkageError failed){android.util.Log.w("DotLauncher","Dual Apps launch "+DualLaunch.NAMES[way]+" failed",failed);}
+            }catch(RuntimeException|LinkageError failed){
+                android.util.Log.w("DotLauncher","Dual Apps launch "+DualLaunch.NAMES[way]+" failed",failed);
+                // The choice may already say dual app; nothing started, so it goes back now instead of at the next resume.
+                if(way==DualLaunch.AUTO_PICK)restore();
+            }
         }
         return DualLaunch.PLAIN;
     }
@@ -129,7 +133,9 @@ final class DualApps extends Ui {
     /** Buka clone tanpa pemilih: what each way does, what it needs, and the ADB commands for this package with a copy button. */
     void explain(){
         String commands=DualLaunch.commands(activity.getPackageName(),ACROSS_USERS,SECURE_SETTINGS);
-        String message="Status: "+status()+"\n\n"
+        // Choices still set to the dual app (the permission was revoked, or a write failed): said, so they are not forgotten.
+        String waiting=pending.isEmpty()?"":"\n"+pending.size()+" pilihan HyperOS masih disetel ke aplikasi ganda dan dikembalikan begitu izin pengaturan aman ada.";
+        String message="Status: "+status()+waiting+"\n\n"
             +"Langsung: Dot membuka clone sendiri, tanpa pemilih. Perlu izin lintas pengguna dan hidden_api_policy 1.\n\n"
             +"Pilih otomatis: Dot menyetel pilihan HyperOS ke aplikasi ganda sesaat, lalu mengembalikannya saat Dot dibuka lagi. Pemilih berkedip sebentar. Perlu izin pengaturan aman.\n\n"
             +"Perintah ADB dijalankan sekali dari PC. Di Xiaomi, nyalakan juga \"USB debugging (Security settings)\" di Opsi pengembang.\n\n"

@@ -120,8 +120,11 @@ public final class DualLaunchTest {
         // Restore: at start and on every resume; the clone set comes with each applied scan, not per tap.
         check(main.contains("dualApps.load();")&&main.contains("dualApps.resumed();")&&dual.contains("void resumed(){\n        restore();"),"restored at start and on resume");
         check(main.contains("{if(!startupFailed)dualApps.restore();recreate();return;}"),"a reset keeps the waiting choices");
-        check(catalog.contains("activity.dualApps.clones=clonedPackages;")&&catalog.contains("final boolean withProfiles=activity.showDualApps;")&&catalog.contains("cloned.add(item.getComponentName().getPackageName());if(!withProfiles)continue;"),"clone packages per scan; Tampilkan Dual Apps off leaves the clones out");
+        check(catalog.contains("activity.dualApps.clones=clonedPackages;")&&catalog.contains("cloned.add(item.getComponentName().getPackageName());\n")&&!catalog.contains("showDualApps"),"clone packages per scan; the catalog always holds the clones, so the Dock, folders and Home keep resolving them");
         // Preferences: the toggle is backed up, the restore list is not.
+        String mainCode=main,drawerCode=read(dir.resolve("DrawerScreen.java")),folderCode=read(dir.resolve("FolderSheets.java"));
+        check(mainCode.contains("boolean listed(App a){return a!=null&&!hidden.contains(a.key())&&(showDualApps||!a.additional);}")&&mainCode.contains("App find(String key){return appByKey.get(key);}"),"Tampilkan Dual Apps filters lists only; find still resolves clones");
+        check(drawerCode.contains("if(!activity.listed(a))return;")&&drawerCode.contains("for(App a:activity.apps)if(activity.listed(a)){counts[")&&folderCode.split("if\\(activity.listed\\(app\\)\\)all.add\\(app\\);",-1).length==3,"the Drawer and both folder pickers use listed");
         check(BackupRules.type("show_dual_apps")=='b'&&BackupRules.type(DualApps_RESTORE)==0,"show_dual_apps backed up, xspace_restore not");
         check(dual.contains("static final String RESTORE=\""+DualApps_RESTORE+"\";"),"the restore pref name");
         // The manifest: the two permissions only ADB grants; nothing requests them at runtime.

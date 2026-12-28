@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
     /** HomeGridScreen.KLASIK or GRID (pref home_layout). */
     int homeLayout=HomeGridScreen.GRID;
     boolean showShortcuts=true,showRecents=true,monoIcons=true,homeSearchEnabled=true,drawerSearchEnabled=true;
-    /** Tampilkan Dual Apps (pref show_dual_apps): the catalog lists additional profiles' apps. Off keeps their keys in Dock, folders and Home. */
+    /** Tampilkan Dual Apps (pref show_dual_apps): app lists (Drawer, folder pickers) show additional profiles' apps. Off still resolves them, so the ones in the Dock, folders and Home keep working. */
     boolean showDualApps=true;
     boolean showClock=true,drawerLabels=true,recordHistory=true;int savedClockStyle=-1;
     int drawerIconMode=LauncherOptions.NORMAL;
@@ -356,6 +356,8 @@ public class MainActivity extends Activity {
     boolean parallaxEnabled=true;
     private final android.animation.ValueAnimator.AnimatorUpdateListener parallaxUpdate=a->wallpapers.syncParallax();
     App find(String key){return appByKey.get(key);}
+    /** Whether an app list (Drawer, folder pickers) shows a: not hidden, and not another profile's while Tampilkan Dual Apps is off. */
+    boolean listed(App a){return a!=null&&!hidden.contains(a.key())&&(showDualApps||!a.additional);}
     int categoryOf(App app){Integer override=categoryOverrides.get(app.key());return override==null?app.category:override;}
     void saveCategories(){
         JSONObject data=new JSONObject();try{for(Map.Entry<String,Integer> e:categoryOverrides.entrySet())data.put(e.getKey(),e.getValue());}catch(JSONException ignored){}

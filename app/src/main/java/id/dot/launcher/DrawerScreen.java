@@ -24,7 +24,7 @@ final class DrawerScreen extends Ui {
     void openDrawerFilter(int filter){showDrawer(false);if(activity.search!=null&&!activity.lastQuery.isEmpty())activity.search.setText("");setFilter(filter);}
     private void selectCategory(){
         int[] counts=new int[AppCategories.COUNT];int total=0;
-        for(App a:activity.apps)if(!activity.hidden.contains(a.key())){counts[activity.categoryOf(a)]++;total++;}
+        for(App a:activity.apps)if(activity.listed(a)){counts[activity.categoryOf(a)]++;total++;}
         String[] options=new String[AppCategories.COUNT+1];options[0]="Semua kategori ("+total+")";
         for(int i=0;i<AppCategories.COUNT;i++)options[i+1]=AppCategories.label(i)+" ("+counts[i]+")";
         dialog().setTitle("Pilih kategori").setSingleChoiceItems(options,activity.selectedCategory+1,(d,which)->{
@@ -226,7 +226,7 @@ final class DrawerScreen extends Ui {
     }
     private int usageRank(List<String> used,App a){int i=used.indexOf(a.key());return i>=0?i:activity.favorites.contains(a.key())?used.size():used.size()+1;}
     private void collectMatch(App a,SearchIndex.Query q,TreeMap<Integer,ArrayList<App>> buckets){
-        if(a==null||activity.hidden.contains(a.key()))return;
+        if(!activity.listed(a))return;
         int score=a.searchable.score(q);if(score>=0)buckets.computeIfAbsent(score,k->new ArrayList<>()).add(a);
     }
     /** Letter grid instead of a long dialog list: every available letter is one tap away. */

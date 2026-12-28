@@ -102,8 +102,6 @@ final class AppCatalog extends Ui {
         // Freshness fallback runs ONLY on resume or foreground events; no periodic wake-up.
         if(!BatteryPolicy.shouldScan(activity.visible,activity.loadingApps,activity.appsDirty,activity.appsLoaded,now-activity.lastAppScan,activity.extraSaver,activity.systemSaver))return;
         activity.loadingApps=true;activity.appsDirty=false;activity.appScans++;final int gen=++activity.loadGeneration,epoch=activity.workEpoch;final long started=SystemClock.elapsedRealtime();
-        // Tampilkan Dual Apps off: additional profiles' apps stay out of the list; their packages still mark the originals that have a clone.
-        final boolean withProfiles=activity.showDualApps;
         try {activity.loader.execute(()->{
             ArrayList<App> list=new ArrayList<>();HashSet<String> cloned=new HashSet<>();boolean ok=true,aborted=false;int profiles=1,profileErrors=0;
             try{
@@ -134,7 +132,7 @@ final class AppCatalog extends Ui {
                                     if(items!=null)for(LauncherActivityInfo item:items){
                                         checkScanEpoch(epoch);
                                         if(item==null||item.getComponentName()==null||activity.getPackageName().equals(item.getComponentName().getPackageName())||!user.equals(item.getUser()))continue;
-                                        cloned.add(item.getComponentName().getPackageName());if(!withProfiles)continue;
+                                        cloned.add(item.getComponentName().getPackageName());
                                         App entry=new App(item,serial);if(!entry.key().isEmpty()&&seen.add(entry.key()))list.add(entry);
                                     }
                                 }catch(CancellationException cancel){throw cancel;}catch(RuntimeException restricted){profileErrors++;}

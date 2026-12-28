@@ -336,10 +336,10 @@ final class SettingsScreen extends Ui {
             settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",activity.appActions::manageHidden);
             settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{activity.scanFailures=0;activity.appsDirty=true;activity.catalog.refreshApps();toast("Memperbarui aplikasi");});
             LinearLayout dual=settingsCard(body,"DUAL APPS");
-            // Off: the next scan leaves additional profiles' apps out; their keys stay in the Dock, folders and Home.
-            dual.addView(toggle("Tampilkan Dual Apps",activity.showDualApps,(b,v)->{activity.showDualApps=v;activity.prefs.edit().putBoolean("show_dual_apps",v).apply();activity.scanFailures=0;activity.appsDirty=true;activity.catalog.refreshApps();}),lp(MATCH,WRAP));
+            // Off: the Drawer and the folder pickers leave additional profiles' apps out; the ones in the Dock, folders and Home keep working.
+            dual.addView(toggle("Tampilkan Dual Apps",activity.showDualApps,(b,v)->{activity.showDualApps=v;activity.prefs.edit().putBoolean("show_dual_apps",v).apply();activity.drawerDataDirty=true;activity.invalidateDrawer();}),lp(MATCH,WRAP));
             settingRow(dual,"Buka clone tanpa pemilih",activity.dualApps.status(),activity.dualApps::explain);
-            dual.addView(text("Ikon asli aplikasi yang punya Dual Apps selalu dibuka tanpa pemilih HyperOS. Menyembunyikan Dual Apps tidak menghapusnya dari Dock, folder atau Home.",12,MUTE,false));
+            dual.addView(text("Ikon asli aplikasi yang punya Dual Apps selalu dibuka tanpa pemilih HyperOS. Menyembunyikan Dual Apps hanya berlaku di Drawer; yang sudah ada di Dock, folder atau Home tetap bisa dibuka.",12,MUTE,false));
             LinearLayout backup=settingsCard(body,"BACKUP");
             settingRow(backup,"Simpan backup","Favorit, Dock, folder, kategori dan pengaturan ke file",activity.backupFiles::exportBackup);
             settingRow(backup,"Pulihkan backup","Ganti pengaturan dengan isi file backup",activity.backupFiles::importBackup);
