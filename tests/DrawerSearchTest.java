@@ -39,7 +39,7 @@ public final class DrawerSearchTest {
         String update=method(panel,"boolean update(){");
         check(update.contains("if(!bar){hide(p);announce(null);return false;}"),"no search bar, no panel");
         check(update.contains("boolean focused=bar&&(field.hasFocus()||p.hasFocus());")&&update.contains("show(p,recent);"),"an empty query shows Pencarian terakhir only while the search has the focus");
-        check(update.contains("boolean recent=focused&&showRecent();"),"Pencarian terakhir when there is any");
+        check(update.contains("recent=focused&&(undoing||showRecent());"),"Pencarian terakhir when there is any, or Urungkan");
         check(update.contains("show(p,any||chips);"),"an empty panel stays GONE");
         check(method(drawer,"void applyFilter(String q){").contains("boolean otherResults=activity.drawerSearch.update();"),"every query updates the panel");
         check(build.contains("if(!activity.prebuilding)activity.drawerSearch.shown();")&&method(panel,"void shown(){").contains("if(activity.prebuilding)return;"),"a prebuilt Drawer loads nothing");
@@ -140,27 +140,54 @@ public final class DrawerSearchTest {
         check(update.contains("summary=SearchResults.announcement(Calculator.evaluate(activity.lastQuery),activity.filtered.size(),shortcuts.size(),settings.size());")&&update.contains("announce(summary);"),"what shows is what is said");
         check(method(panel,"private void quiet(){").contains("gap.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);"),"outside a search the gap is a plain gap again");
 
-        // Search history: recorded only for an action from the search, never while typing or for a calculator copy.
-        String record=method(panel,"void record(){");
-        check(record.contains("if(activity.recordSearches&&history.record(activity.lastQuery))save();"),"recorded while Simpan riwayat pencarian is on");
-        check(method(panel,"private void startShortcut(ShortcutCache.Entry e,View row){").contains("record();")&&method(panel,"private void openSetting(SettingsIndex.Entry s){").contains("record();")
-            &&method(panel,"private void start(String key,Intent intent,String failure){").contains("record();"),"a shortcut, a settings result and the chips record the query");
+        // Search history: recorded only after an action from the search succeeded, never while typing or for a calculator copy.
+        String record=method(panel,"private void record(String query,String app,String shortcut){");
+        check(record.contains("if(!activity.recordSearches)return;")&&record.contains("if(history.record(query,app,shortcut)){dropUndo();save();}"),"recorded while Simpan riwayat pencarian is on");
+        // Finding 8: each record comes after the start returned, with the query of the moment the action began.
+        check(ordered(start,"String query=activity.lastQuery;","service.startShortcut(","catch(RuntimeException ex)","return;}","record(query,e.appKey,e.key);"),"a shortcut records after it started, with its app and its key");
+        String chipStart=method(panel,"private void start(String key,Intent intent,String failure){");
+        check(ordered(chipStart,"String query=activity.lastQuery;","activity.startActivity(intent);","return;}","record(query,null,null);"),"a chip records after its app started");
+        String opened=method(panel,"private void openSetting(SettingsIndex.Entry s){");
+        check(ordered(opened,"String query=activity.lastQuery;","activity.settingsScreen.openFromDrawer(s);","if(activity.settingsOpen)record(query,null,null);"),"a settings result records once its page shows");
+        String enter=method(panel,"boolean enter(KeyEvent event){");
+        check(enter.contains("if(activity.launch(app))recordApp(query,app);")&&enter.contains("SearchResults.enter(query,activity.filtered.size(),shortcuts.size(),settings.size())"),"the search key records an app that started");
         String clicks=build.substring(build.indexOf("activity.grid.setOnItemClickListener("),build.indexOf("activity.grid.setHapticFeedbackEnabled(false);"));
-        check(clicks.contains("{activity.drawerSearch.record();activity.folderSheets.openDrawerFolder(")&&clicks.contains("{activity.drawerSearch.record();activity.launch(activity.filtered.get(i),view);}"),"an app launch or a folder opened from the grid records it");
+        check(clicks.contains("if(activity.launch(app,view))activity.drawerSearch.recordApp(query,app);")&&!clicks.contains("openDrawerFolder(activity.folderTiles.get(pos).id,view);activity.drawerSearch"),"a grid tap records an app that started; folder tiles show only without a query");
+        check(method(main,"boolean launch(App a,View source){").contains("return false;}")&&method(main,"boolean launch(App a,View source){").contains("return true;")&&main.contains("boolean launch(App a){return launch(a,null);}"),"launch says whether the start was taken");
+        check(actions.contains("dismissThen(()->{String query=activity.lastQuery;if(activity.launch(a))activity.drawerSearch.recordApp(query,a);})"),"Buka in the app's sheet records over the Drawer's search");
+        String sheetShortcut=method(actions,"private void startSheetShortcut(LauncherApps service,App a,String id){");
+        check(ordered(sheetShortcut,"String query=activity.lastQuery;","service.startShortcut(","return;}","activity.drawerSearch.recordSheetShortcut(query,a,id);")&&count(actions,"startSheetShortcut\\(service,a,")==2,"the sheet's shortcuts and its full list record after they started");
+        check(method(panel,"void recordApp(String query,App app){").contains("activity.drawer&&!activity.settingsOpen")&&method(panel,"void recordSheetShortcut(String query,App app,String id){").contains("!activity.drawer||activity.settingsOpen"),"only over the Drawer: a sheet on Home records nothing");
         String watcher=build.substring(build.indexOf("activity.search.addTextChangedListener("),build.indexOf("activity.search.setOnEditorActionListener("));
-        check(!watcher.contains("record(")&&!method(drawer,"private void copyCalculation(){").contains("record("),"typing and a calculator copy record nothing");
-        check(count(panel,"(?<![\\w.])record\\(\\)")==5,"record() in DrawerSearch: shortcut, setting, chip, search key, and its declaration");
+        check(!watcher.contains("record")&&!method(drawer,"private void copyCalculation(){").contains("record"),"typing and a calculator copy record nothing");
+        check(count(panel,"(?<![\\w.])record\\(query,")==5&&count(panel,"(?<![\\w.])record\\(")==6,"record() in DrawerSearch: recordApp, recordSheetShortcut, a shortcut, a setting, a chip, and its declaration");
         String recent=method(panel,"private boolean showRecent(){"),chips=method(panel,"private void fillRecent(List<String> recent){");
-        check(recent.contains("if(!activity.recordSearches||history.isEmpty())return false;")&&recent.contains("history.recent(SearchHistory.SHOWN)"),"the switch hides the chips; five at most");
+        check(recent.contains("if(!activity.recordSearches)return false;")&&recent.contains("if(history.isEmpty())return false;")&&recent.contains("history.recent(SearchHistory.SHOWN)"),"the switch hides the chips; five at most");
         check(chips.contains("chip(entry,R.drawable.ic_clock,()->fill(entry))")&&chips.contains("longPress(chip,v->{forget(entry,v);return true;});")&&chips.contains("SearchResults.historyDescription(entry)"),"clock chips fill the query, a long press removes one");
         check(panel.contains("sectionHeader(\"Pencarian terakhir\",\"Hapus\",this::clearFromPanel)"),"Pencarian terakhir with a small Hapus");
-        check(main.contains("recordSearches=prefs.getBoolean(\"record_searches\",true);drawerSearch.loadHistory();"),"the switch is on by default; the history is read at start");
         check(BackupRules.type("search_history")==0&&BackupRules.type("record_searches")=='b',"the history never goes into a backup; the switch does, like record_history");
+        // Finding 3: the switch starts as Catat aplikasi yang dibuka is set, and that start is saved.
+        check(main.contains("recordSearches=prefs.getBoolean(\"record_searches\",recordHistory);drawerSearch.loadHistory();")&&main.indexOf("recordHistory=prefs.getBoolean(\"record_history\",true);")<main.indexOf("recordSearches=prefs.getBoolean(\"record_searches\",recordHistory);"),"record_searches defaults to record_history, read first");
+        String load=method(panel,"void loadHistory(){");
+        check(load.contains("if(!prefs.contains(\"record_searches\"))edit=prefs.edit().putBoolean(\"record_searches\",activity.recordSearches);"),"an absent switch is saved as read");
+        // Finding 5: off deletes, after a confirmation; a restore that turns it off deletes too, so nothing comes back.
+        check(load.contains("if(activity.recordSearches){")&&load.contains("history.load(text);")&&load.contains("}else if(prefs.contains(SearchHistory.PREF))edit=(edit==null?prefs.edit():edit).remove(SearchHistory.PREF);"),"read only while on; kept while off it is deleted");
         String data=settings.substring(settings.indexOf("LinearLayout data=settingsCard(body,\"DATA LOKAL\");"),settings.indexOf("}else if(activity.settingsPage==6){"));
-        check(data.contains("toggle(\"Simpan riwayat pencarian\",activity.recordSearches,(b,v)->{activity.recordSearches=v;activity.prefs.edit().putBoolean(\"record_searches\",v).apply();})"),"the switch in Aplikasi & data, DATA LOKAL");
-        check(data.contains("settingRow(data,\"Hapus riwayat\",\"Aplikasi dan pencarian yang dicatat Dot\",")&&data.contains("activity.drawerSearch.history.clear();activity.prefs.edit().remove(\"recent\").remove(SearchHistory.PREF).apply();"),"Hapus riwayat clears the searches too");
-        String enter=method(panel,"boolean enter(KeyEvent event){");
-        check(enter.contains("SearchResults.enter(activity.lastQuery,activity.filtered.size(),shortcuts.size(),settings.size())"),"the search key follows the rows shown");
+        check(data.contains("toggle(\"Simpan riwayat pencarian\",activity.recordSearches,(b,v)->{"),"the switch in Aplikasi & data, DATA LOKAL");
+        check(ordered(data,"if(v==activity.recordSearches)return;","if(v||!activity.drawerSearch.stored()){activity.recordSearches=v;","b.setChecked(true);","dialog().setTitle(\"Hapus riwayat pencarian yang tersimpan?\")",".setNegativeButton(\"Batal\",null)","activity.recordSearches=false;activity.drawerSearch.forgetAll();","activity.prefs.edit().putBoolean(\"record_searches\",false).remove(SearchHistory.PREF).apply();"),"off asks first; Batal keeps the switch on; Hapus turns it off and deletes");
+        check(data.contains("settingRow(data,\"Hapus riwayat\",\"Aplikasi dan pencarian yang dicatat Dot\",")&&data.contains("activity.drawerSearch.forgetAll();activity.prefs.edit().remove(\"recent\").remove(SearchHistory.PREF).apply();"),"Hapus riwayat clears the searches too");
+        // Finding 4: a hidden or uninstalled app takes its searches with it.
+        check(actions.contains("activity.gridHome.forgetApp(a.key());activity.drawerSearch.forgetApp(a.key());"),"hiding an app forgets its searches");
+        check(catalog.contains("activity.gridHome.removePackage(pkg);activity.drawerSearch.forgetPackage(pkg,-1);")&&catalog.contains("public void onPackageRemoved(String p,UserHandle u){onProfilePackageChange(p,u);profilePackageRemoved(p,u);}")&&method(catalog,"private void profilePackageRemoved(String pkg,UserHandle user){").contains("activity.drawerSearch.forgetPackage(pkg,serial);"),"an uninstall in any profile forgets its searches");
+        check(recent.contains("if(history.forget(this::gone))save();")&&method(panel,"private boolean gone(String app){").contains("activity.hidden.contains(app)")&&method(panel,"private boolean gone(String app){").contains("!ProfileKey.additional(app)&&activity.find(app)==null"),"Pencarian terakhir drops what is hidden or gone before it shows");
+        check(method(panel,"private void forget(Predicate<String> gone){").contains("if(undo!=null)undo.forget(gone);"),"an undo of Hapus cannot bring a hidden app's search back");
+        // Finding 11: Hapus clears at once and offers Urungkan for four seconds in place of the chips; no dialog, no focus taken.
+        String clear=method(panel,"private void clearFromPanel(){");
+        check(panel.contains("static final long UNDO_MS=4000;")&&ordered(clear,"undo=history.copy();history.clear();save();","activity.mainHandler.postDelayed(undoEnd,UNDO_MS);","update();")&&!clear.contains("dialog(")&&!clear.contains("toast("),"Hapus clears and waits UNDO_MS for Urungkan");
+        check(clear.contains("boolean keyboard=hapus!=null&&hapus.isFocused();")&&clear.contains("if(keyboard&&undoAction!=null"),"only a keyboard's focus moves on to Urungkan");
+        check(method(panel,"private void restoreHistory(){").contains("history.set(kept);save();")&&panelBuild.contains("press(undoAction,R_PILL,this::restoreHistory);")&&panelBuild.contains("text(\"Urungkan\",13,accent(),true)")&&panelBuild.contains("undoAction.setOnFocusChangeListener(searchFocus);"),"Urungkan brings the searches back");
+        check(update.contains("show(recentStrip,!undoing);show(undoRow,undoing);")&&update.contains("String said=recent&&undoing?\"Riwayat dihapus\":\"\";")&&panelBuild.contains("undoLabel.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")&&panelBuild.contains("text(\"·\",14,MUTE,true)"),"Riwayat dihapus · Urungkan in place of the chips, read politely");
+        check(method(panel,"private void endUndo(){").contains("undo=null;")&&method(panel,"private void endUndo(){").contains("update();"),"after four seconds the deletion stays");
 
         // The search key: the first app, shortcut or setting; never the web.
         check(enter.contains("default:hideKeyboard();")&&!enter.contains("searchWeb")&&!enter.contains("searchPlay")&&!enter.contains("start("),"the search key never searches the web");

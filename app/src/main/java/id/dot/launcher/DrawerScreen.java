@@ -74,10 +74,10 @@ final class DrawerScreen extends Ui {
             @Override public void onScrollStateChanged(AbsListView view,int state){if(view==activity.grid)activity.drawerScrolling=state!=SCROLL_STATE_IDLE;}
             @Override public void onScroll(AbsListView view,int first,int visibleCount,int total){if(view==activity.grid&&activity.scrollRail!=null)activity.scrollRail.update(first,visibleCount,total);}
         });
-        // A query that leads to an app or a folder goes into Pencarian terakhir; without a query nothing is recorded.
+        // An app opened while a query shows goes into Pencarian terakhir once it started. Folder tiles show only without a query.
         activity.grid.setOnItemClickListener((parent,view,pos,id)->{
-            if(pos<activity.folderTiles.size()){activity.drawerSearch.record();activity.folderSheets.openDrawerFolder(activity.folderTiles.get(pos).id,view);return;}
-            int i=pos-activity.folderTiles.size();if(i<activity.filtered.size()){activity.drawerSearch.record();activity.launch(activity.filtered.get(i),view);}
+            if(pos<activity.folderTiles.size()){activity.folderSheets.openDrawerFolder(activity.folderTiles.get(pos).id,view);return;}
+            int i=pos-activity.folderTiles.size();if(i<activity.filtered.size()){App app=activity.filtered.get(i);String query=activity.lastQuery;if(activity.launch(app,view))activity.drawerSearch.recordApp(query,app);}
         });
         // AbsListView plays its own LONG_PRESS after a taken item long click; Dot's comes from the listener, under Getaran sentuh.
         activity.grid.setHapticFeedbackEnabled(false);

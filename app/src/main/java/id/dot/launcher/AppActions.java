@@ -31,7 +31,8 @@ final class AppActions extends Ui {
         LinearLayout words=vertical();TextView name=text(a.label,18,WHITE,true);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);words.addView(name);gap(words,4);
         words.addView(text(AppCategories.label(activity.categoryOf(a))+(a.additional?" · profil tambahan":"")+(pinned?" · favorit":""),13,MUTE,false));
         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.leftMargin=dp(14);wp.rightMargin=dp(8);head.addView(words,wp);
-        TextView open=pill("Buka",INK,accent(),dismissThen(()->activity.launch(a)));open.setContentDescription("Buka "+a.label);head.addView(open,lp(WRAP,WRAP));
+        // Opened over the Drawer's search, the query goes into Pencarian terakhir once the app started (DrawerSearch).
+        TextView open=pill("Buka",INK,accent(),dismissThen(()->{String query=activity.lastQuery;if(activity.launch(a))activity.drawerSearch.recordApp(query,a);}));open.setContentDescription("Buka "+a.label);head.addView(open,lp(WRAP,WRAP));
         body.addView(head,lp(MATCH,WRAP));gap(body,18);
         TextView probe=text("Sembunyikan",12,MUTE,false);
         int quickColumns=probe.getPaint().measureText("Sembunyikan")+dp(8)>(activity.getResources().getDisplayMetrics().widthPixels-dp(40))/4f?2:4;
@@ -71,13 +72,20 @@ final class AppActions extends Ui {
         items.sort((x,y)->x.getRank()-y.getRank());
         for(int i=0;i<Math.min(4,items.size());i++){
             ShortcutInfo item=items.get(i);CharSequence label=item.getShortLabel();
-            sheetRow(body,R.drawable.ic_bolt,label==null?item.getId():label.toString(),()->{try{service.startShortcut(a.component.getPackageName(),item.getId(),null,null,a.user);activity.returnHomeOnResume=activity.drawer;}catch(RuntimeException ex){toast("Shortcut tidak bisa dibuka.");}});
+            sheetRow(body,R.drawable.ic_bolt,label==null?item.getId():label.toString(),()->startSheetShortcut(service,a,item.getId()));
             try{
                 Drawable drawable=service.getShortcutIconDrawable(item,activity.getResources().getDisplayMetrics().densityDpi);
                 if(drawable!=null){ImageView view=(ImageView)((ViewGroup)body.getChildAt(body.getChildCount()-1)).getChildAt(0);view.setImageTintList(null);view.setImageDrawable(drawable);}
             }catch(RuntimeException ignored){}
         }
         if(items.size()>4)sheetRow(body,R.drawable.ic_chevron_right,"Semua shortcut",()->showAppShortcuts(a));
+    }
+    /** A shortcut from the sheet or its full list; over the Drawer's search, the query goes into Pencarian terakhir once it started. */
+    private void startSheetShortcut(LauncherApps service,App a,String id){
+        String query=activity.lastQuery;
+        try{service.startShortcut(a.component.getPackageName(),id,null,null,a.user);activity.returnHomeOnResume=activity.drawer;}
+        catch(RuntimeException ex){toast("Shortcut tidak bisa dibuka.");return;}
+        activity.drawerSearch.recordSheetShortcut(query,a,id);
     }
     private void toggleFavorite(App a){
         if(activity.favorites.contains(a.key()))activity.favorites.remove(a.key());
@@ -86,7 +94,7 @@ final class AppActions extends Ui {
         activity.saveFavorites();activity.refreshVisible();
     }
     private void confirmHide(App a){
-        dialog().setTitle("Sembunyikan "+a.label+"?").setMessage("Hanya disembunyikan dari tampilan Dot, bukan dihapus dan bukan pengunci aplikasi. Bisa ditampilkan lagi lewat Pengaturan.").setNegativeButton("Batal",null).setPositiveButton("Sembunyikan",(d,w)->{activity.hidden.add(a.key());activity.favorites.remove(a.key());activity.recent.remove(a.key());if(activity.homeDock.remove(a.key()))activity.dockBar.saveDock();activity.gridHome.forgetApp(a.key());activity.saveFavorites();activity.saveHidden();activity.saveHistory();activity.refreshVisible();}).show();
+        dialog().setTitle("Sembunyikan "+a.label+"?").setMessage("Hanya disembunyikan dari tampilan Dot, bukan dihapus dan bukan pengunci aplikasi. Bisa ditampilkan lagi lewat Pengaturan.").setNegativeButton("Batal",null).setPositiveButton("Sembunyikan",(d,w)->{activity.hidden.add(a.key());activity.favorites.remove(a.key());activity.recent.remove(a.key());if(activity.homeDock.remove(a.key()))activity.dockBar.saveDock();activity.gridHome.forgetApp(a.key());activity.drawerSearch.forgetApp(a.key());activity.saveFavorites();activity.saveHidden();activity.saveHistory();activity.refreshVisible();}).show();
     }
     private void openAppInfo(App a){
         try{if(a.additional){LauncherApps svc=activity.launcherApps();if(svc==null)throw new IllegalStateException();svc.startAppDetailsActivity(a.component,a.user,null,null);}else activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+a.component.getPackageName())));}catch(Exception e){toast("Info aplikasi tidak tersedia.");}
@@ -116,7 +124,7 @@ final class AppActions extends Ui {
                 // Shown only for the latest request, on the same screen, while Dot is still visible and was not paused since the tap, like the widget picker.
                 activity.runOnUiThread(()->{if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed||!BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch)||request!=shortcutRequest||activity.root!=source)return;if(items.isEmpty()){toast("Aplikasi tidak menyediakan shortcut yang tersedia.");return;}
                     String[] names=new String[items.size()];for(int i=0;i<names.length;i++){CharSequence label=items.get(i).getShortLabel();names[i]=label==null?items.get(i).getId():label.toString();}
-                    dialog().setTitle(a.label+" • Shortcut").setItems(names,(d,n)->{try{service.startShortcut(a.component.getPackageName(),items.get(n).getId(),null,null,a.user);activity.returnHomeOnResume=activity.drawer;}catch(RuntimeException ex){toast("Shortcut tidak bisa dibuka.");}}).show();
+                    dialog().setTitle(a.label+" • Shortcut").setItems(names,(d,n)->startSheetShortcut(service,a,items.get(n).getId())).show();
                 });
             });
         }catch(RuntimeException ex){toast("Shortcut tidak tersedia pada konfigurasi ini.");}

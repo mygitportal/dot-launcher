@@ -62,6 +62,59 @@ public final class SearchHistoryTest {
         loaded.load("[\"new\",\"newer\"]");check(loaded.items().equals(list("new","newer")),"load replaces the entries");
         loaded.load("not json");check(loaded.isEmpty(),"load of broken text empties the history");
         check(SearchHistory.PREF.equals("search_history")&&BackupRules.type(SearchHistory.PREF)==0,"search_history is never backed up");
+
+        // Targets: the app a search opened, or the shortcut it started with that shortcut's app.
+        String tinder="com.tinder/com.tinder.Main",other="com.other/com.other.Main",wa="com.whatsapp/com.whatsapp.Main",work="com.whatsapp/com.whatsapp.Main@profile:10";
+        SearchHistory t=new SearchHistory();
+        check(t.record("tinder",tinder,null)&&tinder.equals(t.entries().get(0).app)&&t.entries().get(0).shortcut==null,"an app opened keeps its app");
+        check(!t.record("tinder",tinder,null)&&!t.record(" tinder ")&&t.entries().size()==1,"the newest search again, as it was: nothing changes");
+        check(t.record("TINDER")&&t.items().equals(list("TINDER"))&&tinder.equals(t.entries().get(0).app),"a search without a target keeps the app it opened before");
+        check(t.record("tinder",other,null)&&other.equals(t.entries().get(0).app),"a new target replaces the old one");
+        check(t.record("budi",wa,"0/com.whatsapp/budi")&&wa.equals(t.entries().get(0).app)&&"0/com.whatsapp/budi".equals(t.entries().get(0).shortcut),"a shortcut keeps its key and its app");
+        check(t.record("kamera")&&t.entries().get(0).app==null&&t.entries().get(0).shortcut==null,"a settings page or a chip: no target");
+        check(t.record("tinder",other,null)&&t.items().equals(list("tinder","kamera","budi")),"an older entry with the same target moves to the front");
+        check(t.record("x","",""  )&&t.entries().get(0).app==null&&t.entries().get(0).shortcut==null,"empty keys are no target");
+        t.remove("x");
+        try{t.entries().add(null);check(false,"entries() is read only");}catch(UnsupportedOperationException expected){n++;}
+        // forget: the entries whose app goes; entries without an app stay.
+        check(t.forget(app->app.equals(wa))&&t.items().equals(list("tinder","kamera")),"hiding WhatsApp takes the search that started its shortcut");
+        check(!t.forget(app->app.equals(wa))&&!t.forget(app->false),"nothing more to forget");
+        check(t.forget(app->true)&&t.items().equals(list("kamera")),"a search without a target is never forgotten with an app");
+        // inPackage: the package and the profile of an App key.
+        check(SearchHistory.inPackage(wa,"com.whatsapp",-1)&&!SearchHistory.inPackage(work,"com.whatsapp",-1),"the current profile's keys carry no serial");
+        check(SearchHistory.inPackage(work,"com.whatsapp",10)&&!SearchHistory.inPackage(work,"com.whatsapp",11)&&!SearchHistory.inPackage(wa,"com.whatsapp",10),"another profile by its serial");
+        check(!SearchHistory.inPackage("com.whatsapp.w4b/com.whatsapp.Main","com.whatsapp",-1)&&!SearchHistory.inPackage(wa,"com.whats",-1),"the whole package name, not a prefix");
+        check(!SearchHistory.inPackage(null,"com.whatsapp",-1)&&!SearchHistory.inPackage(wa,null,-1)&&!SearchHistory.inPackage(wa,"",-1)&&!SearchHistory.inPackage("",".",-1)&&!SearchHistory.inPackage("/x","",-1),"no key or no package");
+        SearchHistory profiles=new SearchHistory();profiles.record("wa",wa,null);profiles.record("kerja",work,"10/com.whatsapp/kerja");profiles.record("tinder",tinder,null);
+        check(profiles.forget(app->SearchHistory.inPackage(app,"com.whatsapp",10))&&profiles.items().equals(list("tinder","wa")),"an uninstall in the work profile leaves the personal WhatsApp's search");
+        check(profiles.forget(app->SearchHistory.inPackage(app,"com.whatsapp",-1))&&profiles.items().equals(list("tinder")),"and the personal uninstall takes it");
+        // copy and set: the undo of Hapus.
+        SearchHistory before=new SearchHistory();before.record("a",tinder,null);before.record("b");
+        SearchHistory kept=before.copy();before.clear();
+        check(before.isEmpty()&&kept.items().equals(list("b","a"))&&tinder.equals(kept.entries().get(1).app),"a copy keeps the entries and their targets");
+        before.set(kept);kept.clear();
+        check(before.items().equals(list("b","a"))&&tinder.equals(before.entries().get(1).app)&&kept.isEmpty(),"set takes them back, and the copy is its own");
+
+        // The pref with targets: plain strings stay for entries without one, objects for the others; both read back.
+        SearchHistory mixed=new SearchHistory();mixed.record("kamera");mixed.record("tinder",tinder,null);mixed.record("budi",wa,"0/com.whatsapp/budi");
+        String json=mixed.format();
+        check(json.equals("[{\"q\":\"budi\",\"app\":\"com.whatsapp/com.whatsapp.Main\",\"shortcut\":\"0/com.whatsapp/budi\"},{\"q\":\"tinder\",\"app\":\"com.tinder/com.tinder.Main\"},\"kamera\"]"),"the stored text: "+json);
+        SearchHistory back=SearchHistory.parse(json);
+        check(back.items().equals(mixed.items())&&back.format().equals(json),"targets round trip");
+        check(wa.equals(back.entries().get(0).app)&&"0/com.whatsapp/budi".equals(back.entries().get(0).shortcut)&&tinder.equals(back.entries().get(1).app)&&back.entries().get(2).app==null,"each target read back");
+        check(SearchHistory.parse("[\"kamera\",\"wa\"]").format().equals("[\"kamera\",\"wa\"]")&&SearchHistory.parse("[\"kamera\"]").entries().get(0).app==null,"the first version's plain strings read and write as before");
+        check(SearchHistory.parse(" [ { \"q\" : \"a\" , \"app\" : \"p/c\" } , \"b\" ] ").items().equals(list("a","b")),"JSON whitespace in objects");
+        check(SearchHistory.parse("[{\"app\":\"p/c\",\"q\":\"a\"}]").entries().get(0).app.equals("p/c"),"members in any order");
+        check(SearchHistory.parse("[{\"q\":\"x\",\"later\":\"2\"}]").items().equals(list("x")),"an unknown string member is ignored");
+        check(SearchHistory.parse("[{\"app\":\"p/c\"},\"y\",{}]").items().equals(list("y")),"an object without q is skipped like a blank entry");
+        check(SearchHistory.parse("[{\"q\":\"a\",\"app\":\"\"}]").entries().get(0).app==null,"an empty app is none");
+        check(SearchHistory.parse("[{\"q\":\"a\",\"app\":\"x/y\"},\"A\"]").entries().size()==1&&"x/y".equals(SearchHistory.parse("[{\"q\":\"a\",\"app\":\"x/y\"},\"A\"]").entries().get(0).app),"a repeat keeps the first, with its target");
+        check(SearchHistory.parse("[{\"q\":\"\\u0074inder\",\"app\":\"a\\/b\"}]").entries().get(0).app.equals("a/b")&&SearchHistory.parse("[{\"q\":\"\\u0074inder\"}]").items().equals(list("tinder")),"escapes in objects");
+        String[] brokenObjects={"[{\"q\":1}]","[{\"q\":\"a\",\"q\":\"b\"}]","[{\"q\":\"a\"]","[{\"q\" \"a\"}]","[{q:\"a\"}]","[{\"q\":\"a\",}]","[{\"q\":{\"x\":\"y\"}}]",
+            "[{\"q\":\"a\"}}]","[{\"q\":\"a\"} {\"q\":\"b\"}]","[{\"q\":null}]","[{\"q\":[\"a\"]}]","[{\"q\":\"a\",\"app\":true}]","[{","[{\"q\":\"a\"","[{,}]","{\"q\":\"a\"}","[{\"q\":\"a\"},]"};
+        for(String bad:brokenObjects)check(SearchHistory.parse(bad).isEmpty(),"a broken object gives an empty history: "+bad);
+        SearchHistory full=new SearchHistory();for(int i=1;i<=10;i++)full.record("q"+i,"p/c"+i,null);
+        check(full.entries().size()==SearchHistory.MAX&&SearchHistory.parse(full.format()).entries().size()==SearchHistory.MAX&&"p/c10".equals(SearchHistory.parse(full.format()).entries().get(0).app),"the cap holds with targets");
         System.out.println("SearchHistory: "+n+" checks passed");
     }
 }

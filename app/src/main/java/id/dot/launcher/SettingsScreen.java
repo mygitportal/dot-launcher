@@ -359,12 +359,21 @@ final class SettingsScreen extends Ui {
             LinearLayout data=settingsCard(body,"DATA LOKAL");
             data.addView(toggle("Catat aplikasi yang dibuka",activity.recordHistory,(b,v)->{activity.recordHistory=v;activity.prefs.edit().putBoolean("record_history",v).apply();activity.lastRecentRender="";activity.invalidateHome();}),lp(MATCH,WRAP));
             data.addView(text("Nonaktifkan untuk berhenti mencatat pembukaan berikutnya. Riwayat lama bisa dihapus terpisah.",12,MUTE,false));
-            // Off: the Drawer search stops recording and hides Pencarian terakhir; what was saved stays until Hapus riwayat.
-            data.addView(toggle("Simpan riwayat pencarian",activity.recordSearches,(b,v)->{activity.recordSearches=v;activity.prefs.edit().putBoolean("record_searches",v).apply();}),lp(MATCH,WRAP));
-            data.addView(text("Pencarian dicatat hanya saat hasilnya dibuka, dan tidak ikut disimpan di backup.",12,MUTE,false));
+            // Off deletes the saved searches, after a confirmation; until it is confirmed the switch stays on.
+            data.addView(toggle("Simpan riwayat pencarian",activity.recordSearches,(b,v)->{
+                if(v==activity.recordSearches)return;
+                if(v||!activity.drawerSearch.stored()){activity.recordSearches=v;activity.prefs.edit().putBoolean("record_searches",v).apply();return;}
+                b.setChecked(true);
+                dialog().setTitle("Hapus riwayat pencarian yang tersimpan?").setMessage("Pencarian tidak dicatat lagi sampai Simpan riwayat pencarian dinyalakan.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{
+                    activity.recordSearches=false;activity.drawerSearch.forgetAll();
+                    activity.prefs.edit().putBoolean("record_searches",false).remove(SearchHistory.PREF).apply();
+                    toast("Riwayat pencarian dihapus");if(activity.settingsOpen&&activity.settingsPage==4)redisplaySettings();
+                }).show();
+            }),lp(MATCH,WRAP));
+            data.addView(text("Pencarian dicatat hanya saat hasilnya dibuka, dan tidak ikut disimpan di backup. Mematikan ini menghapus pencarian yang tersimpan.",12,MUTE,false));
             settingRow(data,"Bersihkan cache ikon","Bangun ulang ikon; Dock dan pengaturan tetap tersimpan",()->{activity.iconGeneration++;activity.appIcons.invalidatePackageIcons(null);activity.invalidateBoth();activity.drawerDataDirty=true;toast("Cache ikon dibersihkan");});
             settingRow(data,"Reset favorit","Kembalikan daftar favorit awal",()->dialog().setTitle("Reset favorit Dot?").setMessage("Data aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{activity.favorites.clear();activity.catalog.seedFavorites();activity.saveFavorites();activity.drawerDataDirty=true;toast("Favorit direset");}).show());
-            settingRow(data,"Hapus riwayat","Aplikasi dan pencarian yang dicatat Dot",()->dialog().setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.recent.clear();activity.drawerSearch.history.clear();activity.prefs.edit().remove("recent").remove(SearchHistory.PREF).apply();activity.drawerDataDirty=true;toast("Riwayat Dot dihapus");}).show());
+            settingRow(data,"Hapus riwayat","Aplikasi dan pencarian yang dicatat Dot",()->dialog().setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.recent.clear();activity.drawerSearch.forgetAll();activity.prefs.edit().remove("recent").remove(SearchHistory.PREF).apply();activity.drawerDataDirty=true;toast("Riwayat Dot dihapus");}).show());
             data.addView(text("Semua data pengaturan, favorit dan riwayat disimpan lokal. Dot tidak memiliki akses Internet.",12,MUTE,false));
         }else if(activity.settingsPage==6){
             LinearLayout general=settingsCard(body,"JAM DI HOME");

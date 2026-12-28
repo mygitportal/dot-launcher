@@ -3,12 +3,14 @@ package id.dot.launcher;
 import android.app.SearchManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.os.UserManager;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -20,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Predicate;
 
 /**
  * The Drawer's results panel, between the app grid and the search bar. For a query it shows app shortcuts and Dot
@@ -33,11 +36,13 @@ final class DrawerSearch extends Ui {
     DrawerSearch(MainActivity activity){super(activity);}
     /** How long the results stay the same before TalkBack hears them, so typing is never talked over. */
     static final long ANNOUNCE_MS=800;
+    /** How long Urungkan stays after Hapus in Pencarian terakhir. */
+    static final long UNDO_MS=4000;
 
     /** The recent searches (pref search_history), read at the activity's start. */
     final SearchHistory history=new SearchHistory();
-    private Panel panel;private Rows scroll;private LinearLayout rows,recentBox,recentHead,recentChips;
-    private HorizontalScrollView recentStrip,actions;private TextView web,play;
+    private Panel panel;private Rows scroll;private LinearLayout rows,recentBox,recentHead,recentChips,undoRow;
+    private HorizontalScrollView recentStrip,actions;private TextView web,play,undoLabel,undoAction;
     /** The chips Pencarian terakhir shows now. */
     private List<String> recentShown=Collections.emptyList();
     /** What the rows show now (keys and labels), so a keystroke that keeps the same results rebuilds nothing. */
@@ -57,10 +62,12 @@ final class DrawerSearch extends Ui {
     private int on=-1;
     /** The last update() found the search in use (searching()); a change to true starts a search. */
     private boolean active;
+    /** After Hapus: the history as it was, while Urungkan shows; null otherwise. */
+    private SearchHistory undo;
     /** The summary waiting for ANNOUNCE_MS of quiet, and the one TalkBack heard last in this search. */
     private String pending,announced;
-    private final Runnable focusUpdate=this::update,speak=this::speak;
-    /** Focus moving to, between or away from the recent chips and Hapus: the panel follows once it has moved. */
+    private final Runnable focusUpdate=this::update,speak=this::speak,undoEnd=this::endUndo;
+    /** Focus moving to, between or away from the recent chips, Hapus and Urungkan: the panel follows once it has moved. */
     private final View.OnFocusChangeListener searchFocus=(v,focused)->focusChanged();
     /** Recent chips: TalkBack names the long press Hapus dari riwayat, which is what it does. */
     private static final View.AccessibilityDelegate REMOVABLE=new View.AccessibilityDelegate(){
@@ -134,7 +141,14 @@ final class DrawerSearch extends Ui {
         recentChips=horizontal();
         recentStrip=new HorizontalScrollView(activity);recentStrip.setHorizontalScrollBarEnabled(false);recentStrip.addView(recentChips,new FrameLayout.LayoutParams(WRAP,WRAP));
         recentBox.addView(recentStrip,lp(MATCH,WRAP));
-        recentBox.setVisibility(View.GONE);
+        // After Hapus, in place of the chips: Riwayat dihapus · Urungkan. The label is a polite live region.
+        undoRow=horizontal();undoRow.setMinimumHeight(dp(48));undoRow.setVisibility(View.GONE);
+        undoLabel=text("",14,MUTE,true);undoLabel.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);undoRow.addView(undoLabel,lp(WRAP,WRAP));
+        TextView dot=text("·",14,MUTE,true);dot.setPadding(dp(SPACE_S),0,0,0);dot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);undoRow.addView(dot,lp(WRAP,WRAP));
+        undoAction=text("Urungkan",13,accent(),true);undoAction.setGravity(Gravity.CENTER);undoAction.setPadding(dp(SPACE_S),0,dp(SPACE_M),0);
+        undoAction.setContentDescription("Urungkan hapus riwayat pencarian");press(undoAction,R_PILL,this::restoreHistory);undoAction.setOnFocusChangeListener(searchFocus);
+        undoRow.addView(undoAction,lp(WRAP,48));
+        recentBox.addView(undoRow,lp(MATCH,WRAP));recentBox.setVisibility(View.GONE);
         body.addView(recentBox,lp(MATCH,WRAP));
         Rows s=new Rows(activity);s.setVerticalScrollBarEnabled(false);s.addView(body,new FrameLayout.LayoutParams(MATCH,WRAP));s.setVisibility(View.GONE);
         LinearLayout chips=horizontal();
@@ -149,11 +163,11 @@ final class DrawerSearch extends Ui {
         LinearLayout.LayoutParams params=lp(MATCH,WRAP);params.topMargin=dp(SPACE_XS);activity.screen.addView(p,params);
         scroll=s;panel=p;
     }
-    /** The Drawer was dropped (MainActivity.invalidateDrawer): its panel goes with it. */
+    /** The Drawer was dropped (MainActivity.invalidateDrawer): its panel goes with it, and an undo of Hapus with it. */
     void invalidate(){
-        panel=null;scroll=null;rows=null;recentBox=null;recentHead=null;recentStrip=null;recentChips=null;actions=null;web=null;play=null;
-        shown="";recentShown=Collections.emptyList();shortcuts.clear();settings.clear();shortcutRows.clear();active=false;pending=null;announced=null;
-        activity.mainHandler.removeCallbacks(focusUpdate);activity.mainHandler.removeCallbacks(speak);
+        panel=null;scroll=null;rows=null;recentBox=null;recentHead=null;recentStrip=null;recentChips=null;undoRow=null;undoLabel=null;undoAction=null;actions=null;web=null;play=null;
+        shown="";recentShown=Collections.emptyList();shortcuts.clear();settings.clear();shortcutRows.clear();active=false;undo=null;pending=null;announced=null;
+        activity.mainHandler.removeCallbacks(focusUpdate);activity.mainHandler.removeCallbacks(speak);activity.mainHandler.removeCallbacks(undoEnd);
     }
     /** The Drawer shows (not a prebuild): the panel follows the field; icons left waiting by a pause are drawn. */
     void shown(){
@@ -206,15 +220,18 @@ final class DrawerSearch extends Ui {
         if(p==null||rows==null){setActive(false);return false;}
         boolean bar=field!=null&&activity.searchShell!=null&&activity.searchShell.getVisibility()==View.VISIBLE;
         SearchIndex.Query query=new SearchIndex.Query(activity.lastQuery);
-        // A keyboard's focus on a recent chip or Hapus still belongs to the search.
+        // A keyboard's focus on a recent chip, Hapus or Urungkan still belongs to the search.
         boolean focused=bar&&(field.hasFocus()||p.hasFocus());
         setActive(bar&&showing()&&(focused||!query.empty()));
         if(!bar){hide(p);announce(null);return false;}
         boolean before=p.getVisibility()==View.VISIBLE,any=false;String summary=null;
         if(query.empty()){
-            // An empty query in a focused field: Pencarian terakhir, if there is any.
-            boolean recent=focused&&showRecent();
-            show(rows,false);show(actions,false);show(recentBox,recent);show(scroll,recent);show(p,recent);
+            // An empty query in a focused field: Pencarian terakhir, if there is any, or Urungkan after Hapus.
+            boolean undoing=undo!=null,recent=focused&&(undoing||showRecent());
+            View hapus=recentHead.getChildAt(1);int want=undoing?View.INVISIBLE:View.VISIBLE;if(hapus.getVisibility()!=want)hapus.setVisibility(want);
+            show(rows,false);show(actions,false);show(recentStrip,!undoing);show(undoRow,undoing);show(recentBox,recent);show(scroll,recent);show(p,recent);
+            // A live region speaks only while it shows: its text comes after.
+            String said=recent&&undoing?"Riwayat dihapus":"";if(!said.contentEquals(undoLabel.getText()))undoLabel.setText(said);
         }else{
             show(recentBox,false);
             App top=activity.filtered.isEmpty()?null:activity.filtered.get(0);
@@ -253,10 +270,21 @@ final class DrawerSearch extends Ui {
     }
     /** Pencarian terakhir's chips, newest first, while recording is on; false when there is none. */
     private boolean showRecent(){
-        if(!activity.recordSearches||history.isEmpty())return false;
+        if(!activity.recordSearches)return false;
+        // A search that led to an app hidden or uninstalled since goes now.
+        if(history.forget(this::gone))save();
+        if(history.isEmpty())return false;
         List<String> recent=history.recent(SearchHistory.SHOWN);
         if(!recent.equals(recentShown)){recentShown=recent;fillRecent(recent);}
         return true;
+    }
+    /**
+     * Whether a recent search's app is gone: hidden, or an app of this profile missing from the loaded catalog. Another
+     * profile's app may be missing only while its profile is paused; its uninstall comes through AppCatalog.
+     */
+    private boolean gone(String app){
+        if(activity.hidden.contains(app))return true;
+        return activity.appsLoaded&&!activity.apps.isEmpty()&&!ProfileKey.additional(app)&&activity.find(app)==null;
     }
     /**
      * A tap fills the query in; a long press removes that search (Ui.longPress, so Getaran sentuh covers it). The chips
@@ -285,29 +313,85 @@ final class DrawerSearch extends Ui {
         // The chip is gone: a keyboard's focus goes to the first chip left, else back to the field.
         if(keyboard)focusRecent();
     }
+    /** Hapus: the searches go at once, and for UNDO_MS Urungkan brings them back. */
     private void clearFromPanel(){
+        if(history.isEmpty())return;
         View hapus=recentHead==null?null:recentHead.getChildAt(1);boolean keyboard=hapus!=null&&hapus.isFocused();
-        if(history.clear())save();
-        update();toast("Riwayat pencarian dihapus");
-        // Pencarian terakhir is gone: a keyboard's focus goes back to the field.
+        undo=history.copy();history.clear();save();
+        activity.mainHandler.removeCallbacks(undoEnd);activity.mainHandler.postDelayed(undoEnd,UNDO_MS);
+        update();
+        // A keyboard's focus goes on to Urungkan; a touch leaves the focus, and the keyboard, with the search field.
+        if(keyboard&&undoAction!=null&&undoRow.getVisibility()==View.VISIBLE)undoAction.requestFocus();
+    }
+    /** Urungkan: the searches Hapus removed come back. */
+    private void restoreHistory(){
+        SearchHistory kept=undo;if(kept==null)return;
+        boolean keyboard=undoAction!=null&&undoAction.isFocused();
+        undo=null;activity.mainHandler.removeCallbacks(undoEnd);
+        history.set(kept);save();recentShown=Collections.emptyList();
+        update();
         if(keyboard)focusRecent();
     }
-    /** A keyboard's focus after a recent chip or Hapus went: the first recent chip, else the field. */
+    /** UNDO_MS after Hapus: the deletion stays. */
+    private void endUndo(){
+        if(undo==null)return;
+        boolean keyboard=undoAction!=null&&undoAction.isFocused();
+        undo=null;
+        update();
+        if(keyboard)focusRecent();
+    }
+    /** A keyboard's focus after a chip or Urungkan went: the first recent chip, else the field. */
     private void focusRecent(){
         View next=recentChips!=null&&recentChips.getChildCount()>0&&recentStrip.getVisibility()==View.VISIBLE&&recentBox.getVisibility()==View.VISIBLE?recentChips.getChildAt(0):activity.search;
         if(next!=null)next.requestFocus();
     }
-    /** Reads search_history; a broken or mistyped pref is an empty history. */
+    /**
+     * At the activity's start, after MainActivity read record_searches (absent: as Catat aplikasi yang dibuka is set). An
+     * absent switch is saved as read, so it never follows that switch later. The history is read while recording is on;
+     * one kept while it is off (a restore turned it off) is deleted, so turning it on again brings no old search back.
+     */
     void loadHistory(){
-        String text;try{text=activity.prefs.getString(SearchHistory.PREF,null);}catch(ClassCastException wrongType){text=null;}
-        history.load(text);
+        SharedPreferences prefs=activity.prefs;SharedPreferences.Editor edit=null;
+        if(!prefs.contains("record_searches"))edit=prefs.edit().putBoolean("record_searches",activity.recordSearches);
+        if(activity.recordSearches){
+            // A broken or mistyped pref is an empty history.
+            String text;try{text=prefs.getString(SearchHistory.PREF,null);}catch(ClassCastException wrongType){text=null;}
+            history.load(text);
+        }else if(prefs.contains(SearchHistory.PREF))edit=(edit==null?prefs.edit():edit).remove(SearchHistory.PREF);
+        if(edit!=null)edit.apply();
+    }
+    /** An app opened while the Drawer showed this query (the grid, the search key or the app's sheet), once it started. */
+    void recordApp(String query,App app){if(app!=null&&activity.drawer&&!activity.settingsOpen)record(query,app.key(),null);}
+    /** A shortcut started from an app's sheet over the Drawer's query (AppActions), once it started. */
+    void recordSheetShortcut(String query,App app,String id){
+        if(app==null||!activity.drawer||activity.settingsOpen||!activity.recordSearches)return;
+        long serial=-1;
+        try{UserManager users=activity.getSystemService(UserManager.class);if(users!=null)serial=users.getSerialNumberForUser(app.user);}catch(RuntimeException unavailable){serial=-1;}
+        record(query,app.key(),serial<0?null:ShortcutCache.key(serial,app.component.getPackageName(),id));
     }
     /**
-     * The query led to an action from the search (an app or folder opened, a shortcut, a settings result, a chip): it is
-     * recorded, unless Simpan riwayat pencarian is off. Typing and a calculator copy record nothing.
+     * The query led to an action that succeeded (an app opened, a shortcut started, a settings page opened, a chip's app
+     * started): it is recorded with its target, unless Simpan riwayat pencarian is off. Typing and a calculator copy
+     * record nothing. A new search after Hapus keeps the deletion.
      */
-    void record(){if(activity.recordSearches&&history.record(activity.lastQuery))save();}
+    private void record(String query,String app,String shortcut){
+        if(!activity.recordSearches)return;
+        if(history.record(query,app,shortcut)){dropUndo();save();}
+    }
+    private void dropUndo(){if(undo!=null){undo=null;activity.mainHandler.removeCallbacks(undoEnd);}}
     private void save(){activity.prefs.edit().putString(SearchHistory.PREF,history.format()).apply();}
+    /** An app was hidden: the searches that opened it, or one of its shortcuts, go. */
+    void forgetApp(String key){forget(app->app.equals(key));}
+    /** A package was uninstalled from the profile with this user serial (below 0: the current one): its searches go. */
+    void forgetPackage(String pkg,long serial){forget(app->SearchHistory.inPackage(app,pkg,serial));}
+    private void forget(Predicate<String> gone){
+        if(undo!=null)undo.forget(gone);
+        if(history.forget(gone))save();
+    }
+    /** Hapus riwayat or Simpan riwayat pencarian turned off: every search goes, Urungkan too; the caller removes the pref. */
+    void forgetAll(){history.clear();dropUndo();}
+    /** Whether any search is kept, Urungkan's included. */
+    boolean stored(){return !history.isEmpty()||undo!=null;}
     /**
      * The keyboard's search key: the first app, else the first shortcut, else the first setting shown; else the keyboard
      * goes. Never a web search.
@@ -315,8 +399,9 @@ final class DrawerSearch extends Ui {
     boolean enter(KeyEvent event){
         // A hardware Enter calls the listener on its down and on its up: one action.
         if(event!=null&&event.getAction()!=KeyEvent.ACTION_DOWN)return true;
-        switch(SearchResults.enter(activity.lastQuery,activity.filtered.size(),shortcuts.size(),settings.size())){
-            case SearchResults.ENTER_APP:record();activity.launch(activity.filtered.get(0));break;
+        String query=activity.lastQuery;
+        switch(SearchResults.enter(query,activity.filtered.size(),shortcuts.size(),settings.size())){
+            case SearchResults.ENTER_APP:{App app=activity.filtered.get(0);if(activity.launch(app))recordApp(query,app);break;}
             case SearchResults.ENTER_SHORTCUT:startShortcut(shortcuts.get(0),shortcutRows.isEmpty()?null:shortcutRows.get(0));break;
             case SearchResults.ENTER_SETTING:openSetting(settings.get(0));break;
             default:hideKeyboard();
@@ -374,7 +459,7 @@ final class DrawerSearch extends Ui {
     /** Starts a shortcut in its own profile, from the row's place on the screen; a failure reloads the shortcuts. */
     private void startShortcut(ShortcutCache.Entry e,View row){
         if(!activity.launchStats.allow(e.key,SystemClock.uptimeMillis()))return;
-        record();hideKeyboard();
+        String query=activity.lastQuery;hideKeyboard();
         Rect bounds=null;
         if(row!=null&&row.isAttachedToWindow()){Rect r=new Rect();if(row.getGlobalVisibleRect(r)&&!r.isEmpty())bounds=r;}
         try{
@@ -382,17 +467,23 @@ final class DrawerSearch extends Ui {
             if(service==null)throw new IllegalStateException("LauncherApps unavailable");
             service.startShortcut(e.pkg,e.id,bounds,null,e.user);
             activity.returnHomeOnResume=activity.drawer;
-        }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Shortcut start failed",ex);toast("Shortcut tidak bisa dibuka.");activity.shortcuts.changed();}
+        }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Shortcut start failed",ex);toast("Shortcut tidak bisa dibuka.");activity.shortcuts.changed();return;}
+        if(activity.drawer&&!activity.settingsOpen)record(query,e.appKey,e.key);
     }
     /** Opens the result's Settings page and outlines its row; Back from there comes back to the Drawer. */
-    private void openSetting(SettingsIndex.Entry s){record();activity.settingsScreen.openFromDrawer(s);}
+    private void openSetting(SettingsIndex.Entry s){
+        String query=activity.lastQuery;
+        activity.settingsScreen.openFromDrawer(s);
+        if(activity.settingsOpen)record(query,null,null);
+    }
     private void searchWeb(){String text=SearchResults.searchText(activity.lastQuery);if(!text.isEmpty())start("web:"+text,webIntent(text),"Pencarian web tidak tersedia.");}
     private void searchPlay(){String text=SearchResults.searchText(activity.lastQuery);if(!text.isEmpty())start("play:"+text,playIntent(text),"Play Store tidak tersedia.");}
     private void start(String key,Intent intent,String failure){
         if(!activity.launchStats.allow(key,SystemClock.uptimeMillis()))return;
-        record();hideKeyboard();
+        String query=activity.lastQuery;hideKeyboard();
         try{activity.startActivity(intent);activity.returnHomeOnResume=activity.drawer;}
-        catch(RuntimeException e){toast(failure);packagesChanged();checkActions();}
+        catch(RuntimeException e){toast(failure);packagesChanged();checkActions();return;}
+        record(query,null,null);
     }
     /** ACTION_WEB_SEARCH with the query: the phone's search app or browser takes it. */
     static Intent webIntent(String text){return new Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY,text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);}

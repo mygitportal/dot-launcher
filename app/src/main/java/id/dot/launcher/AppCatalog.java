@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 final class AppCatalog extends Ui {
     AppCatalog(MainActivity activity){super(activity);}
     final LauncherApps.Callback profileCallback=new LauncherApps.Callback(){
-        @Override public void onPackageRemoved(String p,UserHandle u){onProfilePackageChange(p,u);}
+        @Override public void onPackageRemoved(String p,UserHandle u){onProfilePackageChange(p,u);profilePackageRemoved(p,u);}
         @Override public void onPackageAdded(String p,UserHandle u){onProfilePackageChange(p,u);}
         @Override public void onPackageChanged(String p,UserHandle u){onProfilePackageChange(p,u);}
         @Override public void onPackagesAvailable(String[] packages,UserHandle u,boolean replacing){onProfilePackageChange(null,u);}
@@ -25,6 +25,12 @@ final class AppCatalog extends Ui {
         activity.mainHandler.removeCallbacks(activity.delayedScan);if(activity.visible)activity.mainHandler.postDelayed(activity.delayedScan,350);
         activity.shortcuts.changed();
     }
+    /** Another profile's package was removed (an update arrives as onPackageChanged): the Drawer searches that led to it go. */
+    private void profilePackageRemoved(String pkg,UserHandle user){
+        if(pkg==null||activity.startupFailed||activity.isDestroyed()||user==null||user.equals(android.os.Process.myUserHandle()))return;
+        try{UserManager users=activity.getSystemService(UserManager.class);long serial=users==null?-1:users.getSerialNumberForUser(user);if(serial>=0)activity.drawerSearch.forgetPackage(pkg,serial);}
+        catch(RuntimeException unavailable){android.util.Log.w("DotLauncher","Profile serial unavailable",unavailable);}
+    }
     final BroadcastReceiver packageChanges=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
             if(activity.startupFailed||activity.isDestroyed())return;
@@ -35,7 +41,7 @@ final class AppCatalog extends Ui {
             else activity.appIcons.invalidatePackageIcons(pkg);
             if(pkg!=null){
                 if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())){
-                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))activity.updatingPackages.add(pkg);else{removeUninstalledDockApps(pkg);activity.gridHome.removePackage(pkg);}
+                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))activity.updatingPackages.add(pkg);else{removeUninstalledDockApps(pkg);activity.gridHome.removePackage(pkg);activity.drawerSearch.forgetPackage(pkg,-1);}
                 }else if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())||Intent.ACTION_PACKAGE_REPLACED.equals(i.getAction()))activity.updatingPackages.remove(pkg);
                 activity.lastDockRender="";if(activity.visible&&!activity.drawer&&!activity.settingsOpen)activity.homeScreen.renderFavorites();
             }

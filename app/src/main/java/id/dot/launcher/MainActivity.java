@@ -159,7 +159,8 @@ public class MainActivity extends Activity {
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
         prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);
         showClock=prefs.getBoolean("show_clock",true);drawerLabels=prefs.getBoolean("drawer_labels",true);recordHistory=prefs.getBoolean("record_history",true);drawerIconMode=LauncherOptions.sizeMode(prefs.getInt("drawer_icon_mode",LauncherOptions.NORMAL));
-        recordSearches=prefs.getBoolean("record_searches",true);drawerSearch.loadHistory();
+        // Simpan riwayat pencarian starts as Catat aplikasi yang dibuka is set; loadHistory saves that start.
+        recordSearches=prefs.getBoolean("record_searches",recordHistory);drawerSearch.loadHistory();
         ActivityManager am=getSystemService(ActivityManager.class);
         if(am!=null){cacheLimit=am.isLowRamDevice()?8*MIB:Math.max(8*MIB,Math.min(32*MIB,(int)Math.min(32L*MIB,(long)am.getMemoryClass()*MIB/8)));iconCache.resize(cacheLimit);}
         iconLoader.allowCoreThreadTimeOut(true);
@@ -360,12 +361,13 @@ public class MainActivity extends Activity {
         prefs.edit().putString("category_overrides",data.toString()).apply();
     }
     void saveFavorites(){JSONArray j=new JSONArray();for(String s:favorites)j.put(s);prefs.edit().putString("favorites",j.toString()).putBoolean("fav_initialized",true).apply();}
-    void launch(App a){launch(a,null);}
+    boolean launch(App a){return launch(a,null);}
     LauncherApps launcherApps(){
         if(launcherService==null)launcherService=getSystemService(LauncherApps.class);return launcherService;
     }
-    void launch(App a,View source){
-        if(!launchStats.allow(a.key(),SystemClock.uptimeMillis()))return;
+    /** Starts a; true when Android took the start, false for a repeated tap or a failure (which says why). */
+    boolean launch(App a,View source){
+        if(!launchStats.allow(a.key(),SystemClock.uptimeMillis()))return false;
         final long started=System.nanoTime();boolean nativePath=false;
         try{
             // Retain actual source icon for Android/OEM transition. Avoid extra animations or UI rebuilds.
@@ -381,7 +383,7 @@ public class MainActivity extends Activity {
                 Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(a.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 if(bounds!=null)i.setSourceBounds(bounds);startActivity(i);
             }
-        }catch(RuntimeException e){launchStats.record(System.nanoTime()-started,nativePath,false);ui.toast(a.additional?"Profil aplikasi tidak dapat dibuka oleh sistem.":"Aplikasi tidak dapat dibuka.");appsDirty=true;mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);return;}
+        }catch(RuntimeException e){launchStats.record(System.nanoTime()-started,nativePath,false);ui.toast(a.additional?"Profil aplikasi tidak dapat dibuka oleh sistem.":"Aplikasi tidak dapat dibuka.");appsDirty=true;mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);return false;}
         launchStats.record(System.nanoTime()-started,nativePath,true);
         // Reopening the same app needs no preference write or home-row invalidation.
         if(recordHistory&&(recent.isEmpty()||!recent.iterator().next().equals(a.key()))){
@@ -390,6 +392,7 @@ public class MainActivity extends Activity {
             saveHistory();drawerDataDirty=true;lastRecentRender="";
         }
         returnHomeOnResume=drawer;
+        return true;
     }
     void refreshVisible(){drawerDataDirty=true;if(drawer)drawerScreen.applyFilter(lastQuery);else if(!settingsOpen)homeScreen.renderFavorites();}
     void saveHidden(){JSONArray j=new JSONArray();for(String key:hidden)j.put(key);prefs.edit().putString("hidden",j.toString()).apply();}
