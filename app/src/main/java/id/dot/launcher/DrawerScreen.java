@@ -212,6 +212,15 @@ final class DrawerScreen extends Ui {
         if(calculated!=null)message="Ketuk hasil untuk menyalin.";
         if(!message.contentEquals(activity.emptyState.getText()))activity.emptyState.setText(message);
     }
+    /**
+     * Back from a Dot settings result opened from the search (SettingsScreen.backSettings), after the Drawer shows: its
+     * query comes back, with its results, as long as the search bar shows.
+     */
+    void restoreQuery(String query){
+        EditText field=activity.search;
+        if(query==null||query.isEmpty()||!activity.drawer||activity.settingsOpen||field==null||activity.searchShell==null||activity.searchShell.getVisibility()!=View.VISIBLE)return;
+        field.setText(query);field.setSelection(field.length());
+    }
     private void copyCalculation(){
         String result=Calculator.evaluate(activity.lastQuery);if(result==null)return;
         ((android.content.ClipboardManager)activity.getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot",result));toast("Disalin: "+result);

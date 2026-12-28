@@ -470,7 +470,7 @@ final class DrawerSearch extends Ui {
         }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Shortcut start failed",ex);toast("Shortcut tidak bisa dibuka.");activity.shortcuts.changed();return;}
         if(activity.drawer&&!activity.settingsOpen)record(query,e.appKey,e.key);
     }
-    /** Opens the result's Settings page and outlines its row; Back from there comes back to the Drawer. */
+    /** Opens the result's Settings page and outlines its row; Back from there comes back to the Drawer and this query. */
     private void openSetting(SettingsIndex.Entry s){
         String query=activity.lastQuery;
         activity.settingsScreen.openFromDrawer(s);

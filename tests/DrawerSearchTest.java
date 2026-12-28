@@ -195,8 +195,13 @@ public final class DrawerSearchTest {
 
         // A settings result: its page opens through SettingsScreen's own path; Back from it goes to the Drawer.
         check(method(settings,"void openFromDrawer(SettingsIndex.Entry result){").contains("openResult(result);"),"the existing open-and-outline path");
-        check(method(settings,"void backSettings(){").contains("if(drawerResult){drawerResult=false;query=\"\";resultsY=0;hideKeyboard();activity.drawerScreen.showDrawer(false);return;}"),"Back from that page shows the Drawer");
-        check(method(settings,"void closed(){").contains("drawerResult=false;")&&method(settings,"void showOptions(){").contains("drawerResult=false;"),"leaving Settings, or opening it, forgets it");
+        // Finding 6: the Drawer's query comes back with its results.
+        String fromDrawer=method(settings,"void openFromDrawer(SettingsIndex.Entry result){"),back=method(settings,"void backSettings(){");
+        check(ordered(fromDrawer,"String drawn=activity.lastQuery;","drawerQuery=drawn==null?\"\":drawn;","openResult(result);"),"the query is kept before the page shows");
+        check(ordered(back,"if(drawerResult){","String back=drawerQuery;","activity.drawerScreen.showDrawer(false);activity.drawerScreen.restoreQuery(back);return;"),"Back from that page shows the Drawer, then its query");
+        String restore=method(drawer,"void restoreQuery(String query){");
+        check(restore.contains("activity.searchShell.getVisibility()!=View.VISIBLE)return;")&&restore.contains("field.setText(query);"),"a hidden search bar never gets a hidden query");
+        check(method(settings,"void closed(){").contains("drawerResult=false;drawerQuery=\"\";")&&method(settings,"void showOptions(){").contains("drawerResult=false;drawerQuery=\"\";"),"leaving Settings, or opening it, forgets it");
         check(main.contains("BackProgress.target(startupFailed,activeDockDrag!=null,settingsOpen,settingsScreen.backPage(),settingsFromDrawer,"),"Back's target follows it");
         check(BackProgress.target(false,false,true,0,true,false,false,false,()->true)==BackProgress.SETTINGS_TO_DRAWER&&BackProgress.target(false,false,true,3,true,false,false,false,()->true)==BackProgress.SETTINGS_PAGE,"page 0 from the Drawer goes to the Drawer, a page otherwise to the hub");
         check(method(panel,"private List<SettingsIndex.Entry> settingsFor(String query){").indexOf("if(!SettingsIndex.ready())")<method(panel,"private List<SettingsIndex.Entry> settingsFor(String query){").indexOf("SettingsIndex.quick("),"the index is never built on the main thread");
