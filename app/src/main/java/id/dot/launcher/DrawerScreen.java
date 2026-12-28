@@ -58,7 +58,7 @@ final class DrawerScreen extends Ui {
         String[] names={"Semua","Favorit","Terakhir","Kategori"};int[] enabledTabs=DrawerTabs.visible(activity.drawerTabMask);
         if(enabledTabs.length>1){
             LinearLayout chips=segmentTrack();
-            for(int i=0;i<enabledTabs.length;i++){final int f=enabledTabs[i];TextView chip=segment(chips,names[f],()->setFilter(f));chip.getLayoutParams().height=dp(36);if(enabledTabs.length==4)chip.setTextSize(12);
+            for(int i=0;i<enabledTabs.length;i++){final int f=enabledTabs[i];TextView chip=segment(chips,names[f],()->{if(f!=activity.drawerFilter)activity.diagnostics.transition(TransitionStats.TAB,TransitionStats.TAP_MS);setFilter(f);});chip.getLayoutParams().height=dp(36);if(enabledTabs.length==4)chip.setTextSize(12);
                 chip.setContentDescription(names[f]+", tab "+(i+1)+" dari "+enabledTabs.length);activity.filterChips.add(chip);activity.filterIds.add(f);}
             // 36 dp: the owner found the 48 dp bar too tall; the grid also switches tabs by swiping.
             activity.screen.addView(chips,lp(MATCH,36));gap(activity.screen,6);

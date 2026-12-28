@@ -21,7 +21,8 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | Environment `release` | Ada. Required reviewer: `mygitportal`. Deployment: branch `main` dan tag `v*`. Daftar secret tidak bisa dibaca dari sesi sebelumnya |
 | Variabel `DOT_CERT_SHA256` | Tersimpan (`0e3af227…2e9c`); run `v4.1-beta` lulus pemeriksaan ini |
 | Branch remote | `main`, `drawer-tabs-clone-labels` (PR #17) |
-| PR terbuka | #17: bar tab Drawer 36 dp, label clone "Dual", aplikasi asli di depan clone-nya dalam hasil cari. Sudah dicoba lewat ADB di POCO F7 (4.1-dev5) |
+| PR terbuka | #17: bar tab Drawer 36 dp, label clone "Dual", aplikasi asli di depan clone-nya dalam hasil cari (dicoba lewat ADB, 4.1-dev5). #18 (bertumpuk di atas #17): perbaikan laporan Ukur kelancaran (dicoba lewat ADB, 4.1-dev7). Merge #17 dulu |
+| Di HP pemilik | Dot Launcher 4.1 beta (`id.dot.launcher`, versionCode 25) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama masih launcher Mi. Dot Test 4.1-dev7 juga terpasang |
 | CI di `main` | Lulus |
 | Build tes terakhir | "Dot Test" 4.1-dev3 (versionCode 46) dari `apps-search-dual-clock`, dipasang lewat ADB di POCO F7, kunci tes di PC pemilik (bagian 7) |
 
@@ -144,8 +145,8 @@ ANDROID_HOME=/path/ke/sdk DOT_KEYSTORE=/path/kunci.jks DOT_KEY_ALIAS=alias ./bui
 
 Selama pengembangan, pemilik menguji build terpisah yang terpasang berdampingan dengan Dot asli:
 
-- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 48 (`4.1-dev5`). Berikutnya `4.1-dev6`, versionCode 49.
-- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 49 -Name 4.1-dev6`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
+- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 50 (`4.1-dev7`). Berikutnya `4.1-dev8`, versionCode 51.
+- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 51 -Name 4.1-dev8`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
 - Izin ADB Dual Apps diberikan per paket: untuk Dot Test, pakai `id.dot.launcher.uitest` (baris "Buka clone tanpa pemilih" menampilkan perintah untuk paketnya sendiri).
 - Data Dot Test terpisah dari Dot Launcher, jadi build tes tidak menguji upgrade dengan data asli.
 
@@ -246,7 +247,7 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
 1. **App Lock** HyperOS tidak dites; pemilik memutuskan tidak perlu.
 2. **PR #17**: tunggu pemilik mencoba rasanya, lalu merge. Untuk merilisnya: versi 4.1.1 (versionCode 26) dan tag `v4.1.1-beta`.
 3. **Verifikasi upgrade** 3.9 ke 4.0 dengan data asli. Minta pemilik menyimpan backup dulu.
-4. **Penyetelan animasi**: diukur lewat ADB di POCO F7 (Dot Test 4.1-dev3, Midnight, 28 Desember 2026). Layar bertahan di 120 Hz, frame telat 0,14% (`dumpsys gfxinfo`), frame terburuk per transisi: buka Drawer 24,6 ms, kembali ke Home 20,7 ms, ganti tab 15,8 ms, panel 27,7 ms. Kecepatan animasi tidak diubah karena tidak ada transisi yang patah-patah. Tema Kosmos dan folder belum diukur. Laporan Dot sendiri salah di HyperOS 3 (batas waktu frame salah dibaca, jumlah frame terlalu tinggi, ketuk tab tidak tercatat); perbaikannya di branch `diagnostics-fixes`.
+4. **Penyetelan animasi**: diukur lewat ADB di POCO F7 (Dot Test 4.1-dev3, Midnight, 28 Desember 2026). Layar bertahan di 120 Hz, frame telat 0,14% (`dumpsys gfxinfo`), frame terburuk per transisi: buka Drawer 24,6 ms, kembali ke Home 20,7 ms, ganti tab 15,8 ms, panel 27,7 ms. Kecepatan animasi tidak diubah karena tidak ada transisi yang patah-patah. Tema Kosmos dan folder belum diukur. Laporan Dot sendiri salah di HyperOS 3 (setiap frame dilaporkan dua kali, baris anggaran 4151 ms, ketuk tab tidak tercatat); diperbaiki di PR #18. Diukur ulang dengan Kosmos (4.1-dev7): frame telat 0,10 sampai 0,17% (gfxinfo), Deadline terlewat 2 dari sekitar 1320, frame terburuk per transisi 19 sampai 45 ms.
 5. **Usulan lama.** Swipe turun membuka notifikasi sudah disetujui dan dibuat (`NotificationShade`, Home & Dock → Gestur Home). Kunci layar tetap tidak dibuat: `lockNow` butuh `DEVICE_POWER` (signature, tidak bisa lewat ADB); sarankan tile "Kunci layar" atau pintasan gerakan HyperOS. Catatan aslinya:
    - **Swipe turun membuka notifikasi:** izin biasa `EXPAND_STATUS_BAR` plus `StatusBarManager.expandNotificationsPanel` lewat refleksi (API tersembunyi). Opsional, mati secara default, dengan pesan kalau HyperOS menolak. Bisa berhenti bekerja setelah update.
    - **Ketuk dua kali di Home:** aksi yang bisa dipilih. Satu pilihannya kunci layar lewat Admin perangkat (`DevicePolicyManager.lockNow`): setelah itu sidik jari dan wajah tidak bisa dipakai sampai PIN dimasukkan, dan Admin harus dicabut sebelum Dot bisa di-uninstall.

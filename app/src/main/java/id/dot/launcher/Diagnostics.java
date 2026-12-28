@@ -46,11 +46,12 @@ final class Diagnostics extends Ui {
     void startFrameCapture(){
         if(metricListener!=null||idleStart>=0){toast("Pengukuran sedang berjalan");return;}
         try{
-            captureStats=new FrameStats();
             measuredHomeBuilds=activity.homeBuilds;measuredDrawerBuilds=activity.drawerBuilds;measuredScans=activity.appScans;measuredHits=activity.iconHits;measuredMisses=activity.iconMisses;measuredCancelled=activity.iconCancelled;measuredRetained=activity.iconRetained;measuredMotion=activity.motionTransitions;measuredSettles=activity.motionSettles;measuredOpens=activity.gestureOpens;measuredCloses=activity.gestureCloses;measuredTabs=activity.tabSwipes;
             captureStartHz=display().getMode().getRefreshRate();
-            // One frame of the display as it runs now: the tail each transition window gets for its last frame.
-            transitionStats=new TransitionStats(Math.round(1e9/Math.max(1f,captureStartHz)));
+            // One frame of the display as it runs now: the tail each transition window gets for its last frame, and the
+            // scale of the budget line.
+            long frame=Math.round(1e9/Math.max(1f,captureStartHz));
+            captureStats=new FrameStats(frame);transitionStats=new TransitionStats(frame);
             metricThread=new HandlerThread("Dot-frame-metrics",android.os.Process.THREAD_PRIORITY_BACKGROUND);metricThread.start();
             metricHandler=new Handler(metricThread.getLooper());
             final FrameStats current=captureStats;final TransitionStats moves=transitionStats;final Window main=activity.getWindow();

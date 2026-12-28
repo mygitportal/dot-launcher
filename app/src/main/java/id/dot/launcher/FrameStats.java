@@ -15,12 +15,35 @@ final class FrameStats {
     private final long[] deadlines=new long[4096],vsyncGaps=new long[4096];
     private int fastGaps,gapN;private long lastVsync=-1;
     private boolean finished;
+    /** One display frame in nanoseconds, for the plausible budget; the VSYNC_TIMESTAMP of the last few frames, for repeats. */
+    private final long interval;private final long[] recent=new long[4];private int recentAt,repeats;private long minBudget=-1;
     /** A vsync gap of 10 ms or less belongs to a refresh rate of 100 Hz or more. */
     static final long FAST_GAP=10_000_000L;
     /** A vsync gap of 50 ms or more is a pause between frames, not the refresh rate. */
     static final long MAX_VSYNC_GAP=50_000_000L;
+    /** A DEADLINE longer than this many frame intervals is no frame budget; see budget(). */
+    static final int MAX_BUDGET_FRAMES=4;
+    /** Without a known display frame: 60 Hz. */
+    FrameStats(){this(0);}
+    FrameStats(long frameIntervalNanos){interval=frameIntervalNanos>0?frameIntervalNanos:16_666_667L;}
     /** The report's missed-deadline rule, also used per transition: not the first draw, has a deadline, took at least that long. */
     static boolean missedDeadline(long total,long deadline,boolean first){return !first&&deadline>0&&total>=deadline;}
+    /**
+     * The budget line's value for a DEADLINE (FRAME_DEADLINE - INTENDED_VSYNC): itself up to MAX_BUDGET_FRAMES frame
+     * intervals, else the smallest such deadline so far, else two intervals; -1 without one. While buffers are queued,
+     * HWUI's JankTracker moves FRAME_DEADLINE a frame later per frame (seconds on HyperOS 3): the right deadline for a
+     * miss, as gfxinfo's "Number Frame deadline missed" counts it, but no frame budget.
+     */
+    synchronized long budget(long deadline){
+        if(deadline<=0)return -1;
+        if(deadline<=MAX_BUDGET_FRAMES*interval){if(!finished&&(minBudget<0||deadline<minBudget))minBudget=deadline;return deadline;}
+        return minBudget>0?minBudget:2*interval;
+    }
+    /** True when vsync is the VSYNC_TIMESTAMP of one of the last few frames; otherwise it joins them. */
+    private boolean repeat(long vsync){
+        for(long v:recent)if(v==vsync)return true;
+        recent[recentAt]=vsync;recentAt=(recentAt+1)%recent.length;return false;
+    }
     /** Ends the sample. Frames added later, from any thread, are ignored, so summary() no longer changes. */
     synchronized void finish(){finished=true;}
     synchronized void add(long nanos,int dropped){
@@ -38,10 +61,12 @@ final class FrameStats {
     }
     /** vsync is the frame's VSYNC_TIMESTAMP, or -1 when unknown. */
     synchronized void addDetailed(long total,int dropped,long deadline,boolean first,long layoutNs,long drawNs,long gpuNs,long vsync){
+        // A window shows one frame per vsync, and HyperOS 3 reports most of them twice with the same VSYNC_TIMESTAMP.
+        if(vsync>0&&repeat(vsync)){if(!finished){missed+=Math.max(0,dropped);repeats++;}return;}
         int before=count;add(total,dropped);if(count==before)return;
         if(first)firstDraw++;
         else if(deadline>0){
-            if(deadlineN<deadlines.length)deadlines[deadlineN]=deadline;
+            if(deadlineN<deadlines.length)deadlines[deadlineN]=budget(deadline);
             deadlineN++;if(missedDeadline(total,deadline,false))deadlineMiss++;
         }
         if(layoutNs>=0&&layoutN<layout.length)layout[layoutN++]=layoutNs;
@@ -62,7 +87,7 @@ final class FrameStats {
         long[] sorted=Arrays.copyOf(values,count);Arrays.sort(sorted);
         double p50=sorted[Math.max(0,(int)Math.ceil(count*.50)-1)]/1e6;
         double p95=sorted[Math.max(0,(int)Math.ceil(count*.95)-1)]/1e6;
-        String base=String.format(Locale.US,"Frame: %d · callback terlewat: %d · sampel berlebih: %d\nP50: %.2f ms · P95: %.2f ms\n>8.33 ms: %d · >16.67 ms: %d · >33.33 ms: %d",count,missed,overflow,p50,p95,over8,over16,over33);
+        String base=String.format(Locale.US,"Frame: %d · callback terlewat: %d · sampel berlebih: %d%s\nP50: %.2f ms · P95: %.2f ms\n>8.33 ms: %d · >16.67 ms: %d · >33.33 ms: %d",count,missed,overflow,repeats>0?" · vsync ganda dilewati: "+repeats:"",p50,p95,over8,over16,over33);
         if(deadlineN+layoutN+drawN+gpuN+firstDraw==0)return base;
         return base+String.format(Locale.US,"\nDeadline terlewat: %d/%d (first draw %d dikecualikan)\nP95 layout: %s · draw: %s · GPU: %s",deadlineMiss,deadlineN,firstDraw,percentile(layout,layoutN),percentile(draw,drawN),percentile(gpu,gpuN));
     }
@@ -74,8 +99,9 @@ final class FrameStats {
     /**
      * Refresh terukur: from the median gap between consecutive frames' VSYNC_TIMESTAMP values under 50 ms, the frame
      * interval Dot got, with the share of gaps of 10 ms or less (Frame ≥100 Hz). With deadlines (FrameMetrics.DEADLINE,
-     * Android 12+) their median follows as the frame budget in milliseconds. DEADLINE is the work duration SurfaceFlinger
-     * gives the app, often longer than a refresh period (about 20 ms on many Qualcomm builds), so it is no refresh rate.
+     * Android 12+) the median of their budgets (budget()) follows in milliseconds. DEADLINE is the work duration
+     * SurfaceFlinger gives the app, often longer than a refresh period (about 20 ms on many Qualcomm builds), so it is no
+     * refresh rate.
      */
     synchronized String refreshSummary(){
         StringBuilder s=new StringBuilder("Refresh terukur: ");
