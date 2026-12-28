@@ -11,25 +11,16 @@ import java.util.concurrent.*;
 final class AppCatalog extends Ui {
     AppCatalog(MainActivity activity){super(activity);}
     final LauncherApps.Callback profileCallback=new LauncherApps.Callback(){
-        @Override public void onPackageRemoved(String p,UserHandle u){onProfilePackageChange(p,u);profilePackageRemoved(p,u);}
+        @Override public void onPackageRemoved(String p,UserHandle u){onProfilePackageChange(p,u);}
         @Override public void onPackageAdded(String p,UserHandle u){onProfilePackageChange(p,u);}
         @Override public void onPackageChanged(String p,UserHandle u){onProfilePackageChange(p,u);}
         @Override public void onPackagesAvailable(String[] packages,UserHandle u,boolean replacing){onProfilePackageChange(null,u);}
         @Override public void onPackagesUnavailable(String[] packages,UserHandle u,boolean replacing){onProfilePackageChange(null,u);}
-        // Any profile, Dot's own included; only the default launcher gets it. The list holds key fields only: the cache reloads.
-        @Override public void onShortcutsChanged(String p,List<ShortcutInfo> shortcuts,UserHandle u){if(!activity.startupFailed&&!activity.isDestroyed())activity.shortcuts.changed();}
     };
     private void onProfilePackageChange(String pkg,UserHandle user){
         if(activity.startupFailed||activity.isDestroyed()||user==null||user.equals(android.os.Process.myUserHandle()))return;
         activity.appsDirty=true;activity.iconGeneration++;activity.drawerDataDirty=true;activity.appIcons.invalidatePackageIcons(pkg);
         activity.mainHandler.removeCallbacks(activity.delayedScan);if(activity.visible)activity.mainHandler.postDelayed(activity.delayedScan,350);
-        activity.shortcuts.changed();
-    }
-    /** Another profile's package was removed (an update arrives as onPackageChanged): the Drawer searches that led to it go. */
-    private void profilePackageRemoved(String pkg,UserHandle user){
-        if(pkg==null||activity.startupFailed||activity.isDestroyed()||user==null||user.equals(android.os.Process.myUserHandle()))return;
-        try{UserManager users=activity.getSystemService(UserManager.class);long serial=users==null?-1:users.getSerialNumberForUser(user);if(serial>=0)activity.drawerSearch.forgetPackage(pkg,serial);}
-        catch(RuntimeException unavailable){android.util.Log.w("DotLauncher","Profile serial unavailable",unavailable);}
     }
     final BroadcastReceiver packageChanges=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
@@ -41,14 +32,12 @@ final class AppCatalog extends Ui {
             else activity.appIcons.invalidatePackageIcons(pkg);
             if(pkg!=null){
                 if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())){
-                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))activity.updatingPackages.add(pkg);else{removeUninstalledDockApps(pkg);activity.gridHome.removePackage(pkg);activity.drawerSearch.forgetPackage(pkg,-1);}
+                    if(i.getBooleanExtra(Intent.EXTRA_REPLACING,false))activity.updatingPackages.add(pkg);else{removeUninstalledDockApps(pkg);activity.gridHome.removePackage(pkg);}
                 }else if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())||Intent.ACTION_PACKAGE_REPLACED.equals(i.getAction()))activity.updatingPackages.remove(pkg);
                 activity.lastDockRender="";if(activity.visible&&!activity.drawer&&!activity.settingsOpen)activity.homeScreen.renderFavorites();
             }
             // Package replacement sends a burst of broadcasts. Coalesce before scanning.
             activity.mainHandler.removeCallbacks(activity.delayedScan);if(activity.visible)activity.mainHandler.postDelayed(activity.delayedScan,350);
-            // Its shortcuts and the Drawer's web and Play Store chips may have changed with it.
-            activity.shortcuts.changed();activity.drawerSearch.packagesChanged();
         }
     };
     private void removeUninstalledDockApps(String pkg){

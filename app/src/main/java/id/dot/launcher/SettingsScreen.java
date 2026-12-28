@@ -35,38 +35,17 @@ final class SettingsScreen extends Ui {
     /** How long a result whose row waits for Foto saya's photo may wait for it before the toast says why. */
     private static final long PHOTO_WAIT=2000;
     void showOptions(){
-        query="";resultsY=0;pointing=null;drawerResult=false;drawerQuery="";
+        query="";resultsY=0;pointing=null;
         activity.settingsFromDrawer=activity.drawer;if(activity.dockEdit){activity.dockEdit=false;activity.lastDockRender="";}hideKeyboard();renderSettingsPage(0,0);
     }
     void backSettings(){
-        if(drawerResult){
-            String back=drawerQuery;drawerResult=false;drawerQuery="";query="";resultsY=0;hideKeyboard();
-            activity.drawerScreen.showDrawer(false);activity.drawerScreen.restoreQuery(back);return;
-        }
         if(activity.settingsPage!=0){renderSettingsPage(0,searching()?resultsY:0);return;}
         query="";resultsY=0;hideKeyboard();
         if(activity.settingsFromDrawer)activity.drawerScreen.showDrawer(false);else activity.homeScreen.showHome();
     }
     private boolean searching(){return !new SearchIndex.Query(query).empty();}
-    /** The page shows a result opened from the Drawer's search: Back leaves Settings for the Drawer, as from the hub. */
-    private boolean drawerResult;
-    /** The Drawer's query when that result was opened: Back shows the Drawer with it and its results again. */
-    private String drawerQuery="";
-    /** The page Back leaves, for BackProgress.target: 0, the hub's way out, while a Drawer result's page shows. */
-    int backPage(){return drawerResult?0:activity.settingsPage;}
-    /**
-     * A Dot settings result tapped in the Drawer's search: its page opens and points at it as a hub result does
-     * (openResult), and Back from that page goes straight back to the Drawer.
-     */
-    void openFromDrawer(SettingsIndex.Entry result){
-        // Before the page shows: leaving the Drawer clears its query (DrawerScreen.resetDrawerSearch).
-        String drawn=activity.lastQuery;
-        query="";resultsY=0;pointing=null;
-        activity.settingsFromDrawer=true;drawerResult=true;drawerQuery=drawn==null?"":drawn;
-        openResult(result);
-    }
     /** Settings closed (another screen shows): nothing here keeps its last page, so the page and its preview bitmaps can go. */
-    void closed(){activity.settingsScroll=null;hubField=null;photoRowView=null;hubStatus=null;hubResults=null;hubNormal=null;pointing=null;drawerResult=false;drawerQuery="";}
+    void closed(){activity.settingsScroll=null;hubField=null;photoRowView=null;hubStatus=null;hubResults=null;hubNormal=null;pointing=null;}
     /** The hub's search field while the hub shows, else null. */
     private EditText hubField;
     /** The hub's status line under its field (a polite live region), its results and the normal hub, while the hub shows. */
@@ -131,11 +110,8 @@ final class SettingsScreen extends Ui {
         line.setVisibility(View.VISIBLE);
         if(!text.contentEquals(line.getText()))line.setText(text);
     }
-    /**
-     * What Settings shows now, in SettingsIndex's ON_ bits: the Home layout, Dot Mono, Foto saya and its photo, a pack's
-     * undo. The Drawer's search reads it too, to leave out rows their page does not show.
-     */
-    int availability(){
+    /** What Settings shows now, in SettingsIndex's ON_ bits: the Home layout, Dot Mono, Foto saya and its photo, a pack's undo. */
+    private int availability(){
         int on=activity.gridHome.active()?SettingsIndex.ON_GRID:SettingsIndex.ON_KLASIK;
         if(activity.themeMode==LauncherPalette.MONO)on|=SettingsIndex.ON_MONO;
         if(activity.backdropMode()==WallpaperPolicy.BACKDROP_PHOTO)on|=SettingsIndex.ON_FOTO;
@@ -366,21 +342,9 @@ final class SettingsScreen extends Ui {
             LinearLayout data=settingsCard(body,"DATA LOKAL");
             data.addView(toggle("Catat aplikasi yang dibuka",activity.recordHistory,(b,v)->{activity.recordHistory=v;activity.prefs.edit().putBoolean("record_history",v).apply();activity.lastRecentRender="";activity.invalidateHome();}),lp(MATCH,WRAP));
             data.addView(text("Nonaktifkan untuk berhenti mencatat pembukaan berikutnya. Riwayat lama bisa dihapus terpisah.",12,MUTE,false));
-            // Off deletes the saved searches, after a confirmation; until it is confirmed the switch stays on.
-            data.addView(toggle("Simpan riwayat pencarian",activity.recordSearches,(b,v)->{
-                if(v==activity.recordSearches)return;
-                if(v||!activity.drawerSearch.stored()){activity.recordSearches=v;activity.prefs.edit().putBoolean("record_searches",v).apply();return;}
-                b.setChecked(true);
-                dialog().setTitle("Hapus riwayat pencarian yang tersimpan?").setMessage("Pencarian tidak dicatat lagi sampai Simpan riwayat pencarian dinyalakan.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{
-                    activity.recordSearches=false;activity.drawerSearch.forgetAll();
-                    activity.prefs.edit().putBoolean("record_searches",false).remove(SearchHistory.PREF).apply();
-                    toast("Riwayat pencarian dihapus");if(activity.settingsOpen&&activity.settingsPage==4)redisplaySettings();
-                }).show();
-            }),lp(MATCH,WRAP));
-            data.addView(text("Pencarian dicatat hanya saat hasilnya dibuka, dan tidak ikut disimpan di backup. Mematikan ini menghapus pencarian yang tersimpan.",12,MUTE,false));
             settingRow(data,"Bersihkan cache ikon","Bangun ulang ikon; Dock dan pengaturan tetap tersimpan",()->{activity.iconGeneration++;activity.appIcons.invalidatePackageIcons(null);activity.invalidateBoth();activity.drawerDataDirty=true;toast("Cache ikon dibersihkan");});
             settingRow(data,"Reset favorit","Kembalikan daftar favorit awal",()->dialog().setTitle("Reset favorit Dot?").setMessage("Data aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{activity.favorites.clear();activity.catalog.seedFavorites();activity.saveFavorites();activity.drawerDataDirty=true;toast("Favorit direset");}).show());
-            settingRow(data,"Hapus riwayat","Aplikasi dan pencarian yang dicatat Dot",()->dialog().setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.recent.clear();activity.drawerSearch.forgetAll();activity.prefs.edit().remove("recent").remove(SearchHistory.PREF).apply();activity.drawerDataDirty=true;toast("Riwayat Dot dihapus");}).show());
+            settingRow(data,"Hapus riwayat","Hanya riwayat yang dicatat Dot",()->dialog().setTitle("Hapus riwayat Dot?").setMessage("Aplikasi dan favorit tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.recent.clear();activity.prefs.edit().remove("recent").apply();activity.drawerDataDirty=true;toast("Riwayat Dot dihapus");}).show());
             data.addView(text("Semua data pengaturan, favorit dan riwayat disimpan lokal. Dot tidak memiliki akses Internet.",12,MUTE,false));
         }else if(activity.settingsPage==6){
             LinearLayout general=settingsCard(body,"JAM DI HOME");

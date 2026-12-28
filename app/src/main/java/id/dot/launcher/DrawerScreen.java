@@ -11,10 +11,9 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import java.util.*;
 import id.dot.launcher.AppIcons.Tile;
-import static android.content.Context.CLIPBOARD_SERVICE;
 import static android.content.Context.INPUT_METHOD_SERVICE;
 
-/** The app drawer: tabs, categories, search with calculator, folders in the grid and the letter jump. */
+/** The app drawer: tabs, categories, app search, folders in the grid and the letter jump. */
 final class DrawerScreen extends Ui {
     DrawerScreen(MainActivity activity){super(activity);}
     /** A search is a one-off: the next visit to the drawer starts from the full list. */
@@ -45,7 +44,6 @@ final class DrawerScreen extends Ui {
             activity.activateScreen(activity.drawerRoot,true);setDrawerSearchVisible(DrawerAccess.searchVisible(activity.drawerSearchEnabled,keyboard));
             if(activity.drawerDataDirty)applyFilter(activity.lastQuery);
             if(keyboard){if(activity.search!=null&&!activity.lastQuery.isEmpty())activity.search.setText("");if(activity.drawerFilter!=0)setFilter(0);focusDrawerSearch();}
-            activity.drawerSearch.shown();
             return;
         }
         int restoreFilter=keyboard?0:DrawerTabs.fallback(activity.drawerTabMask,activity.drawerFilter);String restoreQuery=DrawerAccess.visibleQuery(activity.drawerSearchEnabled,keyboard,activity.lastQuery);
@@ -66,7 +64,6 @@ final class DrawerScreen extends Ui {
         }
         activity.categoryPicker=text("Semua kategori",14,WHITE,true);activity.categoryPicker.setGravity(Gravity.CENTER_VERTICAL);activity.categoryPicker.setPadding(dp(16),0,dp(14),0);activity.categoryPicker.setBackground(rounded(card(),R_PILL));endIcon(activity.categoryPicker,R.drawable.ic_expand,secondary());press(activity.categoryPicker,R_PILL,this::selectCategory);
         activity.categoryPicker.setContentDescription("Pilih kategori aplikasi");activity.categoryPicker.setMinHeight(dp(48));LinearLayout.LayoutParams pickerParams=lp(WRAP,WRAP);activity.screen.addView(activity.categoryPicker,pickerParams);activity.categoryPicker.setVisibility(View.GONE);gap(activity.screen,4);
-        activity.calcRow=text("",22,WHITE,true);activity.calcRow.setPadding(dp(16),dp(14),dp(16),dp(14));activity.calcRow.setBackground(rounded(card(),R_MD));press(activity.calcRow,R_MD,this::copyCalculation);activity.calcRow.setVisibility(View.GONE);activity.screen.addView(activity.calcRow,lp(MATCH,WRAP));
         activity.grid=new GridView(activity);activity.grid.setContentDescription("Daftar aplikasi, geser kiri atau kanan untuk pindah tab");activity.grid.setNumColumns(activity.columns);activity.grid.setVerticalSpacing(dp(6));activity.grid.setHorizontalSpacing(dp(4));activity.grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);activity.grid.setClipToPadding(false);activity.grid.setPadding(0,dp(4),dp(3),dp(9));activity.grid.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,R_MD)));activity.grid.setDrawSelectorOnTop(true);activity.grid.setFastScrollEnabled(false);activity.grid.setFastScrollAlwaysVisible(false);activity.grid.setVerticalScrollBarEnabled(false);
         activity.adapter=new AppAdapter();activity.grid.setAdapter(activity.adapter);
         activity.drawerScrolling=false;
@@ -74,10 +71,9 @@ final class DrawerScreen extends Ui {
             @Override public void onScrollStateChanged(AbsListView view,int state){if(view==activity.grid)activity.drawerScrolling=state!=SCROLL_STATE_IDLE;}
             @Override public void onScroll(AbsListView view,int first,int visibleCount,int total){if(view==activity.grid&&activity.scrollRail!=null)activity.scrollRail.update(first,visibleCount,total);}
         });
-        // An app opened while a query shows goes into Pencarian terakhir once it started. Folder tiles show only without a query.
         activity.grid.setOnItemClickListener((parent,view,pos,id)->{
             if(pos<activity.folderTiles.size()){activity.folderSheets.openDrawerFolder(activity.folderTiles.get(pos).id,view);return;}
-            int i=pos-activity.folderTiles.size();if(i<activity.filtered.size()){App app=activity.filtered.get(i);String query=activity.lastQuery;if(activity.launch(app,view))activity.drawerSearch.recordApp(query,app);}
+            int i=pos-activity.folderTiles.size();if(i<activity.filtered.size())activity.launch(activity.filtered.get(i),view);
         });
         // AbsListView plays its own LONG_PRESS after a taken item long click; Dot's comes from the listener, under Getaran sentuh.
         activity.grid.setHapticFeedbackEnabled(false);
@@ -99,21 +95,17 @@ final class DrawerScreen extends Ui {
         activity.emptyState=text("",15,MUTE,false);activity.emptyState.setGravity(Gravity.CENTER);activity.emptyState.setPadding(dp(24),dp(10),dp(24),dp(10));
         activity.drawerPage.addView(activity.emptyState,new FrameLayout.LayoutParams(MATCH,MATCH));activity.grid.setEmptyView(activity.emptyState);
         activity.screen.addView(activity.drawerPage,new LinearLayout.LayoutParams(MATCH,0,1));
-        // Shortcuts, settings and the web chips for a query; GONE while the Drawer is idle.
-        activity.drawerSearch.build(top);
         activity.searchGap=new View(activity);activity.screen.addView(activity.searchGap,lp(MATCH,8));
         SearchBox box=searchBox("Cari aplikasi");activity.searchShell=box.shell;activity.search=box.field;activity.screen.addView(activity.searchShell,lp(MATCH,52));
 
         activity.search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){activity.tabPositions.clear();applyFilter(s.toString());if(activity.grid!=null)activity.grid.setSelection(0);}public void afterTextChanged(Editable e){}});
-        // Focus alone shows Pencarian terakhir, once the focus has moved; the search key opens the first app, shortcut or setting (DrawerSearch.enter).
-        activity.search.setOnFocusChangeListener((v,focused)->activity.drawerSearch.focusChanged());
+        // The search key opens the first app, else puts the keyboard away (DrawerSearch.enter).
         activity.search.setOnEditorActionListener((v,id,event)->activity.drawerSearch.enter(event));
         activity.lastQuery=restoreQuery;setFilter(restoreFilter);
         if(!restoreQuery.isEmpty())activity.search.setText(restoreQuery);
         else if(activity.grid!=null)activity.grid.setSelection(activity.tabPositions.restore(restoreFilter,gridCount()));
         setDrawerSearchVisible(DrawerAccess.searchVisible(activity.drawerSearchEnabled,keyboard));
         if(keyboard)focusDrawerSearch();
-        if(!activity.prebuilding)activity.drawerSearch.shown();
     }
     private void setDrawerSearchVisible(boolean show){
         if(activity.searchShell==null||activity.searchGap==null)return;
@@ -187,43 +179,23 @@ final class DrawerScreen extends Ui {
         if(!changed)for(int i=0;i<next.size();i++){App a=activity.filtered.get(i),b=next.get(i);if(!a.key().equals(b.key())||!a.label.equals(b.label)){changed=true;break;}}
         if(changed){activity.folderSignature=signature.toString();activity.folderTiles.clear();activity.folderTiles.addAll(tiles);activity.filtered.clear();activity.filtered.addAll(next);if(activity.adapter!=null){activity.adapter.rebuildSections();activity.adapter.notifyDataSetChanged();}if(activity.scrollRail!=null&&gridCount()==0)activity.scrollRail.update(0,0,0);}
         activity.drawerDataDirty=false;
-        String calculated=Calculator.evaluate(q);
-        if(activity.calcRow!=null){activity.calcRow.setVisibility(calculated==null?View.GONE:View.VISIBLE);if(calculated!=null){activity.calcRow.setText("= "+calculated);activity.calcRow.setContentDescription("Hasil "+calculated+". Ketuk untuk menyalin");}}
-        boolean otherResults=activity.drawerSearch.update();
+        activity.drawerSearch.update();
         if(activity.resultCount!=null){
             int total=activity.filtered.size()+foldered;
             String detail=total==0?(query.empty()&&!activity.appsLoaded?"Memuat aplikasi…":"0 aplikasi"):total+" aplikasi"+(tiles.isEmpty()?"":" · "+tiles.size()+" folder");
             if(!detail.contentEquals(activity.resultCount.getText()))activity.resultCount.setText(detail);
         }
-        emptyMessage(query,otherResults,calculated);
+        emptyMessage(query);
         if(activity.categoryPicker!=null&&activity.drawerFilter==DrawerTabs.CATEGORIES){String label=AppCategories.label(activity.selectedCategory);if(!label.contentEquals(activity.categoryPicker.getText()))activity.categoryPicker.setText(label);}
     }
-    /** The panel changed without a new query (a result that arrived off the main thread): only the empty grid's message follows it. */
-    void panelChanged(boolean otherResults){emptyMessage(new SearchIndex.Query(activity.lastQuery),otherResults,Calculator.evaluate(activity.lastQuery));}
-    /** The message an empty grid shows; otherResults: the panel under the grid shows shortcuts or settings. */
-    private void emptyMessage(SearchIndex.Query query,boolean otherResults,String calculated){
+    /** The message an empty grid shows. */
+    private void emptyMessage(SearchIndex.Query query){
         if(activity.emptyState==null||!activity.filtered.isEmpty())return;
         String message=!activity.appsLoaded?"Memuat aplikasi…":!query.empty()?"Tidak ada hasil.\nCoba nama atau kata kunci lain."
                 :activity.drawerFilter==1?"Belum ada favorit.\nTahan ikon di tab Semua, lalu tambah ke favorit."
                 :activity.drawerFilter==2?"Belum ada riwayat.\nBuka aplikasi melalui Dot untuk melihatnya di sini.":"Tidak ada aplikasi.\nCoba refresh di Pengaturan.";
         if(activity.drawerFilter==DrawerTabs.CATEGORIES&&query.empty()&&activity.appsLoaded)message="Tidak ada aplikasi di kategori ini.\nPilih kategori lain atau ubah kategori lewat menu ikon.";
-        // No app matches, but the panel under the grid shows shortcuts or settings.
-        if(otherResults&&activity.appsLoaded)message="Tidak ada aplikasi yang cocok.\nLihat hasil lain di bawah.";
-        if(calculated!=null)message="Ketuk hasil untuk menyalin.";
         if(!message.contentEquals(activity.emptyState.getText()))activity.emptyState.setText(message);
-    }
-    /**
-     * Back from a Dot settings result opened from the search (SettingsScreen.backSettings), after the Drawer shows: its
-     * query comes back, with its results, as long as the search bar shows.
-     */
-    void restoreQuery(String query){
-        EditText field=activity.search;
-        if(query==null||query.isEmpty()||!activity.drawer||activity.settingsOpen||field==null||activity.searchShell==null||activity.searchShell.getVisibility()!=View.VISIBLE)return;
-        field.setText(query);field.setSelection(field.length());
-    }
-    private void copyCalculation(){
-        String result=Calculator.evaluate(activity.lastQuery);if(result==null)return;
-        ((android.content.ClipboardManager)activity.getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot",result));toast("Disalin: "+result);
     }
     private int gridCount(){return activity.folderTiles.size()+activity.filtered.size();}
     private static final class FolderTile {final ImageView[] icons=new ImageView[4];TextView title,more;}
