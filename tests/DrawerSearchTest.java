@@ -54,6 +54,9 @@ public final class DrawerSearchTest {
         String filter=method(drawer,"void applyFilter(String q){");
         check(filter.contains("SearchIndex.Query query=new SearchIndex.Query(q);")&&method(drawer,"private void collectMatch(App a,SearchIndex.Query q,TreeMap<Integer,ArrayList<App>> buckets){").contains("int score=a.searchable.score(q);"),"apps ranked by SearchIndex");
         check(filter.contains("group.sort((x,y)->Integer.compare(usageRank(used,x),usageRank(used,y)));"),"recent apps first within a score");
+        // The catalog lists "X" before "X Dual"; a shared rank keeps that order in results whichever copy was opened last.
+        String rank=method(drawer,"private int usageRank(List<String> used,App a){");
+        check(rank.contains("if(ProfileKey.component(used.get(i)).equals(c))return i;")&&rank.contains("if(ProfileKey.component(f).equals(c))return used.size();"),"an app and its clone share one rank");
         check(filter.contains("activity.drawerSearch.update();")&&filter.contains("emptyMessage(query);"),"every query updates TalkBack's summary and the empty grid's message");
         check(method(drawer,"private void emptyMessage(SearchIndex.Query query){").contains("\"Tidak ada hasil.\\nCoba nama atau kata kunci lain.\""),"no app: Tidak ada hasil");
         String build=method(drawer,"void showDrawerContent(boolean keyboard){");
