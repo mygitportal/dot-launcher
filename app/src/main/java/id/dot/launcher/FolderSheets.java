@@ -93,7 +93,7 @@ final class FolderSheets extends Ui {
                 int i=r*columns+c;View cell;
                 if(i<members.size()){
                     App a=members.get(i);Tile t=activity.appIcons.createTile(true);t.title.setVisibility(View.VISIBLE);activity.appIcons.bindTile(t,a);cell=t.view;
-                    press(cell,()->{commit.run();dismissSheet();activity.launch(a);});cell.setOnLongClickListener(x->{commit.run();dismissSheet();activity.appActions.appMenu(a);return true;});
+                    press(cell,()->{commit.run();dismissSheet();activity.launch(a);});longPress(cell,x->{commit.run();dismissSheet();activity.appActions.appMenu(a);return true;});
                 }else if(i==members.size()){
                     LinearLayout add=vertical();add.setGravity(Gravity.CENTER);
                     FrameLayout circle=new FrameLayout(activity);GradientDrawable dash=rounded(Color.TRANSPARENT,R_MD);dash.setStroke(dp(1),secondary(),dp(4),dp(3));circle.setBackground(dash);circle.addView(icon(R.drawable.ic_plus,accent()),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));add.addView(circle,lp(52,52));
@@ -118,7 +118,8 @@ final class FolderSheets extends Ui {
             @Override public boolean onPreDraw(){
                 box.getViewTreeObserver().removeOnPreDrawListener(this);
                 box.setTranslationX(d.originX);box.setTranslationY(d.originY);box.setScaleX(.5f);box.setScaleY(.5f);box.setAlpha(0f);
-                box.animate().setStartDelay(0).translationX(0).translationY(0).scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer().start();
+                ViewPropertyAnimator in=box.animate().setStartDelay(0).translationX(0).translationY(0).scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer();
+                activity.diagnostics.transition(TransitionStats.FOLDER,in.getDuration(),d.getWindow());in.start();
                 return false;
             }
         });

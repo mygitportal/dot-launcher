@@ -72,7 +72,7 @@ class Ui {
     /** AlertDialog tinted with the active palette instead of the stock Material grey. */
     private final class DotDialog extends AlertDialog.Builder {
         DotDialog(){super(activity,dialogStyle(activity.themeMode));}
-        @Override public AlertDialog create(){AlertDialog d=super.create();d.setOnShowListener(x->styleDialog(d));return d;}
+        @Override public AlertDialog create(){AlertDialog d=super.create();d.setOnShowListener(x->{styleDialog(d);activity.endBackPreview();});return d;}
     }
     static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos}[LauncherPalette.sanitize(theme)];}
     final AlertDialog.Builder dialog(){return new DotDialog();}
@@ -106,7 +106,15 @@ class Ui {
     /** Bottom sheet that springs in, follows a downward drag on its top bar and slides out on close. */
     final class SheetDialog extends Dialog {
         View box;boolean closing,popup;float originX,originY;Runnable onClose;
+        /** API 34+: this sheet's predictive back, registered while it is started. */
+        private BackNavigation.Sheet back;
         SheetDialog(){super(activity);}
+        @Override protected void onStart(){
+            super.onStart();activity.endBackPreview();
+            // Dialog.onStart registers its own default at PRIORITY_SYSTEM; this one, at PRIORITY_DEFAULT, is above it in any order.
+            if(android.os.Build.VERSION.SDK_INT>=34&&back==null)try{back=new BackNavigation.Sheet(activity,this);}catch(RuntimeException e){android.util.Log.w("DotLauncher","Sheet back unavailable",e);}
+        }
+        @Override protected void onStop(){if(back!=null){back.unregister();back=null;}super.onStop();}
         @Override public void cancel(){
             if(closing)return;
             if(box==null||!isShowing()||!activity.motionEnabled()){super.cancel();return;}
@@ -153,7 +161,7 @@ class Ui {
         d.setContentView(box);d.box=box;d.dragWith(bar);
         Window w=d.getWindow();
         if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setLayout(MATCH,height);w.setGravity(Gravity.BOTTOM);w.setDimAmount(.5f);
-            w.setWindowAnimations(activity.motionEnabled()?R.style.DotSheetFade:0);if(activity.smoothRate()>0){WindowManager.LayoutParams attrs=w.getAttributes();attrs.preferredRefreshRate=activity.smoothRate();w.setAttributes(attrs);}w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+            w.setWindowAnimations(activity.motionEnabled()?R.style.DotSheetFade:0);float rate=activity.smoothRate();if(rate>0)activity.applyRefreshRate(w,rate);w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
         d.setOnDismissListener(x->{activity.appIcons.releaseTileRequests(box);if(activity.activeSheet==d)activity.activeSheet=null;});
         activity.activeSheet=d;
         // Start on the first laid-out frame: the height is known and building the window cannot eat into the motion.
@@ -162,7 +170,8 @@ class Ui {
                 @Override public boolean onPreDraw(){
                     box.getViewTreeObserver().removeOnPreDrawListener(this);
                     box.setTranslationY(box.getHeight());
-                    box.animate().setStartDelay(0).translationY(0).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer().start();
+                    ViewPropertyAnimator in=box.animate().setStartDelay(0).translationY(0).setDuration(320).setInterpolator(new android.view.animation.PathInterpolator(.05f,.7f,.1f,1f)).withLayer();
+                    activity.diagnostics.transition(TransitionStats.SHEET,in.getDuration(),d.getWindow());in.start();
                     return false;
                 }
             });
@@ -201,8 +210,38 @@ class Ui {
         int[][] states={new int[]{android.R.attr.state_checked},new int[]{}};
         sw.setThumbTintList(new ColorStateList(states,new int[]{accent(),secondary()}));
         sw.setTrackTintList(new ColorStateList(states,new int[]{DockLayout.opaqueBlend(accent(),card(),45),palette().stroke}));sw.setTrackTintMode(android.graphics.PorterDuff.Mode.SRC);
-        sw.setOnCheckedChangeListener(listener);return sw;
+        // The state above is set before the listener, so building or rebuilding a page never vibrates. A listener that refuses
+        // the change sets the switch back from inside its own call; that nested change and the refused one stay silent.
+        final boolean[] inside={false};
+        sw.setOnCheckedChangeListener((b,on)->{
+            if(inside[0]){listener.onCheckedChanged(b,on);return;}
+            inside[0]=true;
+            try{listener.onCheckedChanged(b,on);}finally{inside[0]=false;}
+            // Feedback follows the new setting, so turning Getaran sentuh on is felt. A listener may have rebuilt the page.
+            if(b.isChecked()==on)haptic(b.isAttachedToWindow()?b:activity.screenHost,on?Haptics.TOGGLE_ON:Haptics.TOGGLE_OFF);
+        });
+        return sw;
     }
+    /**
+     * Touch feedback for a Haptics event on v. Nothing when Getaran sentuh is off, v is null or the event has no constant on
+     * this Android. Haptics.FLAGS skips the view's own flag, which longPress turns off, and keeps Android's touch-feedback
+     * setting: FLAG_IGNORE_GLOBAL_SETTING is never passed.
+     */
+    final void haptic(View v,int event){
+        if(v==null||!activity.haptics)return;
+        int constant=Haptics.constant(event,android.os.Build.VERSION.SDK_INT);
+        if(constant!=Haptics.NONE)v.performHapticFeedback(constant,Haptics.FLAGS);
+    }
+    /**
+     * A Dot long press on v. The listener runs as setOnLongClickListener would run it, and a press it takes vibrates once,
+     * through haptic(), so Getaran sentuh covers it; v's own haptic feedback is off, so View adds no LONG_PRESS of its own.
+     */
+    final void longPress(View v,View.OnLongClickListener listener){
+        v.setHapticFeedbackEnabled(false);
+        v.setOnLongClickListener(x->{boolean taken=listener.onLongClick(x);if(taken)longPressFeedback(x);return taken;});
+    }
+    /** The feedback of a taken long press: on v, or on screenHost when the press took v off the screen (a screen switch, a closed popup). */
+    final void longPressFeedback(View v){haptic(v!=null&&v.isAttachedToWindow()?v:activity.screenHost,Haptics.LONG_PRESS);}
     final void settingRow(LinearLayout container,String title,String subtitle,Runnable action){
         LinearLayout row=horizontal();row.setPadding(0,dp(12),0,dp(12));row.setMinimumHeight(dp(56));LinearLayout words=vertical();words.addView(text(title,16,WHITE,false));gap(words,4);TextView small=text(subtitle,13,MUTE,false);small.setMaxLines(2);words.addView(small);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(0,WRAP,1);wp.rightMargin=dp(8);row.addView(words,wp);row.addView(icon(R.drawable.ic_chevron_right,secondary()),lp(20,20));row.setContentDescription(title+". "+subtitle);press(row,R_SM,action);container.addView(row,lp(MATCH,WRAP));
     }

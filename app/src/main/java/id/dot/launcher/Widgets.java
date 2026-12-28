@@ -153,7 +153,7 @@ final class Widgets extends Ui {
             dialog.dismiss();bindWidget(chosen.provider);
         });
         dialog.setContentView(page);dialog.setOnDismissListener(d->{if(activity.widgetPickerDialog==dialog)activity.widgetPickerDialog=null;});
-        activity.widgetPickerDialog=dialog;dialog.show();
+        activity.widgetPickerDialog=dialog;dialog.show();activity.endBackPreview();
         Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(surface()));window.setLayout(MATCH,MATCH);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
         page.requestFocus();
     }

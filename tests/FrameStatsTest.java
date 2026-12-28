@@ -41,5 +41,75 @@ public final class FrameStatsTest {
    check(frames+overflow>=1000&&frames+overflow<=atFinish+1&&missed==frames+overflow,"every frame before finish counted exactly once");
    check(number(report,">8.33 ms: ")==frames&&number(report,">16.67 ms: ")==frames&&number(report,">33.33 ms: ")==0,"thresholds match the frame count");
    check(number(report,"Deadline terlewat: ")==frames&&number(report,"Deadline terlewat: "+frames+"/")==frames,"deadline details match the frame count");
+   refresh();
+ }
+
+ /**
+  * Refresh terukur: the median vsync gap under 50 ms and the share of gaps of 10 ms or less; the median deadline is only
+  * the frame budget, since FrameMetrics.DEADLINE is SurfaceFlinger's app work duration and not the frame interval.
+  */
+ private static void refresh(){
+   final long MS=1_000_000L,F120=8_333_333L,F60=16_666_667L,T0=7_000_000_000L,BUDGET=20_500_000L;
+   check(new FrameStats().refreshSummary().equals("Refresh terukur: belum ada data. Scroll atau pindah layar selama pengukuran."),"no frames, no rate");
+
+   // The F7 as the review replayed it: 300 frames 8.3 ms apart, each with a 20.5 ms deadline (debug.sf.late.app.duration).
+   FrameStats device=new FrameStats();long v=T0;
+   for(int i=0;i<300;i++){device.addDetailed(5*MS,0,BUDGET,false,MS,MS,MS,v);v+=F120;}
+   String[] lines=device.refreshSummary().split("\n");
+   check(lines.length==3,"three refresh lines: "+device.refreshSummary());
+   check(lines[0].equals("Refresh terukur: 120 Hz (jarak vsync median 8.3 ms)"),"120 Hz from the vsync gaps, not 49 Hz from the deadline: "+lines[0]);
+   check(lines[1].equals("Frame ≥100 Hz: 100% (299/299)"),"every gap is a 120 Hz one: "+lines[1]);
+   check(lines[2].equals("Anggaran frame (deadline) median: 20.5 ms"),"the deadline is the frame budget in ms: "+lines[2]);
+   check(number(device.summary(),"Deadline terlewat: ")==0,"5 ms frames meet a 20.5 ms budget");
+   // A budget of exactly one 120 Hz period changes nothing in the rate.
+   FrameStats exact=new FrameStats();v=T0;
+   for(int i=0;i<10;i++){exact.addDetailed(5*MS,0,F120,false,MS,MS,MS,v);v+=F120;}
+   check(exact.refreshSummary().equals("Refresh terukur: 120 Hz (jarak vsync median 8.3 ms)\nFrame ≥100 Hz: 100% (9/9)\nAnggaran frame (deadline) median: 8.3 ms"),"8.3 ms budget: "+exact.refreshSummary());
+
+   // 120 Hz with a first draw, a pause and two 60 Hz gaps: the pause is no gap, the first draw no deadline.
+   FrameStats f=new FrameStats();v=T0;
+   f.addDetailed(30*MS,0,F60,true,MS,MS,MS,v);
+   for(int i=0;i<9;i++){v+=F120;f.addDetailed(5*MS,0,BUDGET,false,MS,MS,MS,v);}
+   v+=400*MS;f.addDetailed(5*MS,0,BUDGET,false,MS,MS,MS,v);
+   for(int i=0;i<2;i++){v+=F60;f.addDetailed(5*MS,0,BUDGET,false,MS,MS,MS,v);}
+   check(f.refreshSummary().equals("Refresh terukur: 120 Hz (jarak vsync median 8.3 ms)\nFrame ≥100 Hz: 82% (9/11)\nAnggaran frame (deadline) median: 20.5 ms"),"pause and 60 Hz gaps: "+f.refreshSummary());
+   check(number(f.summary(),"Deadline terlewat: 0/")==12,"the budget comes from the frames of Deadline terlewat");
+
+   // Mostly 60 Hz gaps: the median follows the majority.
+   FrameStats slow=new FrameStats();v=T0;slow.addDetailed(5*MS,0,BUDGET,false,MS,MS,MS,v);
+   for(int i=0;i<5;i++){v+=F60;slow.addDetailed(5*MS,0,BUDGET,false,MS,MS,MS,v);}
+   for(int i=0;i<4;i++){v+=F120;slow.addDetailed(5*MS,0,BUDGET,false,MS,MS,MS,v);}
+   check(slow.refreshSummary().startsWith("Refresh terukur: 60 Hz (jarak vsync median 16.7 ms)\nFrame ≥100 Hz: 44% (4/9)"),"60 Hz majority: "+slow.refreshSummary());
+
+   // Android 11 and older: no deadline and no budget line; gaps of 50 ms or more are pauses.
+   FrameStats old=new FrameStats();v=T0;
+   old.addDetailed(5*MS,0,-1,false,MS,MS,MS,v);
+   for(int i=0;i<6;i++){v+=F60;old.addDetailed(5*MS,0,-1,false,MS,MS,MS,v);}
+   v+=50*MS;old.addDetailed(5*MS,0,-1,false,MS,MS,MS,v);
+   v+=2*F60;old.addDetailed(5*MS,0,-1,false,MS,MS,MS,v);
+   check(old.refreshSummary().equals("Refresh terukur: 60 Hz (jarak vsync median 16.7 ms)\nFrame ≥100 Hz: 0% (0/7)"),"rate from vsync gaps: "+old.refreshSummary());
+   // Deadlines but no vsync: no rate, only the budget.
+   FrameStats budgetOnly=new FrameStats();for(int i=0;i<3;i++)budgetOnly.addDetailed(5*MS,0,BUDGET,false,MS,MS,MS,-1);
+   check(budgetOnly.refreshSummary().equals("Refresh terukur: belum ada data. Scroll atau pindah layar selama pengukuran.\nAnggaran frame (deadline) median: 20.5 ms"),"no vsync: "+budgetOnly.refreshSummary());
+   FrameStats same=new FrameStats();same.addDetailed(5*MS,0,-1,false,MS,MS,MS,T0);same.addDetailed(5*MS,0,-1,false,MS,MS,MS,T0);same.addDetailed(5*MS,0,-1,false,MS,MS,MS,T0-F60);
+   check(same.refreshSummary().startsWith("Refresh terukur: belum ada data"),"repeated or earlier vsyncs give no gap");
+   FrameStats legacy=new FrameStats();legacy.addDetailed(5*MS,0,-1,false,MS,MS,MS);legacy.addDetailed(5*MS,0,-1,false,MS,MS,MS);
+   check(legacy.refreshSummary().startsWith("Refresh terukur: belum ada data"),"the seven-argument call has no vsync");
+
+   // 90 Hz and 144 Hz panels round to whole hertz; a gap of exactly 10 ms counts as 100 Hz.
+   FrameStats ninety=new FrameStats();ninety.addDetailed(5*MS,0,-1,false,MS,MS,MS,T0);ninety.addDetailed(5*MS,0,-1,false,MS,MS,MS,T0+11_111_111L);
+   check(ninety.refreshSummary().equals("Refresh terukur: 90 Hz (jarak vsync median 11.1 ms)\nFrame ≥100 Hz: 0% (0/1)"),"90 Hz: "+ninety.refreshSummary());
+   FrameStats fast=new FrameStats();v=T0;fast.addDetailed(5*MS,0,-1,false,MS,MS,MS,v);v+=6_944_444L;fast.addDetailed(5*MS,0,-1,false,MS,MS,MS,v);v+=10*MS;fast.addDetailed(5*MS,0,-1,false,MS,MS,MS,v);v+=6_944_444L;fast.addDetailed(5*MS,0,-1,false,MS,MS,MS,v);
+   check(fast.refreshSummary().equals("Refresh terukur: 144 Hz (jarak vsync median 6.9 ms)\nFrame ≥100 Hz: 100% (3/3)"),"144 Hz, and exactly 10 ms counts: "+fast.refreshSummary());
+   check(FrameStats.hz(F120)==120&&FrameStats.hz(F60)==60&&FrameStats.hz(0)==0&&FrameStats.hz(-5)==0,"hz");
+
+   // Bounded like the other samples (4096 frames, so 4095 gaps), and fixed once finished.
+   FrameStats many=new FrameStats();v=T0;
+   for(int i=0;i<5000;i++){v+=F120;many.addDetailed(5*MS,0,BUDGET,false,MS,MS,MS,v);}
+   check(many.refreshSummary().equals("Refresh terukur: 120 Hz (jarak vsync median 8.3 ms)\nFrame ≥100 Hz: 100% (4095/4095)\nAnggaran frame (deadline) median: 20.5 ms"),"bounded: "+many.refreshSummary());
+   FrameStats ended=new FrameStats();ended.addDetailed(5*MS,0,F120,false,MS,MS,MS,T0);ended.addDetailed(5*MS,0,F120,false,MS,MS,MS,T0+F120);ended.finish();
+   String fixed=ended.refreshSummary();ended.addDetailed(5*MS,0,F60,false,MS,MS,MS,T0+F120+F60);ended.addDetailed(5*MS,0,F60,false,MS,MS,MS,T0+F120+2*F60);
+   check(fixed.equals(ended.refreshSummary())&&fixed.contains("(1/1)"),"refresh lines fixed after finish");
+   check(FrameStats.ms(8_333_333L).equals("8.3")&&FrameStats.ms(20_500_000L).equals("20.5")&&FrameStats.ms(0).equals("0.0"),"decimal point, as the rest of the report");
  }
 }

@@ -131,8 +131,22 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);latest=new WeakReference<>(this);if(b!=null)gridHome.page=b.getInt("home_page",0);
-        try { initialize();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(catalog.profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
+        try { initialize();registerBack();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(catalog.profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
     }
+    /** API 33+: the manifest opts in to OnBackInvokedCallback, so Back arrives through BackNavigation, not onBackPressed. */
+    BackNavigation backNavigation;
+    /**
+     * True while a previewed Back commits: the screen it goes to gets BackNavigation's entrance instead of enterMotion,
+     * and the screen switch leaves the card to BackNavigation, which restores it right after.
+     */
+    boolean backCommit;
+    private void registerBack(){
+        if(Build.VERSION.SDK_INT<33)return;
+        try{backNavigation=BackNavigation.register(this);}catch(RuntimeException|LinkageError e){android.util.Log.w("DotLauncher","Back callback unavailable",e);}
+    }
+    private void unregisterBack(){BackNavigation back=backNavigation;backNavigation=null;if(back!=null)back.unregister();}
+    /** A dialog or sheet opened: the screen's back preview ends now, and a gesture under way no longer navigates. */
+    void endBackPreview(){if(backNavigation!=null)backNavigation.interrupt(true);}
     private void initialize(){
         prefs=getSharedPreferences("dot_home", MODE_PRIVATE);
         prefsResetEpoch=prefs.getLong("reset_epoch",0);extraSaver=prefs.getBoolean("extra_saver",false);
@@ -148,6 +162,7 @@ public class MainActivity extends Activity {
         try{JSONObject saved=new JSONObject(prefs.getString("category_overrides","{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()){String key=keys.next();int c=saved.optInt(key,-1);if(c>=0&&c<AppCategories.COUNT)categoryOverrides.put(key,c);}}catch(JSONException ignored){}
         columns=prefs.getInt("columns",4)==5?5:4;
         homeLayout=HomeGridScreen.sanitize(prefs.getInt("home_layout",HomeGridScreen.GRID));gridHome.applyOrientation();
+        haptics=prefs.getBoolean("haptics",true);
         smoothMotion=prefs.getBoolean("smooth_motion",true);parallaxEnabled=prefs.getBoolean("parallax",true);dockGlass=prefs.getBoolean("dock_glass",false);clockGlass=prefs.getBoolean("clock_glass",false);dockTransparency=Math.max(0,Math.min(100,prefs.getInt("dock_transparency",0)));wallpaperDim=WallpaperPolicy.clampDim(prefs.getInt("wallpaper_dim",WallpaperPolicy.DEFAULT_DIM));wallpaperInDrawer=prefs.getBoolean("wallpaper_drawer",false);String packName=prefs.getString("icon_pack","");iconPack=packName.isEmpty()?null:new IconPack(this,packName);
         initialized=prefs.getBoolean("fav_initialized",false);
         try{JSONArray a=new JSONArray(prefs.getString("favorites","[]"));for(int i=0;i<a.length()&&favorites.size()<8;i++)favorites.add(a.getString(i));}catch(JSONException ignored){}
@@ -184,7 +199,7 @@ public class MainActivity extends Activity {
         }catch(RuntimeException ex){android.util.Log.w("DotLauncher","Package receiver unavailable; resume TTL remains enabled",ex);}
     }
     void showFailure(Throwable ex){
-        startupFailed=true;
+        startupFailed=true;unregisterBack();
         android.util.Log.e("DotLauncher","Launcher failed",ex);
         String message=android.util.Log.getStackTraceString(ex);
         try{getSharedPreferences("dot_home",MODE_PRIVATE).edit().putString("last_error",message).apply();}catch(Exception ignored){}
@@ -199,6 +214,8 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();if(prefs!=null&&prefs.getLong("reset_epoch",0)!=prefsResetEpoch){recreate();return;}if(startupFailed)return;
         try {
+            // The display may have changed modes or its mode list while Dot was away: the first touch chooses again.
+            refreshChoice.clear();
             visible=true;PowerManager power=getSystemService(PowerManager.class);systemSaver=power!=null&&power.isPowerSaveMode();boolean zoomChanged=wallpapers.refreshParallaxZoom();launchStats.resetGate();mainHandler.removeCallbacks(delayedScan);defaultHomeKnown=false;
             boolean now=isDefault();if(defaultAtRender!=now)appsDirty=true;
             wallpapers.resumeDeferredRefresh();
@@ -211,7 +228,7 @@ public class MainActivity extends Activity {
         catch(RuntimeException|LinkageError ex){showFailure(ex);}
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
-    @Override protected void onPause(){visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);if(diagnostics.metricListener!=null)diagnostics.stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;gestures.resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
+    @Override protected void onPause(){if(backNavigation!=null)backNavigation.interrupt(true);visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);if(diagnostics.metricListener!=null)diagnostics.stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;gestures.resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
     @Override protected void onStop(){visible=false;if(!startupFailed){drawerScreen.resetDrawerSearch();gridHome.leaveEdit();}mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
@@ -227,12 +244,30 @@ public class MainActivity extends Activity {
             if(request==REQ_WIDGET_BIND)widgets.configurePendingWidget();else widgets.finishPendingWidget();
         }
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}gridHome.leaveEdit();if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
-    @Override protected void onDestroy(){if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();diagnostics.stopFrameCapture(false);super.onDestroy();}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(backNavigation!=null)backNavigation.interrupt(true);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}gridHome.leaveEdit();if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
+    @Override protected void onDestroy(){unregisterBack();if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();diagnostics.stopFrameCapture(false);super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("home_page",gridHome.page);}
-    @Override public void onBackPressed(){if(startupFailed){super.onBackPressed();return;}if(settingsOpen){settingsScreen.backSettings();}else if(drawer)homeScreen.showHome();else if(gridHome.editing())gridHome.exitEdit();else if(dockEdit)dockBar.setDockEdit(false);else if(!isDefault())finish();}
+    /** API < 33. With the manifest opt-in, API 33+ sends Back to BackNavigation instead. */
+    @Override public void onBackPressed(){backInvoked();}
+    /** A Back without a preview, or the commit of one: a touch still down ends first when Back changes something. */
+    void backInvoked(){if(!startupFailed&&BackProgress.changesState(backTarget()))gestures.yieldToBack();handleBack();}
+    /** Where Back goes now; see BackProgress.target. */
+    int backTarget(){return BackProgress.target(startupFailed,activeDockDrag!=null,settingsOpen,settingsPage,settingsFromDrawer,drawer,gridHome.editing(),dockEdit,this::isDefault);}
+    /** What onBackPressed did, in the same order; a Back during a drag and drop is now dropped (BackProgress.BUSY). */
+    void handleBack(){
+        switch(backTarget()){
+            case BackProgress.SYSTEM:super.onBackPressed();break;
+            case BackProgress.SETTINGS_PAGE:case BackProgress.SETTINGS_TO_DRAWER:case BackProgress.SETTINGS_TO_HOME:settingsScreen.backSettings();break;
+            case BackProgress.DRAWER_TO_HOME:homeScreen.showHome();break;
+            case BackProgress.EXIT_GRID_EDIT:gridHome.exitEdit();break;
+            case BackProgress.EXIT_DOCK_EDIT:dockBar.setDockEdit(false);break;
+            case BackProgress.FINISH:finish();break;
+            default:break;
+        }
+    }
     Dialog activeSheet;
     void activateScreen(LinearLayout next,boolean isDrawer){
+        if(backNavigation!=null)backNavigation.screenSwitched();
         if(!isDrawer){dockBar.clearHeld();drawerScreen.resetDrawerSearch();}if(isDrawer||rendersSettings)gridHome.leaveEdit();resetMotion(screen);resetMotion(drawerPage);
         drawer=isDrawer;settingsOpen=false;root=next;screen=(LinearLayout)next.getChildAt(0);resetMotion(screen);padHost(lastInsets);
         // Atomic one-surface switch: no crossfade, transparent windows, or simultaneous children.
@@ -288,9 +323,11 @@ public class MainActivity extends Activity {
         if(screen==null)return;
         if(!motionEnabled()){resetMotion(screen);return;}
         if(screen.getTranslationY()!=0){motionSettles++;ui.spring(screen,.82f,450,0).translationY(0).setUpdateListener(parallaxUpdate).start();}
+        if(screen.getTranslationY()!=0)diagnostics.transition(TransitionStats.SETTLE,screen.animate().getDuration()); // the spring just started, still at its start
     }
     float releaseSpeed;
     void enterMotion(int direction){
+        if(backCommit)return;
         if(!motionEnabled()||screen==null||!visible)return;
         // Translate only the incoming layer, while a single opaque root stays attached.
         resetMotion(screen);screen.setTranslationY(direction*ui.dp(96));screen.setAlpha(0f);
@@ -298,6 +335,7 @@ public class MainActivity extends Activity {
         boolean launch=direction>0&&ui.kosmos();if(launch){screen.setScaleX(.94f);screen.setScaleY(.94f);}
         ViewPropertyAnimator motion=ui.spring(screen,.86f,380,Math.abs(releaseSpeed)/96f).translationY(0).alpha(1f).setUpdateListener(parallaxUpdate).withLayer();
         if(launch)motion.scaleX(1f).scaleY(1f);
+        diagnostics.transition(direction>0?TransitionStats.DRAWER_OPEN:TransitionStats.HOME_RETURN,motion.getDuration());
         motionTransitions++;motion.start();
     }
     boolean parallaxEnabled=true;
@@ -358,7 +396,7 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=29){window.setStatusBarContrastEnforced(false);window.setNavigationBarContrastEnforced(false);}
         if(Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false);
         else window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        screenHost.setOnApplyWindowInsetsListener((v,insets)->{lastInsets=insets;padHost(insets);return insets;});
+        screenHost.setOnApplyWindowInsetsListener((v,insets)->{lastInsets=insets;padHost(insets);gestures.backZones(insets);return insets;});
         screenHost.requestApplyInsets();
     }
     /** The insets screenHost last received; a screen switch applies the keyboard rule to them without waiting for new ones. */
@@ -377,16 +415,60 @@ public class MainActivity extends Activity {
     boolean drawerWallpaperStale;
     boolean dockGlass,clockGlass;int dockTransparency;
     boolean smoothMotion=true;
+    /** Getaran sentuh (pref haptics): Dot's own touch feedback through Ui.haptic. */
+    boolean haptics=true;
+    /** How long the high refresh rate stays requested after a touch ends. Every post of relaxRefreshRate uses it. */
+    static final long RELAX_REFRESH_MS=3000;
     final Runnable relaxRefreshRate=()->applyRefreshRate(0);
-    /** Highest refresh rate of the display, or 0 when the request should not be made. */
+    /** Highest refresh rate at the current resolution, or 0 when the request should not be made. */
     float smoothRate(){
         if(!smoothMotion||!motionEnabled())return 0;
-        float best=0;for(Display.Mode mode:getWindowManager().getDefaultDisplay().getSupportedModes())best=Math.max(best,mode.getRefreshRate());
-        return best>61?best:0;
+        // With the current mode unknown this is the highest rate of any mode, which applyRefreshRate asks for on its own.
+        float rate=currentRefreshChoice().rate;
+        return rate>RefreshRates.MIN_HIGH_HZ?rate:0;
     }
-    void applyRefreshRate(float rate){
-        WindowManager.LayoutParams attrs=getWindow().getAttributes();
-        if(attrs.preferredRefreshRate!=rate){attrs.preferredRefreshRate=rate;getWindow().setAttributes(attrs);}
+    /**
+     * The mode request, kept between touches (RefreshRates.Choice). A touch reads only the current mode; the mode list is
+     * read again when the display runs a mode the choice was not made for, and after a resume.
+     */
+    private final RefreshRates.Choice refreshChoice=new RefreshRates.Choice();
+    private RefreshRates.Choice currentRefreshChoice(){
+        Display display=getWindowManager().getDefaultDisplay();
+        Display.Mode current=display.getMode();
+        int id=current==null?-1:current.getModeId();
+        if(refreshChoice.holds(id))return refreshChoice;
+        Display.Mode[] modes=display.getSupportedModes();int n=modes==null?0:modes.length;
+        int[] ids=new int[n],widths=new int[n],heights=new int[n];float[] rates=new float[n];
+        for(int i=0;i<n;i++){Display.Mode m=modes[i];ids[i]=m.getModeId();widths[i]=m.getPhysicalWidth();heights[i]=m.getPhysicalHeight();rates[i]=m.getRefreshRate();}
+        refreshChoice.choose(ids,widths,heights,rates,id,current==null?0:current.getPhysicalWidth(),current==null?0:current.getPhysicalHeight());
+        return refreshChoice;
+    }
+    void applyRefreshRate(float rate){applyRefreshRate(getWindow(),rate);}
+    /**
+     * Asks for rate in window with the display mode of that rate at the current resolution, or with the rate alone when
+     * that mode cannot be determined; 0 withdraws the request. A window that already asks for exactly this is not updated.
+     */
+    void applyRefreshRate(Window window,float rate){
+        if(window==null)return;
+        int modeId=0;
+        if(rate>0){
+            // smoothRate's rate: the cached choice names its mode. Any other rate looks its mode up.
+            RefreshRates.Choice choice=currentRefreshChoice();
+            if(choice.rate==rate)modeId=choice.modeId;
+            else{Display.Mode mode=matchingMode(getWindowManager().getDefaultDisplay(),rate);if(mode!=null)modeId=mode.getModeId();}
+        }
+        WindowManager.LayoutParams attrs=window.getAttributes();
+        if(attrs.preferredDisplayModeId==modeId&&attrs.preferredRefreshRate==rate)return;
+        attrs.preferredDisplayModeId=modeId;attrs.preferredRefreshRate=rate;window.setAttributes(attrs);
+    }
+    /** The mode of this rate with the current mode's physical size, the current mode on a tie; null when there is none. */
+    private static Display.Mode matchingMode(Display display,float rate){
+        Display.Mode current=display.getMode();Display.Mode[] modes=display.getSupportedModes();
+        if(current==null||modes==null||modes.length==0)return null;
+        int n=modes.length,preferred=-1;int[] widths=new int[n],heights=new int[n];float[] rates=new float[n];
+        for(int i=0;i<n;i++){Display.Mode m=modes[i];widths[i]=m.getPhysicalWidth();heights[i]=m.getPhysicalHeight();rates[i]=m.getRefreshRate();if(m.getModeId()==current.getModeId())preferred=i;}
+        int pick=RefreshRates.matching(widths,heights,rates,current.getPhysicalWidth(),current.getPhysicalHeight(),rate,preferred);
+        return pick<0?null:modes[pick];
     }
     boolean prebuilding;
     @Override public boolean dispatchTouchEvent(MotionEvent e){return gestures.dispatchTouchEvent(e);}

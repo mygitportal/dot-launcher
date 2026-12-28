@@ -18,7 +18,7 @@ final class HomeScreen extends Ui {
     // Native long click uses Android's hold timeout and cancels on scroll or movement.
     // Only non-interactive Home backgrounds receive this listener; app/widget actions win.
     private void bindHomeSettingsLongPress(View background){
-        background.setOnLongClickListener(v->{
+        longPress(background,v->{
             if(activity.startupFailed||activity.drawer||activity.settingsOpen||!activity.visible||!v.isAttachedToWindow()||activity.activeDockDrag!=null)return false;
             activity.dockBar.clearHeld();activity.gestures.resetGesture();
             // Do not let the release/move from this hold activate a Settings row.
@@ -147,7 +147,7 @@ final class HomeScreen extends Ui {
         activity.dock.setBackground(activity.wallpapers.glassOrFill(activity.dock,DockLayout.opaqueBlend(panel(),surface(),80),activity.dockTransparency,activity.dockGlass,28));
         if(kosmos())activity.dock.setForeground(new EdgeGlowDrawable(accent(),dp(28),Math.max(1,dp(1.2f))));
         // Keep Home minimal. A background long press or Settings can enter edit mode.
-        activity.dock.setOnLongClickListener(v->{activity.dockBar.setDockEdit(!activity.dockEdit);return true;});
+        longPress(activity.dock,v->{activity.dockBar.setDockEdit(!activity.dockEdit);return true;});
         if(activity.dockVertical){dockArea.addView(activity.dock,new LinearLayout.LayoutParams(MATCH,0,1));}
         else{
             LinearLayout.LayoutParams dockParams=lp(DockLayout.dockWidth(activity.getResources().getConfiguration().screenWidthDp),DockLayout.dockHeight(activity.dockLabels));dockParams.gravity=Gravity.CENTER_HORIZONTAL;
@@ -197,7 +197,7 @@ final class HomeScreen extends Ui {
             FrameLayout plus=new FrameLayout(activity);GradientDrawable dash=new GradientDrawable();dash.setShape(GradientDrawable.OVAL);dash.setStroke(dp(1),palette().stroke,dp(4),dp(3));plus.setBackground(dash);
             plus.addView(emptySlotMark(),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));plus.setContentDescription("Tambah aplikasi favorit");press(plus,24,()->activity.drawerScreen.openDrawerFilter(0));
             LinearLayout wrap=vertical();wrap.setGravity(Gravity.CENTER);wrap.addView(plus,lp(48,48));v=wrap;}
-        else {v=activity.appIcons.appTile(a,true);press(v,()->activity.launch(a,v));v.setOnLongClickListener(x->{activity.appActions.appMenu(a);return true;});}
+        else {v=activity.appIcons.appTile(a,true);press(v,()->activity.launch(a,v));longPress(v,x->{activity.appActions.appMenu(a);return true;});}
         row.addView(v,new LinearLayout.LayoutParams(0,activity.appIcons.tileHeight(true),1));
     }
 }

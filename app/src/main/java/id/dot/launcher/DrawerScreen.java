@@ -76,12 +76,15 @@ final class DrawerScreen extends Ui {
             if(pos<activity.folderTiles.size()){activity.folderSheets.openDrawerFolder(activity.folderTiles.get(pos).id,view);return;}
             int i=pos-activity.folderTiles.size();if(i<activity.filtered.size())activity.launch(activity.filtered.get(i),view);
         });
+        // AbsListView plays its own LONG_PRESS after a taken item long click; Dot's comes from the listener, under Getaran sentuh.
+        activity.grid.setHapticFeedbackEnabled(false);
         activity.grid.setOnItemLongClickListener((parent,view,pos,id)->{
-            if(pos>=0&&pos<activity.folderTiles.size()){activity.folderSheets.drawerFolderMenu(activity.folderTiles.get(pos).id);return true;}
+            if(pos>=0&&pos<activity.folderTiles.size()){activity.folderSheets.drawerFolderMenu(activity.folderTiles.get(pos).id);longPressFeedback(parent);return true;}
             int index=pos-activity.folderTiles.size();if(index<0||index>=activity.filtered.size())return false;
             App app=activity.filtered.get(index);
             if(activity.drawerTouchDown){activity.heldDrawerApp=app;activity.heldDrawerSource=view;activity.dragAttempted=false;scaleTo(activity.dockBar.liftView(view),1.22f);}
             else activity.appActions.appMenu(app); // TalkBack/keyboard long-click has no touch release.
+            longPressFeedback(parent);
             return true;
         });
         activity.drawerPage=new FrameLayout(activity);activity.drawerPage.setClipChildren(true);
@@ -134,12 +137,17 @@ final class DrawerScreen extends Ui {
         if(next==previous){settleTab();return;}
         activity.tabSwipes++;activity.resetMotion(activity.drawerPage);setFilter(next);
         if(activity.drawerPage!=null&&activity.motionEnabled()){
-            activity.drawerPage.setTranslationX(-fingerDirection*dp(72));activity.drawerPage.setAlpha(.2f);spring(activity.drawerPage,.86f,400,0).translationX(0).alpha(1f).withLayer().start();
+            activity.drawerPage.setTranslationX(-fingerDirection*dp(72));activity.drawerPage.setAlpha(.2f);
+            ViewPropertyAnimator motion=spring(activity.drawerPage,.86f,400,0).translationX(0).alpha(1f).withLayer();
+            activity.diagnostics.transition(TransitionStats.TAB,motion.getDuration());motion.start();
         }
     }
     void settleTab(){
         if(activity.drawerPage==null)return;if(!activity.motionEnabled()){activity.resetMotion(activity.drawerPage);return;}
-        if(activity.drawerPage.getTranslationX()!=0)spring(activity.drawerPage,.82f,450,0).translationX(0).start();
+        if(activity.drawerPage.getTranslationX()!=0){
+            ViewPropertyAnimator motion=spring(activity.drawerPage,.82f,450,0).translationX(0);
+            activity.diagnostics.transition(TransitionStats.SETTLE,motion.getDuration());motion.start();
+        }
     }
     void applyFilter(String q){
         activity.lastQuery=q;ArrayList<App> next=new ArrayList<>();SearchIndex.Query query=new SearchIndex.Query(q);

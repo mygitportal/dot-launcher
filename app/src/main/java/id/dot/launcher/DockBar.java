@@ -88,7 +88,7 @@ final class DockBar extends Ui {
                     if(scale>0)v.animate().scaleX(scale).scaleY(scale).setDuration(100).setInterpolator(activity.motionEase).start();
                 }return false;
             });
-            slot.setOnLongClickListener(v->{if(activity.homeDockTouchDown){activity.heldDockEntry=entry;activity.heldDrawerApp=a;activity.heldDrawerSource=icon;activity.dragAttempted=false;scaleTo(icon,1.22f);}else if(folder!=null)activity.folderSheets.folderMenu(folder);else if(a!=null)activity.appActions.appMenu(a);else manageDock();return true;});
+            longPress(slot,v->{if(activity.homeDockTouchDown){activity.heldDockEntry=entry;activity.heldDrawerApp=a;activity.heldDrawerSource=icon;activity.dragAttempted=false;scaleTo(icon,1.22f);}else if(folder!=null)activity.folderSheets.folderMenu(folder);else if(a!=null)activity.appActions.appMenu(a);else manageDock();return true;});
             slot.setAccessibilityDelegate(new View.AccessibilityDelegate(){
                 @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
                     super.onInitializeAccessibilityNodeInfo(host,info);if(index>0)info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_LEFT,"Pindah ke posisi "+index));if(index+1<activity.homeDock.limit())info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_RIGHT,"Pindah ke posisi "+(index+2)));
@@ -152,10 +152,15 @@ final class DockBar extends Ui {
             if(rawX>=slotPos[0]&&rawX<slotPos[0]+slot.getWidth()&&rawY>=slotPos[1]&&rawY<slotPos[1]+slot.getHeight())return i;}
         return -1;
     }
-    void highlightDock(int index){
+    void highlightDock(int index){highlightDock(index,-1);}
+    /**
+     * Highlights the slot at index (-1: none) with a HOVER tick, except on quiet: the dragged entry's own slot, where a
+     * drop changes nothing. So the first drag move after the long press, still over that slot, does not tick.
+     */
+    private void highlightDock(int index,int quiet){
         if(activity.highlightedDockSlot==index)return;
         if(activity.highlightedDockSlot>=0&&activity.highlightedDockSlot<activity.dockSlotViews.size()){activity.dockSlotViews.get(activity.highlightedDockSlot).setBackground(null);scaleTo(slotIcon(activity.highlightedDockSlot),1f);}
-        activity.highlightedDockSlot=index;if(index>=0&&index<activity.dockSlotViews.size()){GradientDrawable highlight=rounded(0x337C94B8,R_MD);highlight.setStroke(dp(1),accent());activity.dockSlotViews.get(index).setBackground(highlight);scaleTo(slotIcon(index),1.18f);activity.dockSlotViews.get(index).performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);}
+        activity.highlightedDockSlot=index;if(index>=0&&index<activity.dockSlotViews.size()){GradientDrawable highlight=rounded(0x337C94B8,R_MD);highlight.setStroke(dp(1),accent());activity.dockSlotViews.get(index).setBackground(highlight);scaleTo(slotIcon(index),1.18f);if(index!=quiet)haptic(activity.dockSlotViews.get(index),Haptics.HOVER);}
     }
     View liftView(View source){return source!=null&&source.getTag() instanceof Tile?((Tile)source.getTag()).icon:source;}
     void clearHeld(){if(activity.heldDrawerSource!=null)scaleTo(liftView(activity.heldDrawerSource),1f);activity.heldDrawerApp=null;activity.heldDockEntry=null;activity.heldDrawerSource=null;activity.drawerTouchDown=false;activity.homeDockTouchDown=false;activity.dragAttempted=false;activity.heldHomeItem=null;activity.homeGridTouchDown=false;}
@@ -196,18 +201,21 @@ final class DockBar extends Ui {
         if(!(token instanceof DockDrag)||token!=activity.activeDockDrag)return false;DockDrag drag=(DockDrag)token;
         switch(event.getAction()){
             case DragEvent.ACTION_DRAG_STARTED:return true;
-            case DragEvent.ACTION_DRAG_LOCATION:highlightDock(dockSlotAt(event.getX(),event.getY()));return true;
+            case DragEvent.ACTION_DRAG_LOCATION:highlightDock(dockSlotAt(event.getX(),event.getY()),activity.homeDock.indexOf(drag.key));return true;
             case DragEvent.ACTION_DRAG_EXITED:highlightDock(-1);return true;
             case DragEvent.ACTION_DROP:
                 int slot=dockSlotAt(event.getX(),event.getY());App app=activity.find(drag.key);highlightDock(-1);
-                if(slot<0||(app==null&&activity.homeDock.folder(drag.key)==null)||activity.hidden.contains(drag.key))return false;
+                // Released away from the Dock: no target, so no feedback either.
+                if(slot<0)return false;
+                if((app==null&&activity.homeDock.folder(drag.key)==null)||activity.hidden.contains(drag.key)){haptic(view,Haptics.DROP_REJECT);return false;}
                 String occupant=activity.homeDock.get(slot);int old=activity.homeDock.indexOf(drag.key);
+                // Put back on its own slot: nothing changed, nothing to feel.
                 if(old==slot){drag.dropped=true;return true;}
                 boolean changed=false;
                 if(occupant.isEmpty())changed=activity.homeDock.place(drag.key,slot,false);
                 else if(app!=null&&isIconDrop(slot,event.getX(),event.getY()))changed=activity.homeDock.folderDrop(drag.key,slot);
-                if(!changed){toast("Slot penuh. Geser ke slot kosong atau tepat ke ikon untuk folder.");return false;}
-                drag.dropped=true;drag.oldSlot=old;drag.targetSlot=slot;dockChanged();return true;
+                if(!changed){toast("Slot penuh. Geser ke slot kosong atau tepat ke ikon untuk folder.");haptic(view,Haptics.DROP_REJECT);return false;}
+                drag.dropped=true;drag.oldSlot=old;drag.targetSlot=slot;dockChanged();haptic(view,Haptics.DROP_OK);return true;
             case DragEvent.ACTION_DRAG_ENDED:
                 highlightDock(-1);activity.activeDockDrag=null;clearHeld();activity.gestures.resetGesture();
                 activity.dockEdit=false;activity.lastDockRender="";if(activity.visible&&!activity.drawer&&!activity.settingsOpen){renderDock();if(drag.dropped&&drag.oldSlot>=0)animateDockMove(drag.oldSlot,drag.targetSlot);else if(drag.dropped)popIn(slotIcon(drag.targetSlot),1.3f);}
