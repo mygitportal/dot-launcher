@@ -7,7 +7,7 @@ BT="${BUILD_TOOLS_DIR:-$SDK/build-tools/35.0.0}"
 PL="$SDK/platforms/android-35/android.jar"
 OUT=build/manual
 mkdir -p "$OUT"/{classes,dex,res}
-sed 's/<manifest /<manifest package="id.dot.launcher" android:versionCode="23" android:versionName="3.9" /' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+sed 's/<manifest /<manifest package="id.dot.launcher" android:versionCode="24" android:versionName="4.0" /' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/resources.zip"
 "$BT/aapt2" link -I "$PL" --manifest "$OUT/AndroidManifest.xml" -o "$OUT/base.apk" --java "$OUT/res" "$OUT/resources.zip"
 mapfile -t SOURCES < <(find app/src/main/java "$OUT/res" -name '*.java')

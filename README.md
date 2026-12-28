@@ -1,4 +1,4 @@
-# Dot Launcher 3.9 Beta — POCO F7 / HyperOS 3
+# Dot Launcher 4.0 Beta — POCO F7 / HyperOS 3
 
 Aplikasi home screen Android native independen. Tidak menggantikan atau memodifikasi launcher sistem. Tidak membutuhkan root, ADB, Accessibility Service, QUERY_ALL_PACKAGES, izin jaringan, izin penyimpanan, akun, atau layanan eksternal.
 
@@ -11,7 +11,7 @@ Aplikasi home screen Android native independen. Tidak menggantikan atau memodifi
 - Tidak ada iklan / telemetry. Aplikasi yang ditampilkan adalah aplikasi launchable di profil Android saat ini.
 
 ## Instalasi aman pada POCO F7
-1. Download DotLauncher-v3.9-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
+1. Download DotLauncher-v4.0-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
 2. Buka Dot Launcher dari launcher lama, lalu pilih Buka preview launcher. Coba drawer, search, launch app, long press pin, dan widget jika diperlukan.
 3. Jika sudah nyaman, tap Jadikan Dot launcher utama; atau gunakan Settings > Apps > Default apps > Launcher / Home app. Nama menu bisa berbeda antara versi HyperOS. Coba mode navigasi 3 tombol bila gesture bawaan tidak berfungsi.
 4. Untuk kembali: buka Settings > Apps > Default apps > Launcher / Home app, pilih POCO Launcher (atau System Launcher). Setelah itu uninstall Dot Launcher seperti aplikasi biasa. Tidak perlu hapus data launcher bawaan.
@@ -226,7 +226,7 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Tema Kosmos: Dock bertepi cahaya biru, garis orbit tipis di langit, slot kosong berupa bintang, folder Drawer berbentuk planet bercincin (folder Dock berupa planet), dan A–Z sebagai rasi bintang.
 - Drawer Kosmos terbuka sambil naik dan membesar sedikit. Parallax latar (semua tema dengan wallpaper atau langit Kosmos): latar bergeser seperempat kecepatan layar, hanya saat disentuh atau animasi; bisa dimatikan di Tampilan > Gerakan. Tanpa animasi berjalan terus dan tanpa izin baru.
 
-## 4.0 (belum dirilis)
+## 4.0 Beta
 - **Home grid bebas** (Pengaturan → Home & Dock → Tata letak Home): beberapa halaman dengan geser kiri-kanan dan titik halaman, ikon, folder, banyak widget, blok Jam dan Terakhir dibuka yang bisa dipindah dan diubah ukurannya. Tahan area kosong untuk mode edit (Widget, Wallpaper, Pengaturan, Selesai), tahan lalu seret untuk memindah, taruh aplikasi di atas aplikasi untuk membuat folder, tahan di tepi layar 0,6 detik untuk pindah halaman. Ukuran grid 4–6 kolom × 5–8 baris. Home grid terkunci potret.
 - Mode **Klasik** tetap ada dan tidak berubah. Pindah ke Grid memakai tata letak lama (Pintasan, jam, widget, Terakhir dibuka) tanpa mengubah data Klasik, jadi bisa kembali kapan saja.
 - Aplikasi yang ganti ikon lewat alias (misalnya Telegram) tetap di tempatnya; aplikasi yang tidak tersedia tampil sebagai ikon "?" dengan pilihan Ganti atau Hapus. Widget aplikasi yang di-uninstall ikut hilang.
@@ -245,4 +245,4 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Ukuran teks dan jarak di Pengaturan diseragamkan: label switch dan beberapa label 15 sp menjadi 16 sp.
 - **Pencarian drawer lebih lengkap**: selain aplikasi, hasil juga menampilkan shortcut aplikasi ("Chat baru", "Selfie"; perlu Dot sebagai launcher utama), setelan Dot yang cocok, serta tombol "Cari di web" dan "Play Store". Query hanya keluar dari HP saat tombol itu diketuk; Dot sendiri tetap tanpa akses Internet.
 - **Pencarian terakhir**: saat kolom cari aktif dan kosong, muncul pencarian yang pernah dipakai untuk membuka sesuatu (maks. 5 terlihat). Tahan untuk menghapus satu, "Hapus" dengan Urungkan. Setelan "Simpan riwayat pencarian" di Aplikasi & data; riwayat pencarian tidak ikut backup.
-- Belum diuji di POCO F7.
+- Pengujian 4.0 beta: dicoba pemilik di POCO F7 sebagai build terpisah "Dot Test" (paket id.dot.launcher.uitest). Update langsung dari 3.9 dengan data lama belum diuji: simpan backup dulu lewat Aplikasi & data → Simpan backup. JVM test, compile/DEX dan CI lulus.
