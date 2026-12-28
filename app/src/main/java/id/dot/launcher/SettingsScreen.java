@@ -335,6 +335,11 @@ final class SettingsScreen extends Ui {
             else settingRow(appsCard,"Widget Home","Atur ukuran, tambah atau hapus widget",activity.widgets::manageWidget);
             settingRow(appsCard,"Aplikasi tersembunyi","Tampilkan kembali aplikasi dari Dot",activity.appActions::manageHidden);
             settingRow(appsCard,"Refresh aplikasi","Pindai ulang aplikasi yang terpasang",()->{activity.scanFailures=0;activity.appsDirty=true;activity.catalog.refreshApps();toast("Memperbarui aplikasi");});
+            LinearLayout dual=settingsCard(body,"DUAL APPS");
+            // Off: the next scan leaves additional profiles' apps out; their keys stay in the Dock, folders and Home.
+            dual.addView(toggle("Tampilkan Dual Apps",activity.showDualApps,(b,v)->{activity.showDualApps=v;activity.prefs.edit().putBoolean("show_dual_apps",v).apply();activity.scanFailures=0;activity.appsDirty=true;activity.catalog.refreshApps();}),lp(MATCH,WRAP));
+            settingRow(dual,"Buka clone tanpa pemilih",activity.dualApps.status(),activity.dualApps::explain);
+            dual.addView(text("Ikon asli aplikasi yang punya Dual Apps selalu dibuka tanpa pemilih HyperOS. Menyembunyikan Dual Apps tidak menghapusnya dari Dock, folder atau Home.",12,MUTE,false));
             LinearLayout backup=settingsCard(body,"BACKUP");
             settingRow(backup,"Simpan backup","Favorit, Dock, folder, kategori dan pengaturan ke file",activity.backupFiles::exportBackup);
             settingRow(backup,"Pulihkan backup","Ganti pengaturan dengan isi file backup",activity.backupFiles::importBackup);
@@ -370,7 +375,7 @@ final class SettingsScreen extends Ui {
             settingRow(compat,"Launcher default","Pilih Dot atau POCO Launcher",activity::chooseHome);
             settingRow(compat,"Pengaturan Android","Pengaturan perangkat",activity::openSettings);
             compat.addView(text("Android native · API "+Build.VERSION.SDK_INT+" · "+Build.MODEL,13,MUTE,false));
-            settingRow(compat,"Diagnostik Dual Apps / profil","Profil terlihat: "+activity.visibleProfileCount+" · aplikasi tambahan: "+activity.additionalProfileApps,()->dialog().setTitle("Profil Android yang dapat diakses").setMessage("Profil terlihat: "+activity.visibleProfileCount+"\nAplikasi profil tambahan: "+activity.additionalProfileApps+"\nProfil tidak dapat dibaca: "+activity.profileFailures+"\nIkon P menandai profil tambahan yang diizinkan Android. Jika Dual Apps tidak muncul, HyperOS mungkin tidak mengekspos profil tersebut ke launcher pihak ketiga. Jadikan Dot default dan refresh aplikasi.").setPositiveButton("OK",null).show());
+            settingRow(compat,"Diagnostik Dual Apps / profil","Profil terlihat: "+activity.visibleProfileCount+" · aplikasi tambahan: "+activity.additionalProfileApps,()->dialog().setTitle("Profil Android yang dapat diakses").setMessage("Profil terlihat: "+activity.visibleProfileCount+"\nAplikasi profil tambahan: "+activity.additionalProfileApps+"\nProfil tidak dapat dibaca: "+activity.profileFailures+(activity.showDualApps?"":"\nDual Apps disembunyikan di Aplikasi & data.")+"\n"+activity.dualApps.lastLaunch()+"\nIkon P menandai profil tambahan yang diizinkan Android. Jika Dual Apps tidak muncul, HyperOS mungkin tidak mengekspos profil tersebut ke launcher pihak ketiga. Jadikan Dot default dan refresh aplikasi.").setPositiveButton("OK",null).show());
             LinearLayout battery=settingsCard(body,"BATERAI");
             battery.addView(toggle("Hemat ekstra",activity.extraSaver,(b,v)->{activity.extraSaver=v;activity.prefs.edit().putBoolean("extra_saver",v).apply();activity.invalidateBoth();activity.wallpapers.refreshParallaxZoom();if(v){activity.resetMotion(activity.screen);activity.resetMotion(activity.drawerPage);}redisplaySettings();}),lp(MATCH,WRAP));
             battery.addView(text("Normal: scan fallback 10 menit saat kembali ke launcher. Hemat ekstra atau Battery Saver Android: 30 menit, animasi launcher nonaktif. Perubahan aplikasi tetap memicu refresh saat aktif.",12,MUTE,false));

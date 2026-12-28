@@ -102,8 +102,10 @@ final class AppCatalog extends Ui {
         // Freshness fallback runs ONLY on resume or foreground events; no periodic wake-up.
         if(!BatteryPolicy.shouldScan(activity.visible,activity.loadingApps,activity.appsDirty,activity.appsLoaded,now-activity.lastAppScan,activity.extraSaver,activity.systemSaver))return;
         activity.loadingApps=true;activity.appsDirty=false;activity.appScans++;final int gen=++activity.loadGeneration,epoch=activity.workEpoch;final long started=SystemClock.elapsedRealtime();
+        // Tampilkan Dual Apps off: additional profiles' apps stay out of the list; their packages still mark the originals that have a clone.
+        final boolean withProfiles=activity.showDualApps;
         try {activity.loader.execute(()->{
-            ArrayList<App> list=new ArrayList<>();boolean ok=true,aborted=false;int profiles=1,profileErrors=0;
+            ArrayList<App> list=new ArrayList<>();HashSet<String> cloned=new HashSet<>();boolean ok=true,aborted=false;int profiles=1,profileErrors=0;
             try{
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                 checkScanEpoch(epoch);
@@ -132,6 +134,7 @@ final class AppCatalog extends Ui {
                                     if(items!=null)for(LauncherActivityInfo item:items){
                                         checkScanEpoch(epoch);
                                         if(item==null||item.getComponentName()==null||activity.getPackageName().equals(item.getComponentName().getPackageName())||!user.equals(item.getUser()))continue;
+                                        cloned.add(item.getComponentName().getPackageName());if(!withProfiles)continue;
                                         App entry=new App(item,serial);if(!entry.key().isEmpty()&&seen.add(entry.key()))list.add(entry);
                                     }
                                 }catch(CancellationException cancel){throw cancel;}catch(RuntimeException restricted){profileErrors++;}
@@ -141,7 +144,7 @@ final class AppCatalog extends Ui {
                 }catch(CancellationException cancel){throw cancel;}catch(RuntimeException unavailable){profileErrors++;}
                 checkScanEpoch(epoch);Collator coll=Collator.getInstance();list.sort((a,b)->{int c=coll.compare(a.label,b.label);return c!=0?c:a.key.compareTo(b.key);});
             }catch(CancellationException cancel){aborted=true;ok=false;}catch(Exception e){android.util.Log.w("DotLauncher","Cannot load apps",e);ok=false;}
-            final boolean loaded=ok,cancelled=aborted;final int reportedProfiles=profiles,reportedFailures=profileErrors;
+            final boolean loaded=ok,cancelled=aborted;final int reportedProfiles=profiles,reportedFailures=profileErrors;final Set<String> clonedPackages=Collections.unmodifiableSet(cloned);
             activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed||gen!=activity.loadGeneration)return;
                 activity.loadingApps=false;activity.lastScanMillis=SystemClock.elapsedRealtime()-started;
@@ -162,7 +165,7 @@ final class AppCatalog extends Ui {
                     boolean changed=!activity.appsLoaded||activity.apps.size()!=list.size();
                     if(!changed)for(int i=0;i<list.size();i++){App a=activity.apps.get(i),b=list.get(i);if(!a.key().equals(b.key())||!a.label.equals(b.label)||a.category!=b.category){changed=true;break;}}
                     activity.appsLoaded=true;activity.lastAppScan=SystemClock.elapsedRealtime();
-                    activity.apps.clear();activity.apps.addAll(list);activity.appByKey.clear();activity.visibleProfileCount=reportedProfiles;activity.profileFailures=reportedFailures;activity.additionalProfileApps=0;for(App app:list){activity.appByKey.put(app.key(),app);if(app.additional)activity.additionalProfileApps++;}
+                    activity.apps.clear();activity.apps.addAll(list);activity.appByKey.clear();activity.visibleProfileCount=reportedProfiles;activity.profileFailures=reportedFailures;activity.additionalProfileApps=0;for(App app:list){activity.appByKey.put(app.key(),app);if(app.additional)activity.additionalProfileApps++;}activity.dualApps.clones=clonedPackages;
                     if(!activity.apps.isEmpty())pruneFolderMembers();
                     if(!activity.apps.isEmpty())activity.gridHome.afterScan();
                     if(!activity.initialized&&!activity.apps.isEmpty()){activity.initialized=true;seedFavorites();activity.saveFavorites();changed=true;}

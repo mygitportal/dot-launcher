@@ -5,8 +5,9 @@ import java.util.*;
 import java.util.regex.*;
 
 /**
- * The manifest and the sources keep Dot offline with one permission: BIND_APPWIDGET only, no Internet, no broad package
- * visibility, no network API, and package queries for launcher activities and icon packs only. Run from the repository root.
+ * The manifest and the sources keep Dot offline: BIND_APPWIDGET, plus the two permissions only ADB can grant for Dual Apps
+ * (DualApps), no Internet, no broad package visibility, no network API, and package queries for launcher activities and
+ * icon packs only. Run from the repository root.
  */
 public final class ManifestTest {
     private static int n;
@@ -17,7 +18,7 @@ public final class ManifestTest {
         String manifest=read("app/src/main/AndroidManifest.xml");
         Matcher permission=Pattern.compile("<uses-permission[^>]*android:name=\"([^\"]+)\"").matcher(manifest);List<String> permissions=new ArrayList<>();
         while(permission.find())permissions.add(permission.group(1));
-        check(permissions.equals(Collections.singletonList("android.permission.BIND_APPWIDGET")),"one permission, BIND_APPWIDGET: "+permissions);
+        check(permissions.equals(Arrays.asList("android.permission.BIND_APPWIDGET","android.permission.INTERACT_ACROSS_USERS","android.permission.WRITE_SECURE_SETTINGS")),"BIND_APPWIDGET and the two ADB-granted Dual Apps permissions: "+permissions);
         check(!manifest.contains("INTERNET")&&!manifest.contains("QUERY_ALL_PACKAGES"),"no Internet, no broad package visibility");
 
         // Queries: launcher activities and the four icon pack intents, nothing else. The Drawer search has no web or Play Store action.
