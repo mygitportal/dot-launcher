@@ -1,6 +1,6 @@
 # Handoff: Dot Launcher
 
-Diperbarui 28 Desember 2026. `main` @ `52eafca` (versi 4.0, versionCode 24); pekerjaan berikutnya ada di branch `apps-search-dual-clock` (lihat bagian 2 dan 10).
+Diperbarui 28 Desember 2026. `main` berisi versi 4.1 (versionCode 25), tag `v4.1-beta` (lihat bagian 2 dan 10).
 
 Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagian 3 (aturan produk) sebelum mengubah apa pun.
 
@@ -15,13 +15,13 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 
 | Hal | Status |
 |---|---|
-| Versi di `main` | 4.0 (versionCode 24). minSdk 26, targetSdk 34, compileSdk 35 |
-| Tag | `v3.8-uitest` (pre-release lama milik pemilik), `v3.9-beta` (8d8153d). **Belum ada `v4.0-beta`** |
-| Rilis 4.0 beta | Pemilik sudah membangunnya sendiri. Run Release `52233562553` (Run workflow di `main` @ 0f92c98) **dibatalkan**; belum ada run rilis bertanda tangan baru |
+| Versi di `main` | 4.1 (versionCode 25). minSdk 26, targetSdk 34, compileSdk 35 |
+| Tag | `v3.8-uitest` (pre-release lama milik pemilik), `v3.9-beta` (8d8153d), `v4.1-beta`. Tidak ada `v4.0-beta`: 4.0 hanya dibangun pemilik sendiri |
+| Rilis 4.1 beta | Tag `v4.1-beta` menjalankan workflow Release; job "Sign APK" menunggu persetujuan pemilik, lalu GitHub Release pre-release dibuat. Run 4.0 (`52233562553`) dibatalkan |
 | Environment `release` | Ada. Required reviewer: `mygitportal`. Deployment: branch `main` dan tag `v*`. Daftar secret tidak bisa dibaca dari sesi sebelumnya |
 | Variabel `DOT_CERT_SHA256` | Belum dipastikan. Simpan setelah rilis bertanda tangan pertama (lihat bagian 6) |
-| Branch remote | `main` dan `apps-search-dual-clock` |
-| PR terbuka | #16 `apps-search-dual-clock`: pencarian drawer hanya aplikasi, Dual Apps tanpa pemilih HyperOS, kaca jam bertema, swipe turun buka notifikasi. Menunggu tes pemilik di POCO F7 |
+| Branch remote | `main`; `apps-search-dual-clock` sudah digabung (PR #16) |
+| PR terbuka | Tidak ada |
 | CI di `main` | Lulus |
 | Build tes terakhir | "Dot Test" 4.1-dev3 (versionCode 46) dari `apps-search-dual-clock`, dipasang lewat ADB di POCO F7, kunci tes di PC pemilik (bagian 7) |
 
@@ -198,7 +198,7 @@ git push origin $C:refs/heads/apk-test
 | 3.9 beta | PR #1: overhaul UI dan UX (ikon vektor, panel bawah, dialog bertema, Pengaturan baru), animasi pegas, icon pack, model jam, backup, folder drawer, pencarian pintar, wallpaper dalam aplikasi, kaca Dock dan jam. PR #2: tema Kosmos tahap 1–2, edge-to-edge |
 | 4.0 beta | PR #3: Kosmos tahap 3–5 dan parallax. PR #4: `MainActivity` dipecah dari 2.572 baris menjadi modul. PR #5: CI dan rilis bertanda tangan. PR #6: fondasi `HomeGrid` dan `WallpaperColors`. PR #8: empat perbaikan bug lama dan label versi dinamis. PR #9: Home grid bebas multi-halaman. PR #10: gestur kembali prediktif, getaran seragam, 120 Hz, profiler per transisi. PR #11: paket tema (Kosmos, Nebula, Mars, dan tema klasik). PR #12: warna dari foto, pratinjau langsung, cari Pengaturan. PR #13: pencarian drawer dengan shortcut, setelan, web dan Play Store, dan riwayat. PR #14: versi 4.0. PR #7: `setup-java` 6.3.0 |
 
-| Berikutnya | Branch `apps-search-dual-clock`: pencarian Drawer hanya aplikasi, Dual Apps tanpa pemilih HyperOS (ADB sekali jalan), kaca jam bertema Kosmos, Nebula, Mars, swipe turun buka notifikasi. Belum digabung ke `main` dan versi belum dinaikkan |
+| 4.1 beta | PR #16: pencarian Drawer hanya aplikasi, Dual Apps tanpa pemilih HyperOS (ADB sekali jalan), kaca jam bertema Kosmos, Nebula, Mars, swipe turun buka notifikasi, perbaikan keyboard pencarian dan ikon clone, versi 4.1 |
 
 Rincian perubahan untuk pengguna ada di README, bagian "Berikutnya", "4.0 Beta" dan sebelumnya.
 
@@ -244,8 +244,8 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
 
 ## 12. Langkah berikutnya
 
-1. **Tes `apps-search-dual-clock`** di POCO F7 lewat Dot Test 4.1-dev3 (sudah dites lewat ADB kecuali App Lock; tinggal tes rasa oleh pemilik): pencarian, ikon asli dan clone (tanpa izin, Pilih otomatis, Langsung), App Lock, kaca jam di tiga tema, swipe turun buka notifikasi. Kalau pemilik membalas "merge", gabungkan PR-nya.
-2. **Rilis:** run Release `52233562553` dibatalkan. Jalankan ulang workflow Release, pemilik menyetujui job "Sign APK", lalu menyimpan `DOT_CERT_SHA256`. Untuk halaman Releases, buat tag `v4.0-beta`.
+1. **Sisa tes 4.1:** App Lock HyperOS untuk ikon asli dan clone (belum dites).
+2. **Rilis:** setelah run `v4.1-beta` lulus, pemilik menyimpan `DOT_CERT_SHA256` dari ringkasan run (bagian 6).
 3. **Verifikasi upgrade** 3.9 ke 4.0 dengan data asli. Minta pemilik menyimpan backup dulu.
 4. **Penyetelan animasi** (bagian terakhir Tahap 4): menunggu laporan "Ukur kelancaran 20 detik" dari HP pemilik, diambil sambil membuka drawer, ganti tab, geser halaman, membuka panel dan folder, dan gestur kembali. Kecepatan animasi belum diubah berdasarkan data nyata.
 5. **Usulan lama.** Swipe turun membuka notifikasi sudah disetujui dan dibuat (`NotificationShade`, Home & Dock → Gestur Home). Kunci layar tetap tidak dibuat: `lockNow` butuh `DEVICE_POWER` (signature, tidak bisa lewat ADB); sarankan tile "Kunci layar" atau pintasan gerakan HyperOS. Catatan aslinya:

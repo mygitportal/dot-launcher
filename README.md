@@ -1,4 +1,4 @@
-# Dot Launcher 4.0 Beta — POCO F7 / HyperOS 3
+# Dot Launcher 4.1 Beta — POCO F7 / HyperOS 3
 
 Aplikasi home screen Android native independen. Tidak menggantikan atau memodifikasi launcher sistem. Tidak membutuhkan root, ADB, Accessibility Service, QUERY_ALL_PACKAGES, izin jaringan, izin penyimpanan, akun, atau layanan eksternal.
 
@@ -11,7 +11,7 @@ Aplikasi home screen Android native independen. Tidak menggantikan atau memodifi
 - Tidak ada iklan / telemetry. Aplikasi yang ditampilkan adalah aplikasi launchable di profil Android saat ini.
 
 ## Instalasi aman pada POCO F7
-1. Download DotLauncher-v4.0-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
+1. Download DotLauncher-v4.1-beta.apk. Instal sebagai aplikasi biasa. Jika diminta, izinkan pemasangan dari aplikasi sumber unduhan hanya selama instalasi. Jangan matikan Play Protect atau proteksi sistem.
 2. Buka Dot Launcher dari launcher lama, lalu pilih Buka preview launcher. Coba drawer, search, launch app, long press pin, dan widget jika diperlukan.
 3. Jika sudah nyaman, tap Jadikan Dot launcher utama; atau gunakan Settings > Apps > Default apps > Launcher / Home app. Nama menu bisa berbeda antara versi HyperOS. Coba mode navigasi 3 tombol bila gesture bawaan tidak berfungsi.
 4. Untuk kembali: buka Settings > Apps > Default apps > Launcher / Home app, pilih POCO Launcher (atau System Launcher). Setelah itu uninstall Dot Launcher seperti aplikasi biasa. Tidak perlu hapus data launcher bawaan.
@@ -247,9 +247,10 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - **Pencarian terakhir**: saat kolom cari aktif dan kosong, muncul pencarian yang pernah dipakai untuk membuka sesuatu (maks. 5 terlihat). Tahan untuk menghapus satu, "Hapus" dengan Urungkan. Setelan "Simpan riwayat pencarian" di Aplikasi & data; riwayat pencarian tidak ikut backup.
 - Pengujian 4.0 beta: dicoba pemilik di POCO F7 sebagai build terpisah "Dot Test" (paket id.dot.launcher.uitest). Update langsung dari 3.9 dengan data lama belum diuji: simpan backup dulu lewat Aplikasi & data → Simpan backup. JVM test, compile/DEX dan CI lulus.
 
-## Berikutnya (dalam pengujian, belum dirilis)
+## 4.1 Beta
 - **Pencarian drawer hanya aplikasi**: shortcut, setelan Dot, kalkulator, tombol "Cari di web" dan "Play Store", serta Pencarian terakhir dihapus. Setelan "Simpan riwayat pencarian" ikut hilang, dan riwayat pencarian yang tersimpan dihapus saat update. Tombol cari di keyboard tetap membuka aplikasi teratas. Shortcut di panel tahan ikon dan "Cari pengaturan" di Pengaturan tetap ada. Dot tidak lagi meminta visibilitas aplikasi pencarian web dan Play Store.
 - **Dual Apps tanpa pemilih HyperOS** (Aplikasi & data → Dual Apps): ikon asli aplikasi yang punya clone langsung terbuka tanpa pemilih "aplikasi asli atau ganda". Untuk ikon clone, ada dua cara yang perlu perintah ADB sekali dari PC (tanpa Shizuku): **Langsung** (izin `INTERACT_ACROSS_USERS` dan `hidden_api_policy 1`, tanpa pemilih sama sekali) atau **Pilih otomatis** (izin `WRITE_SECURE_SETTINGS`; Dot menyetel pilihan HyperOS ke aplikasi ganda sesaat dan mengembalikannya saat kembali ke Home, pemilih berkedip sebentar). Tanpa izin, pemilih tetap muncul seperti sebelumnya. Baris "Buka clone tanpa pemilih" menampilkan status dan perintah yang bisa disalin. "Tampilkan Dual Apps" menyembunyikan clone dari Drawer; clone di Dock, folder dan Home tetap bisa dibuka.
 - **Kaca jam bertema**: dengan Efek kaca pada jam dan Hiasan Kosmik, kaca jam ikut tema: Kosmos bertepi cahaya biru dengan bintang kecil, Nebula berkabut ungu-magenta dengan debu bintang, Mars bercakrawala merah di tepi bawah. Tema lain tetap polos. Gambar statis, tanpa animasi, kontras teks tetap minimal 4.5:1.
 - **Swipe turun buka notifikasi** (Home & Dock → Gestur Home, mati secara default): usap ke bawah di area kosong Home untuk membuka panel notifikasi. Memakai fungsi internal Android dengan izin biasa, tanpa ADB; kalau usapan tidak membuka apa pun, HyperOS menolaknya.
-- Pengujian: JVM test, compile/DEX lulus. Belum dicoba di POCO F7.
+- Perbaikan: keyboard kembali muncul saat mengetuk "Cari aplikasi" di Home setelah kembali dari aplikasi lain. Ikon clone Dual Apps kini sama dengan ikon aslinya (bentuk ikon HyperOS) dengan tanda "P", tanpa lencana ganda.
+- Pengujian: dicoba lewat ADB di POCO F7 (HyperOS OS3.0.304) sebagai "Dot Test" 4.1-dev2 dan 4.1-dev3: pencarian, Dual Apps (tanpa izin, Pilih otomatis, Langsung), kaca jam Kosmos, Nebula dan Mars, serta Swipe turun buka notifikasi di Grid dan Klasik. App Lock HyperOS dan update dari 4.0 dengan data asli belum diuji: simpan backup dulu. JVM test, compile/DEX dan CI lulus.
