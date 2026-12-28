@@ -16,11 +16,14 @@ final class AppCatalog extends Ui {
         @Override public void onPackageChanged(String p,UserHandle u){onProfilePackageChange(p,u);}
         @Override public void onPackagesAvailable(String[] packages,UserHandle u,boolean replacing){onProfilePackageChange(null,u);}
         @Override public void onPackagesUnavailable(String[] packages,UserHandle u,boolean replacing){onProfilePackageChange(null,u);}
+        // Any profile, Dot's own included; only the default launcher gets it. The list holds key fields only: the cache reloads.
+        @Override public void onShortcutsChanged(String p,List<ShortcutInfo> shortcuts,UserHandle u){if(!activity.startupFailed&&!activity.isDestroyed())activity.shortcuts.changed();}
     };
     private void onProfilePackageChange(String pkg,UserHandle user){
         if(activity.startupFailed||activity.isDestroyed()||user==null||user.equals(android.os.Process.myUserHandle()))return;
         activity.appsDirty=true;activity.iconGeneration++;activity.drawerDataDirty=true;activity.appIcons.invalidatePackageIcons(pkg);
         activity.mainHandler.removeCallbacks(activity.delayedScan);if(activity.visible)activity.mainHandler.postDelayed(activity.delayedScan,350);
+        activity.shortcuts.changed();
     }
     final BroadcastReceiver packageChanges=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
@@ -38,6 +41,8 @@ final class AppCatalog extends Ui {
             }
             // Package replacement sends a burst of broadcasts. Coalesce before scanning.
             activity.mainHandler.removeCallbacks(activity.delayedScan);if(activity.visible)activity.mainHandler.postDelayed(activity.delayedScan,350);
+            // Its shortcuts and the Drawer's web and Play Store chips may have changed with it.
+            activity.shortcuts.changed();activity.drawerSearch.packagesChanged();
         }
     };
     private void removeUninstalledDockApps(String pkg){

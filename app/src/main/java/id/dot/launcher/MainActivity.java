@@ -48,6 +48,9 @@ public class MainActivity extends Activity {
     final Gestures gestures=new Gestures(this);
     final Diagnostics diagnostics=new Diagnostics(this);
     final AppActions appActions=new AppActions(this);
+    /** The Drawer's search results panel and the app shortcuts it matches. */
+    final ShortcutCache shortcuts=new ShortcutCache(this);
+    final DrawerSearch drawerSearch=new DrawerSearch(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
     FrameLayout screenHost;
     String lastFavoriteRender="",lastRecentRender="",lastDockRender="";
@@ -250,14 +253,14 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(backNavigation!=null)backNavigation.interrupt(true);returnHomeOnResume=false;gestures.resetGesture();ui.dismissSheet();if(dockEdit){dockEdit=false;lastDockRender="";}gridHome.leaveEdit();if(root!=null&&!startupFailed){if(drawer||settingsOpen)homeScreen.showHomeContent();else homeScreen.renderFavorites();}}
-    @Override protected void onDestroy(){unregisterBack();if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();diagnostics.stopFrameCapture(false);super.onDestroy();}
+    @Override protected void onDestroy(){unregisterBack();if(profileCallbackRegistered)try{LauncherApps svc=getSystemService(LauncherApps.class);if(svc!=null)svc.unregisterCallback(catalog.profileCallback);}catch(RuntimeException ignored){}if(receiverRegistered)try{unregisterReceiver(catalog.packageChanges);}catch(IllegalArgumentException ignored){}mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();diagnostics.stopIdleTest(false);loader.shutdownNow();documents.shutdown();iconLoader.shutdownNow();pendingIcons.clear();pendingLoads.clear();iconCache.evictAll();shortcuts.release();diagnostics.stopFrameCapture(false);super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("home_page",gridHome.page);}
     /** API < 33. With the manifest opt-in, API 33+ sends Back to BackNavigation instead. */
     @Override public void onBackPressed(){backInvoked();}
     /** A Back without a preview, or the commit of one: a touch still down ends first when Back changes something. */
     void backInvoked(){if(!startupFailed&&BackProgress.changesState(backTarget()))gestures.yieldToBack();handleBack();}
     /** Where Back goes now; see BackProgress.target. */
-    int backTarget(){return BackProgress.target(startupFailed,activeDockDrag!=null,settingsOpen,settingsPage,settingsFromDrawer,drawer,gridHome.editing(),dockEdit,this::isDefault);}
+    int backTarget(){return BackProgress.target(startupFailed,activeDockDrag!=null,settingsOpen,settingsScreen.backPage(),settingsFromDrawer,drawer,gridHome.editing(),dockEdit,this::isDefault);}
     /** What onBackPressed did, in the same order; a Back during a drag and drop is now dropped (BackProgress.BUSY). */
     void handleBack(){
         switch(backTarget()){
@@ -303,6 +306,7 @@ public class MainActivity extends Activity {
     void invalidateDrawer(){
         if(grid!=null&&lastQuery.trim().isEmpty())tabPositions.save(drawerFilter,grid.getFirstVisiblePosition());
         appIcons.releaseTileRequests(drawerRoot);resetMotion(drawerPage);drawerRoot=null;drawerDataDirty=true;filterChips.clear();filterIds.clear();categoryPicker=null;scrollRail=null;jumpButton=null;search=null;searchShell=null;searchGap=null;grid=null;drawerPage=null;emptyState=null;calcRow=null;adapter=null;resultCount=null;
+        drawerSearch.invalidate();
     }
     void invalidateBoth(){invalidateHome();invalidateDrawer();}
     boolean isDefault(){
@@ -392,6 +396,7 @@ public class MainActivity extends Activity {
         // UI_HIDDEN alone is not pressure: preserve cached icons across normal app launches.
         int target=BatteryPolicy.cacheTarget(level,cacheLimit);
         if(target<cacheLimit){memoryTrims++;iconCache.trimToSize(target);}
+        shortcuts.trim(level);
     }
     static final int REQ_BACKUP_SAVE=73,REQ_BACKUP_OPEN=74;
     static final int REQ_WALLPAPER=75;

@@ -8,6 +8,9 @@
         <intent><action android:name="com.novalauncher.THEME"/></intent>
         <intent><action android:name="com.gau.go.launcherex.theme"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="com.anddoes.launcher.THEME"/></intent>
+        <!-- The Drawer search's Cari di web and Play Store chips: whether something answers them. Visibility only, no permission. -->
+        <intent><action android:name="android.intent.action.WEB_SEARCH"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="market" android:host="search"/></intent>
     </queries>
     <application android:label="Dot Launcher" android:icon="@drawable/ic_launcher" android:theme="@style/LauncherTheme" android:allowBackup="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="true">
         <activity android:name=".MainActivity" android:exported="true" android:excludeFromRecents="true" android:launchMode="singleTask" android:screenOrientation="unspecified" android:windowSoftInputMode="adjustResize">

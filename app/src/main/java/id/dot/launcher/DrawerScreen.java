@@ -45,6 +45,7 @@ final class DrawerScreen extends Ui {
             activity.activateScreen(activity.drawerRoot,true);setDrawerSearchVisible(DrawerAccess.searchVisible(activity.drawerSearchEnabled,keyboard));
             if(activity.drawerDataDirty)applyFilter(activity.lastQuery);
             if(keyboard){if(activity.search!=null&&!activity.lastQuery.isEmpty())activity.search.setText("");if(activity.drawerFilter!=0)setFilter(0);focusDrawerSearch();}
+            activity.drawerSearch.shown();
             return;
         }
         int restoreFilter=keyboard?0:DrawerTabs.fallback(activity.drawerTabMask,activity.drawerFilter);String restoreQuery=DrawerAccess.visibleQuery(activity.drawerSearchEnabled,keyboard,activity.lastQuery);
@@ -97,6 +98,8 @@ final class DrawerScreen extends Ui {
         activity.emptyState=text("",15,MUTE,false);activity.emptyState.setGravity(Gravity.CENTER);activity.emptyState.setPadding(dp(24),dp(10),dp(24),dp(10));
         activity.drawerPage.addView(activity.emptyState,new FrameLayout.LayoutParams(MATCH,MATCH));activity.grid.setEmptyView(activity.emptyState);
         activity.screen.addView(activity.drawerPage,new LinearLayout.LayoutParams(MATCH,0,1));
+        // Shortcuts, settings and the web chips for a query; GONE while the Drawer is idle.
+        activity.drawerSearch.build(top);
         activity.searchGap=new View(activity);activity.screen.addView(activity.searchGap,lp(MATCH,8));
         SearchBox box=searchBox("Cari aplikasi");activity.searchShell=box.shell;activity.search=box.field;activity.screen.addView(activity.searchShell,lp(MATCH,52));
 
@@ -107,6 +110,7 @@ final class DrawerScreen extends Ui {
         else if(activity.grid!=null)activity.grid.setSelection(activity.tabPositions.restore(restoreFilter,gridCount()));
         setDrawerSearchVisible(DrawerAccess.searchVisible(activity.drawerSearchEnabled,keyboard));
         if(keyboard)focusDrawerSearch();
+        if(!activity.prebuilding)activity.drawerSearch.shown();
     }
     private void setDrawerSearchVisible(boolean show){
         if(activity.searchShell==null||activity.searchGap==null)return;
@@ -119,6 +123,7 @@ final class DrawerScreen extends Ui {
         int visibility=show?View.VISIBLE:View.GONE;
         if(activity.searchShell.getVisibility()!=visibility)activity.searchShell.setVisibility(visibility);
         if(activity.searchGap.getVisibility()!=visibility)activity.searchGap.setVisibility(visibility);
+        activity.drawerSearch.update();
     }
     private void focusDrawerSearch(){
         final EditText field=activity.search;if(field==null||activity.searchShell==null||activity.searchShell.getVisibility()!=View.VISIBLE)return;field.requestFocus();
@@ -181,6 +186,7 @@ final class DrawerScreen extends Ui {
         activity.drawerDataDirty=false;
         String calculated=Calculator.evaluate(q);
         if(activity.calcRow!=null){activity.calcRow.setVisibility(calculated==null?View.GONE:View.VISIBLE);if(calculated!=null){activity.calcRow.setText("= "+calculated);activity.calcRow.setContentDescription("Hasil "+calculated+". Ketuk untuk menyalin");}}
+        boolean otherResults=activity.drawerSearch.update();
         if(activity.resultCount!=null){
             int total=activity.filtered.size()+foldered;
             String detail=total==0?(query.empty()&&!activity.appsLoaded?"Memuat aplikasi…":"0 aplikasi"):total+" aplikasi"+(tiles.isEmpty()?"":" · "+tiles.size()+" folder");
@@ -191,6 +197,8 @@ final class DrawerScreen extends Ui {
                     :activity.drawerFilter==1?"Belum ada favorit.\nTahan ikon di tab Semua, lalu tambah ke favorit."
                     :activity.drawerFilter==2?"Belum ada riwayat.\nBuka aplikasi melalui Dot untuk melihatnya di sini.":"Tidak ada aplikasi.\nCoba refresh di Pengaturan.";
             if(activity.drawerFilter==DrawerTabs.CATEGORIES&&query.empty()&&activity.appsLoaded)message="Tidak ada aplikasi di kategori ini.\nPilih kategori lain atau ubah kategori lewat menu ikon.";
+            // No app matches, but the panel under the grid shows shortcuts or settings.
+            if(otherResults&&activity.appsLoaded)message="Tidak ada aplikasi yang cocok.\nLihat hasil lain di bawah.";
             if(calculated!=null)message="Ketuk hasil untuk menyalin.";
             if(!message.contentEquals(activity.emptyState.getText()))activity.emptyState.setText(message);
         }
