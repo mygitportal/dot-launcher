@@ -10,7 +10,7 @@ import java.util.regex.*;
 public final class PhotoPickTest {
     private static int n;
     private static void check(boolean b,String desc){if(!b)throw new AssertionError(desc);n++;}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8));}
     /** From the end of the previous method to the end of the one holding index at. */
     private static String around(String code,int at){
         int a=code.lastIndexOf("\n    }",at),b=code.indexOf("\n    }",at);

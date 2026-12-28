@@ -9,7 +9,7 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 - **Apa:** launcher Android native untuk satu orang, pemilik repo. Java, view dibuat lewat kode (tanpa XML layout, tanpa AndroidX, tanpa library pihak ketiga), sepenuhnya offline.
 - **Paket:** `id.dot.launcher`. Repo publik: `mygitportal/dot-launcher`.
 - **Perangkat satu-satunya:** POCO F7 (model 25053PC47G), HyperOS 3, Android 16 (API 36), navigasi 3 tombol, Dual Apps aktif (Dot melihat 2 profil).
-- **Bahasa:** teks UI dan changelog README dalam bahasa Indonesia; kode, komentar, commit dan deskripsi PR dalam bahasa Inggris.
+- **Bahasa:** teks UI ikut bahasa HP: Indonesia kalau bahasa sistem Indonesia, Inggris untuk bahasa lain (`Lang`, gaya gettext). Teks Indonesia di kode adalah kuncinya, terjemahan Inggris ada di `LangEn`. Teks baru ditulis `Lang.t("...")`, `Lang.f` untuk teks dengan nilai, `Lang.n` untuk jumlah, `Lang.key` untuk teks di data; jangan di field static. `LangTest` gagal kalau ada kunci tanpa Inggris. Changelog README dalam bahasa Indonesia; kode, komentar, commit dan deskripsi PR dalam bahasa Inggris.
 
 ## 2. Status saat ini
 
@@ -24,7 +24,7 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | PR terbuka | Tidak ada |
 | Di HP pemilik | Dot Launcher 4.1.1 beta (`id.dot.launcher`, versionCode 26) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama masih launcher Mi. Dot Test 4.1-dev12 juga terpasang |
 | CI di `main` | Lulus |
-| Build tes terakhir | "Dot Test" 4.1-dev12 (versionCode 55) dari `blackhole-theme` (tema Black Hole, Sun, Earth), dipasang lewat ADB di POCO F7, kunci tes di PC pemilik (bagian 7) |
+| Build tes terakhir | "Dot Test" 4.1-dev13 (versionCode 56) dari `english-ui` (tema Black Hole, Sun, Earth dan bahasa Inggris), dipasang lewat ADB di POCO F7, kunci tes di PC pemilik (bagian 7) |
 
 ## 3. Aturan produk
 
@@ -62,7 +62,7 @@ Total sekitar 10.500 baris kode aplikasi dan 4.600 baris tes.
 
 | Area | Kelas (baris) |
 |---|---|
-| Inti | `MainActivity` (518), `Ui` (324: token desain, helper view, dialog bertema, bottom sheet, helper getar), `SetupActivity` (87), `App` (17), `AppCatalog` (196: scan aplikasi semua profil, perubahan paket), `AppIcons` (141), `AppCategories` (26), `ProfileKey` (7), `IconPack` (103), `IconPackMap` (31) |
+| Inti | `MainActivity` (518), `Ui` (324: token desain, helper view, dialog bertema, bottom sheet, helper getar), `SetupActivity` (87), `App` (17), `AppCatalog` (196: scan aplikasi semua profil, perubahan paket), `AppIcons` (141), `AppCategories` (26), `ProfileKey` (7), `IconPack` (103), `IconPackMap` (31), `Lang` (35, murni: bahasa UI), `LangEn` (628: terjemahan Inggris, berpasangan) |
 | Home | `HomeScreen` (204: Home Klasik dan bagian bersama), `HomeGridScreen` (1215: Home grid), `HomeGridDrag` (108), `HomePages` (202), `HomeGrid` (631, murni), `HomeGridLayout` (113, murni), `Widgets` (187), `WidgetSearchIndex` (20) |
 | Jam | `ClockStyle` (10), `DotMatrixClock` (43), `AnalogClock` (32), `OrbitClock` (30), `MoonView` (25), `MoonPhase` (13), `ClockGlassStyle` (148, murni: hiasan kaca jam Kosmos, Nebula, Mars, Black Hole, Sun, Earth), `ClockGlassDrawable` (53) |
 | Dock | `DockBar` (252), `DockModel` (71), `DockLayout` (31), `DockPreview` (143), `DrawerGlyph` (18) |
@@ -145,8 +145,8 @@ ANDROID_HOME=/path/ke/sdk DOT_KEYSTORE=/path/kunci.jks DOT_KEY_ALIAS=alias ./bui
 
 Selama pengembangan, pemilik menguji build terpisah yang terpasang berdampingan dengan Dot asli:
 
-- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 55 (`4.1-dev12`). Berikutnya `4.1-dev13`, versionCode 56.
-- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 56 -Name 4.1-dev13`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
+- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 56 (`4.1-dev13`). Berikutnya `4.1-dev14`, versionCode 57.
+- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 57 -Name 4.1-dev14`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
 - Izin ADB Dual Apps diberikan per paket: untuk Dot Test, pakai `id.dot.launcher.uitest` (baris "Buka clone tanpa pemilih" menampilkan perintah untuk paketnya sendiri).
 - Data Dot Test terpisah dari Dot Launcher, jadi build tes tidak menguji upgrade dengan data asli.
 
@@ -201,7 +201,7 @@ git push origin $C:refs/heads/apk-test
 
 | 4.1 beta | PR #16: pencarian Drawer hanya aplikasi, Dual Apps tanpa pemilih HyperOS (ADB sekali jalan), kaca jam bertema Kosmos, Nebula, Mars, swipe turun buka notifikasi, perbaikan keyboard pencarian dan ikon clone, versi 4.1 |
 | 4.1.1 beta | PR #17: bar tab Drawer 36 dp, label clone "Dual", aplikasi asli di depan clone-nya, README Fitur, skrip Windows. PR #18: laporan Ukur kelancaran menghitung satu frame per vsync, baris anggaran 13,7 ms, ketuk tab tercatat |
-| Berikutnya | Branch `blackhole-theme`: paket tema Black Hole, Sun dan Earth (palet, langit, kaca jam, gaya dialog). Perbaikan `SpaceBackdrop`: matahari, lubang hitam dan planet digambar dengan alpha penuh, sebelumnya ikut alpha bintang terakhir (planet Mars tembus bintang) |
+| Berikutnya | Branch `blackhole-theme`: paket tema Black Hole, Sun dan Earth (palet, langit, kaca jam, gaya dialog). Perbaikan `SpaceBackdrop`: matahari, lubang hitam dan planet digambar dengan alpha penuh, sebelumnya ikut alpha bintang terakhir (planet Mars tembus bintang). Branch `english-ui` (di atas `blackhole-theme`): UI ikut bahasa HP, Indonesia atau Inggris (`Lang`, `LangEn`, `LangTest`; tes yang membaca kode memakai `LangTest.plain`) |
 
 Rincian perubahan untuk pengguna ada di README, bagian "Berikutnya", "4.0 Beta" dan sebelumnya.
 

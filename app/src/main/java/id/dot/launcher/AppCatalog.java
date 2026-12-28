@@ -153,7 +153,7 @@ final class AppCatalog extends Ui {
                 }
                 if(!loaded){
                     activity.appsDirty=true;activity.scanFailures=Math.min(4,activity.scanFailures+1);
-                    if(!activity.appsLoaded&&activity.scanFailures==1&&activity.visible)toast("Daftar aplikasi gagal dimuat. Mencoba lagi.");
+                    if(!activity.appsLoaded&&activity.scanFailures==1&&activity.visible)toast(Lang.t("Daftar aplikasi gagal dimuat. Mencoba lagi."));
                     long retry=LauncherOptions.retryDelay(activity.scanFailures);
                     if(activity.visible&&retry>0){activity.mainHandler.removeCallbacks(activity.delayedScan);activity.mainHandler.postDelayed(activity.delayedScan,retry);}
                     return;

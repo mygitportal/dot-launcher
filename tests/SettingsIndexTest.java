@@ -8,7 +8,7 @@ import java.util.regex.*;
 public final class SettingsIndexTest {
     private static int n;
     private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);n++;}
-    private static String read(Path path)throws Exception{return new String(Files.readAllBytes(path),StandardCharsets.UTF_8);}
+    private static String read(Path path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(path),StandardCharsets.UTF_8));}
     private static final List<SettingsIndex.Entry> ALL=SettingsIndex.entries();
 
     /** The entry on page with this title (a card: its title as shown); fails when there is none. */
@@ -34,12 +34,12 @@ public final class SettingsIndexTest {
 
     /**
      * Titles that are no single literal in the sources, with the source fragments that build them. The drawer tab
-     * switches are toggle("Tampilkan "+labels[tab],...) over String[] labels={"","Favorit","Terakhir","Kategori"}.
+     * switches are toggle(Lang.f("Tampilkan %s",labels[tab]),...) over String[] labels={"","Favorit","Terakhir","Kategori"}.
      */
     private static final Map<String,String[]> COMPOSED=new LinkedHashMap<>();
     static{
         for(String tab:new String[]{"Favorit","Terakhir","Kategori"})
-            COMPOSED.put("Tampilkan "+tab,new String[]{"toggle(\"Tampilkan \"+labels[tab],","String[] labels={\"\",\"Favorit\",\"Terakhir\",\"Kategori\"};"});
+            COMPOSED.put("Tampilkan "+tab,new String[]{"toggle(Lang.f(\"Tampilkan %s\",labels[tab]),","String[] labels={\"\",\"Favorit\",\"Terakhir\",\"Kategori\"};"});
         // WARNA's Dari foto row shows the palette's name (fillPhotoRow).
         COMPOSED.put("Dari foto",new String[]{"final int value=LauncherPalette.PHOTO;","String name=LauncherPalette.NAMES[value]"});
     }
@@ -50,11 +50,11 @@ public final class SettingsIndexTest {
     private static final Map<String,String> DYNAMIC=new LinkedHashMap<>();
     static{
         // SettingsScreen, App Drawer: one switch per drawer tab, indexed as Tampilkan Favorit, Terakhir and Kategori (COMPOSED).
-        DYNAMIC.put("\"Tampilkan \"+labels[tab]","drawer tab switches");
+        DYNAMIC.put("Lang.f(\"Tampilkan %s\",labels[tab])","drawer tab switches");
         // SettingsScreen: the short choices() overload passes its caller's title on to the full one.
         DYNAMIC.put("what","choices overload");
         // SettingsScreen, hub: a search result row shows the label of the indexed entry it opens.
-        DYNAMIC.put("result.label","search result rows");
+        DYNAMIC.put("label","search result rows");
     }
     /**
      * The row helpers and which argument is the title: settingRow(container,title,..), toggle(title,..),
@@ -286,11 +286,11 @@ public final class SettingsIndexTest {
         check(settings.contains("field.setOnEditorActionListener((v,id,event)->{hideKeyboard();v.clearFocus();return true;});"),"the search key hides the keyboard");
         check(settings.contains("if(activity.settingsPage!=0){renderSettingsPage(0,searching()?resultsY:0);return;}\n        query=\"\";resultsY=0;hideKeyboard();"),"Back: a page to the hub and its results, the hub out of Settings without the query");
         check(settings.contains("void showOptions(){\n        query=\"\";resultsY=0;"),"opening Settings starts without a query");
-        check(settings.contains("String reason=result.reason(on);\n        toast(reason!=null?reason:\"Tidak tersedia di mode ini\");"),"a missing row says why, with the real reason");
+        check(settings.contains("String reason=result.reason(on);\n        toast(reason!=null?Lang.t(reason):\"Tidak tersedia di mode ini\");"),"a missing row says why, with the real reason");
         // Finding 1 and 11: one status line under the field, a polite live region whose text changes in place.
         String hub=method(settings,"private void hubSearch(LinearLayout body,LinearLayout normal){"),results=method(settings,"private void showResults(LinearLayout results,View normal){");
         check(hub.contains("status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")&&hub.contains("hubStatus=status;")&&!results.contains("setAccessibilityLiveRegion")&&!results.contains("text(\"Tidak ada"),"the status line is made once per hub, not per keystroke");
-        check(results.contains("status(found.size()+\" hasil\");")&&results.contains("status(\"Tidak ada pengaturan untuk “\"+query.trim()+\"”\");")&&results.contains("status(\"Menyiapkan pencarian…\");"),"how many, none, or not ready");
+        check(results.contains("status(Lang.n(count,\"%d hasil\"));")&&results.contains("status(Lang.f(\"Tidak ada pengaturan untuk “%s”\",query.trim()));")&&results.contains("status(\"Menyiapkan pencarian…\");"),"how many, none, or not ready");
         String status=method(settings,"private void status(String text){");
         check(status.indexOf("line.setVisibility(View.VISIBLE);")<status.indexOf("line.setText(text);")&&status.contains("if(!text.contentEquals(line.getText()))"),"shown before its text changes, and only changed when it differs");
         check(method(settings,"private void point(ScrollView sc,LinearLayout body,View found){").contains("focusForTalkBack(target);")&&method(settings,"private void focusForTalkBack(final View target){").contains("ACTION_ACCESSIBILITY_FOCUS")&&method(settings,"private void focusForTalkBack(final View target){").contains("isTouchExplorationEnabled()"),"TalkBack's focus goes to the outlined row, only with TalkBack");

@@ -111,7 +111,7 @@ public final class BackupRulesTest {
         check(other.equals(prefs.get("photo_palette"))&&look(prefs,true)[0]==LauncherPalette.KOSMOS,"a file on another palette keeps the current photo palette");
         check(BackupRules.restoresPhotoPalette(LauncherPalette.PHOTO)&&!BackupRules.restoresPhotoPalette(LauncherPalette.KOSMOS)&&!BackupRules.restoresPhotoPalette(null)&&!BackupRules.restoresPhotoPalette("7")&&!BackupRules.restoresPhotoPalette(-1),"only an int Dari foto restores the palette");
         try{
-            String code=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/BackupFiles.java")),java.nio.charset.StandardCharsets.UTF_8);
+            String code=LangTest.plain(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/BackupFiles.java")),java.nio.charset.StandardCharsets.UTF_8));
             check(code.contains("boolean palette=BackupRules.restoresPhotoPalette(values.opt(\"theme_mode\"));")&&code.contains("if(PhotoPalette.PREF.equals(key)&&!palette)continue;"),"restoreBackup applies the rule");
         }catch(java.io.IOException e){throw new AssertionError("BackupFiles.java unreadable: "+e);}
     }
@@ -137,10 +137,10 @@ public final class BackupRulesTest {
         java.util.Map<String,Object> only=new java.util.HashMap<>();only.put("record_searches",true);
         check(!valid(only),"a file with nothing Dot knows is still rejected");
         try{
-            String files=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/BackupFiles.java")),java.nio.charset.StandardCharsets.UTF_8);
+            String files=LangTest.plain(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/BackupFiles.java")),java.nio.charset.StandardCharsets.UTF_8));
             check(files.contains("char type=BackupRules.type(key);\n            if(type==0)continue;")&&files.contains("known++;")&&files.contains("return known>0;"),"validBackup skips unknown keys");
             check(files.contains("if(type=='b')editor.putBoolean(key,(Boolean)value);\n            else if(type=='i')editor.putInt(key,(Integer)value);\n            else if(type=='s'){"),"restoreBackup writes known keys only");
-            String main=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/MainActivity.java")),java.nio.charset.StandardCharsets.UTF_8);
+            String main=LangTest.plain(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/id/dot/launcher/MainActivity.java")),java.nio.charset.StandardCharsets.UTF_8));
             check(main.contains("if(prefs.contains(\"search_history\")||prefs.contains(\"record_searches\"))prefs.edit().remove(\"search_history\").remove(\"record_searches\").apply();"),"the startup cleanup removes both, and writes nothing when they are absent");
         }catch(java.io.IOException e){throw new AssertionError("sources unreadable: "+e);}
     }

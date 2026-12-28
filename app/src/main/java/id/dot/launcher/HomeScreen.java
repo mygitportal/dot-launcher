@@ -107,7 +107,7 @@ final class HomeScreen extends Ui {
         LinearLayout wordmark=vertical();TextView mark=text("",22,WHITE,true);mark.setLetterSpacing(-.04f);
         SpannableString word=new SpannableString("dot.");word.setSpan(new android.text.style.ForegroundColorSpan(accent()),3,4,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);mark.setText(word);wordmark.addView(mark);
         wordmark.setMinimumHeight(dp(48));wordmark.setGravity(Gravity.CENTER_VERTICAL);
-        wordmark.setContentDescription("Dot Launcher. Tahan untuk membuka pengaturan launcher");
+        wordmark.setContentDescription(Lang.t("Dot Launcher. Tahan untuk membuka pengaturan launcher"));
         bindHomeSettingsLongPress(wordmark);bindHomeSettingsLongPress(top);
         top.addView(wordmark,new LinearLayout.LayoutParams(0,WRAP,1));homeContent.addView(top,lp(MATCH,WRAP));
         // Grid mode keeps this chrome; the clock and the middle come from the grid.
@@ -123,7 +123,7 @@ final class HomeScreen extends Ui {
             LinearLayout banner=horizontal();banner.setBackground(rounded(card(),R_MD));banner.setPadding(dp(16),dp(8),dp(8),dp(8));
             // Stack on narrow screens or large text so neither the note nor the button is cut off.
             android.content.res.Configuration config=activity.getResources().getConfiguration();boolean stacked=config.fontScale>1.15f||config.screenWidthDp<360;
-            TextView note=text("Dot belum jadi launcher utama",14,WHITE,false);TextView choose=pill("Jadikan utama",INK,accent(),activity::chooseHome);choose.setTextSize(13);
+            TextView note=text(Lang.t("Dot belum jadi launcher utama"),14,WHITE,false);TextView choose=pill(Lang.t("Jadikan utama"),INK,accent(),activity::chooseHome);choose.setTextSize(13);
             if(stacked){banner.setOrientation(LinearLayout.VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(8));banner.addView(note,lp(MATCH,WRAP));gap(banner,8);banner.addView(choose,lp(MATCH,WRAP));}
             else{banner.addView(note,new LinearLayout.LayoutParams(0,WRAP,1));banner.addView(choose,lp(WRAP,WRAP));}
             homeContent.addView(banner,lp(MATCH,WRAP));gap(homeContent,12);
@@ -135,12 +135,12 @@ final class HomeScreen extends Ui {
         if(activity.widgetId>=0)activity.widgets.renderWidget(body);
         activity.pins=null;activity.recentRow=null;
         if(activity.showShortcuts){
-            body.addView(sectionHeader("Pintasan","Kelola",()->activity.drawerScreen.openDrawerFilter(1)),lp(MATCH,WRAP));
+            body.addView(sectionHeader(Lang.t("Pintasan"),Lang.t("Kelola"),()->activity.drawerScreen.openDrawerFilter(1)),lp(MATCH,WRAP));
             activity.pins=vertical();body.addView(activity.pins,lp(MATCH,WRAP));if(activity.showRecents)gap(body,16);
         }
         if(activity.showRecents){
             boolean recentTab=DrawerTabs.enabled(activity.drawerTabMask,DrawerTabs.RECENT);
-            body.addView(sectionHeader("Terakhir dibuka",recentTab?"Lihat semua":null,()->activity.drawerScreen.openDrawerFilter(2)),lp(MATCH,WRAP));
+            body.addView(sectionHeader(Lang.t("Terakhir dibuka"),recentTab?Lang.t("Lihat semua"):null,()->activity.drawerScreen.openDrawerFilter(2)),lp(MATCH,WRAP));
             activity.recentRow=horizontal();body.addView(activity.recentRow,lp(MATCH,WRAP));
         }
         // fillViewport makes the body cover the otherwise empty middle of Home.
@@ -149,8 +149,8 @@ final class HomeScreen extends Ui {
         }
         gap(homeContent,grid?4:8);
         if(DrawerAccess.swipe(activity.drawerAccess)&&!activity.homeSearchEnabled&&!DrawerAccess.button(activity.drawerAccess)){
-            TextView hint=text("Geser ke atas untuk aplikasi",12,MUTE,false);hint.setGravity(Gravity.CENTER);endIcon(hint,R.drawable.ic_arrow_up,secondary());hint.setContentDescription("Geser ke atas untuk membuka laci aplikasi");hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,"Buka laci aplikasi"));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){activity.drawerScreen.showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
+            TextView hint=text(Lang.t("Geser ke atas untuk aplikasi"),12,MUTE,false);hint.setGravity(Gravity.CENTER);endIcon(hint,R.drawable.ic_arrow_up,secondary());hint.setContentDescription(Lang.t("Geser ke atas untuk membuka laci aplikasi"));hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,Lang.t("Buka laci aplikasi")));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){activity.drawerScreen.showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
             hint.setGravity(Gravity.CENTER);LinearLayout.LayoutParams hintParams=lp(WRAP,36);hintParams.gravity=Gravity.CENTER_HORIZONTAL;homeContent.addView(hint,hintParams);
         }
         LinearLayout dockArea=activity.dockVertical?dockColumn:homeContent;
@@ -169,8 +169,8 @@ final class HomeScreen extends Ui {
         if(activity.homeSearchEnabled){
             LinearLayout finder=horizontal();finder.setGravity(Gravity.CENTER_VERTICAL);finder.setBackground(rounded(card(),R_PILL+4));finder.setPadding(dp(18),0,dp(16),0);
             finder.addView(icon(R.drawable.ic_search,secondary()),lp(20,20));
-            TextView find=text("Cari aplikasi",15,MUTE,false);find.setGravity(Gravity.CENTER_VERTICAL);find.setPadding(dp(12),0,0,0);finder.addView(find,new LinearLayout.LayoutParams(0,dp(56),1));
-            finder.setContentDescription("Cari aplikasi");press(finder,R_PILL+4,()->activity.drawerScreen.showDrawer(true));homeContent.addView(finder,lp(MATCH,56));
+            TextView find=text(Lang.t("Cari aplikasi"),15,MUTE,false);find.setGravity(Gravity.CENTER_VERTICAL);find.setPadding(dp(12),0,0,0);finder.addView(find,new LinearLayout.LayoutParams(0,dp(56),1));
+            finder.setContentDescription(Lang.t("Cari aplikasi"));press(finder,R_PILL+4,()->activity.drawerScreen.showDrawer(true));homeContent.addView(finder,lp(MATCH,56));
         }
         renderFavorites();
     }
@@ -198,7 +198,7 @@ final class HomeScreen extends Ui {
         if(recentSignature.equals(activity.lastRecentRender))return;
         activity.lastRecentRender=recentSignature;activity.appIcons.releaseTileRequests(activity.recentRow);activity.recentRow.removeAllViews();
         int n=0;for(App a:recents){addHomeSlot(activity.recentRow,a);n++;}
-        if(n==0){TextView hint=text(activity.recordHistory?"Aplikasi yang dibuka lewat Dot muncul di sini.":"Pencatatan riwayat nonaktif. Aktifkan di Aplikasi & data.",13,MUTE,false);hint.setPadding(dp(16),dp(14),dp(16),dp(14));hint.setBackground(rounded(card(),R_MD));activity.recentRow.addView(hint,lp(MATCH,WRAP));}
+        if(n==0){TextView hint=text(activity.recordHistory?Lang.t("Aplikasi yang dibuka lewat Dot muncul di sini."):Lang.t("Pencatatan riwayat nonaktif. Aktifkan di Aplikasi & data."),13,MUTE,false);hint.setPadding(dp(16),dp(14),dp(16),dp(14));hint.setBackground(rounded(card(),R_MD));activity.recentRow.addView(hint,lp(MATCH,WRAP));}
         else while(n++<4)activity.recentRow.addView(new View(activity),new LinearLayout.LayoutParams(0,activity.appIcons.tileHeight(true),1));
     }
     private void addHomeSlot(LinearLayout row,App a){
@@ -206,7 +206,7 @@ final class HomeScreen extends Ui {
         if(a==null){
             // Subtle dashed placeholder instead of a filled button, so empty slots do not compete with icons.
             FrameLayout plus=new FrameLayout(activity);GradientDrawable dash=new GradientDrawable();dash.setShape(GradientDrawable.OVAL);dash.setStroke(dp(1),palette().stroke,dp(4),dp(3));plus.setBackground(dash);
-            plus.addView(emptySlotMark(),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));plus.setContentDescription("Tambah aplikasi favorit");press(plus,24,()->activity.drawerScreen.openDrawerFilter(0));
+            plus.addView(emptySlotMark(),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));plus.setContentDescription(Lang.t("Tambah aplikasi favorit"));press(plus,24,()->activity.drawerScreen.openDrawerFilter(0));
             LinearLayout wrap=vertical();wrap.setGravity(Gravity.CENTER);wrap.addView(plus,lp(48,48));v=wrap;}
         else {v=activity.appIcons.appTile(a,true);press(v,()->activity.launch(a,v));longPress(v,x->{activity.appActions.appMenu(a);return true;});}
         row.addView(v,new LinearLayout.LayoutParams(0,activity.appIcons.tileHeight(true),1));

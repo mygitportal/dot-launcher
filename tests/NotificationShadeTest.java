@@ -12,7 +12,7 @@ import java.util.regex.*;
 public final class NotificationShadeTest {
     private static int n;
     private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);n++;}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8));}
 
     public static void main(String[] args)throws Exception{
         String J="app/src/main/java/id/dot/launcher/";

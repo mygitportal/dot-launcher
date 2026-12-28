@@ -12,7 +12,7 @@ import java.util.*;
 public final class DrawerSearchTest {
     private static int n;
     private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);n++;}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8));}
     private static final String J="app/src/main/java/id/dot/launcher/";
     /** The text of the method that starts with head, up to the next line that closes a member at four spaces. */
     private static String method(String code,String head){
@@ -69,7 +69,7 @@ public final class DrawerSearchTest {
         String enter=method(search,"boolean enter(KeyEvent event){");
         check(enter.contains("if(event!=null&&event.getAction()!=KeyEvent.ACTION_DOWN)return true;"),"one action per hardware Enter");
         check(enter.contains("if(!activity.filtered.isEmpty()&&!new SearchIndex.Query(activity.lastQuery).empty())activity.launch(activity.filtered.get(0));else hideKeyboard();"),"the first app, else the keyboard goes");
-        check(search.contains("static String summary(int apps){return apps>0?apps+\" aplikasi\":\"Tidak ada hasil\";}"),"TalkBack hears the app count");
+        check(search.contains("static String summary(int apps){return apps>0?Lang.n(apps,\"%d aplikasi\"):\"Tidak ada hasil\";}"),"TalkBack hears the app count");
         check(main.contains("final DrawerSearch drawerSearch=new DrawerSearch(this);")&&method(main,"void invalidateDrawer(){").contains("drawerSearch.invalidate();"),"a dropped Drawer drops a waiting summary");
 
         // What stays: the search bar switches, Catat aplikasi yang dibuka, Hapus riwayat for the recent apps, the sheet's shortcuts.

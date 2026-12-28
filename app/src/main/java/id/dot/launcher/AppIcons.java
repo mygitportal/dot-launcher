@@ -40,7 +40,7 @@ final class AppIcons extends Ui {
     }
     void bindTile(Tile t,App a){
         if(!a.label.contentEquals(t.title.getText()))t.title.setText(a.label);
-        String desc=a.label+(activity.favorites.contains(a.key())?", favorit":"");if(!desc.contentEquals(t.view.getContentDescription()==null?"":t.view.getContentDescription()))t.view.setContentDescription(desc);
+        String desc=activity.favorites.contains(a.key())?Lang.f("%s, favorit",a.label):a.label;if(!desc.contentEquals(t.view.getContentDescription()==null?"":t.view.getContentDescription()))t.view.setContentDescription(desc);
         bindIcon(t.icon,a);
     }
     View appTile(App a,boolean home){

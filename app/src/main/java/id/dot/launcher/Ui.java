@@ -65,7 +65,7 @@ class Ui {
         EditText field=new EditText(activity);field.setSingleLine(true);field.setTextSize(TEXT_ROW_TITLE);field.setTextColor(primary());field.setHintTextColor(secondary());field.setHint(hint);field.setContentDescription(hint);
         field.setPadding(dp(SPACE_M),0,dp(SPACE_S),0);field.setBackgroundColor(Color.TRANSPARENT);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         shell.addView(field,new LinearLayout.LayoutParams(0,dp(52),1));
-        FrameLayout clear=iconButton(R.drawable.ic_close,"Hapus pencarian",secondary(),()->field.setText(""));clear.setVisibility(View.INVISIBLE);shell.addView(clear,lp(48,48));
+        FrameLayout clear=iconButton(R.drawable.ic_close,Lang.t("Hapus pencarian"),secondary(),()->field.setText(""));clear.setVisibility(View.INVISIBLE);shell.addView(clear,lp(48,48));
         field.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}
             public void afterTextChanged(Editable e){int v=e.length()>0?View.VISIBLE:View.INVISIBLE;if(clear.getVisibility()!=v)clear.setVisibility(v);}});
         return new SearchBox(shell,field);
@@ -199,7 +199,7 @@ class Ui {
         LinearLayout box=vertical();box.setBackground(topRounded(card(),R_LG+4));box.setPadding(dp(20),dp(2),dp(20),dp(16));
         FrameLayout bar=new FrameLayout(activity);View handle=new View(activity);handle.setBackground(rounded(palette().stroke,2));
         FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(dp(36),dp(4),Gravity.TOP|Gravity.CENTER_HORIZONTAL);hp.topMargin=dp(8);bar.addView(handle,hp);
-        bar.addView(iconButton(R.drawable.ic_close,"Tutup",secondary(),d::cancel),new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.END));box.addView(bar,lp(MATCH,48));
+        bar.addView(iconButton(R.drawable.ic_close,Lang.t("Tutup"),secondary(),d::cancel),new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.END));box.addView(bar,lp(MATCH,48));
         boolean landscape=activity.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         int height=tall?Math.round(activity.getResources().getDisplayMetrics().heightPixels*(landscape?.95f:.72f)):WRAP;
         box.addView(content,new LinearLayout.LayoutParams(MATCH,tall?0:WRAP,tall?1:0));

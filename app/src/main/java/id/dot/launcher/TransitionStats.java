@@ -13,7 +13,7 @@ import java.util.Arrays;
  */
 final class TransitionStats {
     static final int DRAWER_OPEN=0,HOME_RETURN=1,SETTLE=2,TAB=3,PAGE=4,SHEET=5,FOLDER=6,BACK=7,KINDS=8;
-    private static final String[] NAMES={"Buka drawer","Kembali ke Home","Swipe batal","Ganti tab","Ganti halaman Home","Panel","Folder","Gestur kembali"};
+    private static final String[] NAMES={Lang.key("Buka drawer"),Lang.key("Kembali ke Home"),Lang.key("Swipe batal"),Lang.key("Ganti tab"),Lang.key("Ganti halaman Home"),"Panel","Folder",Lang.key("Gestur kembali")};
     /** Transitions kept per capture; later ones are only counted. */
     static final int MAX=256;
     /** Longest animation a window covers; a longer duration is cut to it. */
@@ -30,7 +30,7 @@ final class TransitionStats {
 
     /** frameIntervalNanos is one frame of the display: a window ends that long after its animation, for the last frame. */
     TransitionStats(long frameIntervalNanos){interval=Math.max(0,Math.min(frameIntervalNanos,MAX_DURATION));}
-    /** The Indonesian name the report uses for kind. */
+    /** The Indonesian name of kind; the report shows it through Lang.t. */
     static String name(int kind){return kind>=0&&kind<KINDS?NAMES[kind]:"";}
     /** Ends the sample: later begin() and frame() calls, from any thread, change nothing. */
     synchronized void finish(){finished=true;}
@@ -82,8 +82,8 @@ final class TransitionStats {
      * the start has none (0).
      */
     synchronized String summary(){
-        if(count+overflow==0)return "Frame per transisi: belum ada transisi";
-        StringBuilder out=new StringBuilder("Frame per transisi:");
+        if(count+overflow==0)return Lang.t("Frame per transisi: belum ada transisi");
+        StringBuilder out=new StringBuilder(Lang.t("Frame per transisi:"));
         long[] delays=new long[count];
         for(int k=0;k<KINDS;k++){
             int n=0,frameSum=0,missSum=0,delayN=0;long worstAll=-1;
@@ -93,13 +93,13 @@ final class TransitionStats {
                 if(frames[i]>0){worstAll=Math.max(worstAll,worst[i]);delays[delayN++]=Math.max(0,firsts[i]-starts[i]);}
             }
             if(n==0)continue;
-            out.append('\n').append(NAMES[k]).append(": ").append(n).append(" transisi · ").append(frameSum).append(" frame · deadline terlewat ").append(missSum)
-                    .append(" · terburuk ").append(worstAll<0?"-":FrameStats.ms(worstAll)+" ms");
+            out.append('\n').append(Lang.t(NAMES[k])).append(": ").append(Lang.n(n,"%d transisi")).append(" · ").append(Lang.n(frameSum,"%d frame")).append(" · ").append(Lang.t("deadline terlewat")).append(' ').append(missSum)
+                    .append(" · ").append(Lang.t("terburuk")).append(' ').append(worstAll<0?"-":FrameStats.ms(worstAll)+" ms");
             String delay="-";
             if(delayN>0){Arrays.sort(delays,0,delayN);delay=FrameStats.ms(delays[Math.max(0,(int)Math.ceil(delayN*.5)-1)])+" ms";}
-            out.append(" · jeda frame pertama ").append(delay).append(delayN>0?" (median)":"");
+            out.append(" · ").append(Lang.t("jeda frame pertama")).append(' ').append(delay).append(delayN>0?" (median)":"");
         }
-        if(overflow>0)out.append("\nTransisi lebih dari ").append(MAX).append(", tidak dihitung: ").append(overflow);
+        if(overflow>0)out.append('\n').append(Lang.f("Transisi lebih dari %d, tidak dihitung: %d",MAX,overflow));
         return out.toString();
     }
 }

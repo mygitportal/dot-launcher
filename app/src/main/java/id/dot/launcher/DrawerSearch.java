@@ -29,7 +29,7 @@ final class DrawerSearch extends Ui {
     /** DrawerScreen.applyFilter calls it for every query, after the apps are ranked, and when the search bar shows or hides. */
     void update(){announce(searching()?summary(activity.filtered.size()):null);}
     /** What TalkBack hears once the results stop changing: 3 aplikasi, or Tidak ada hasil. */
-    static String summary(int apps){return apps>0?apps+" aplikasi":"Tidak ada hasil";}
+    static String summary(int apps){return apps>0?Lang.n(apps,"%d aplikasi"):Lang.t("Tidak ada hasil");}
     /** The keyboard's search key: the first app for a query; else the keyboard goes. */
     boolean enter(KeyEvent event){
         // A hardware Enter calls the listener on its down and on its up: one action.

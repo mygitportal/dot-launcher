@@ -25,12 +25,12 @@ final class DrawerScreen extends Ui {
     private void selectCategory(){
         int[] counts=new int[AppCategories.COUNT];int total=0;
         for(App a:activity.apps)if(activity.listed(a)){counts[activity.categoryOf(a)]++;total++;}
-        String[] options=new String[AppCategories.COUNT+1];options[0]="Semua kategori ("+total+")";
+        String[] options=new String[AppCategories.COUNT+1];options[0]=Lang.f("Semua kategori (%d)",total);
         for(int i=0;i<AppCategories.COUNT;i++)options[i+1]=AppCategories.label(i)+" ("+counts[i]+")";
-        dialog().setTitle("Pilih kategori").setSingleChoiceItems(options,activity.selectedCategory+1,(d,which)->{
+        dialog().setTitle(Lang.t("Pilih kategori")).setSingleChoiceItems(options,activity.selectedCategory+1,(d,which)->{
             activity.selectedCategory=which-1;activity.prefs.edit().putInt("selected_category",activity.selectedCategory).apply();
             applyFilter(activity.lastQuery);if(activity.grid!=null)activity.grid.setSelection(0);d.dismiss();
-        }).setNegativeButton("Batal",null).show();
+        }).setNegativeButton(Lang.t("Batal"),null).show();
     }
     void showDrawer(boolean keyboard){
         if(activity.dockEdit&&activity.activeDockDrag==null){activity.dockEdit=false;activity.lastDockRender="";}
@@ -48,24 +48,24 @@ final class DrawerScreen extends Ui {
         }
         int restoreFilter=keyboard?0:DrawerTabs.fallback(activity.drawerTabMask,activity.drawerFilter);String restoreQuery=DrawerAccess.visibleQuery(activity.drawerSearchEnabled,keyboard,activity.lastQuery);
         activity.setScreen(true);activity.drawerRoot=activity.root;activity.drawerBuilds++;activity.drawerFilter=restoreFilter;activity.drawerDataDirty=true;activity.filterChips.clear();activity.filterIds.clear();
-        LinearLayout top=horizontal();cornerBtn(top,R.drawable.ic_back,"Kembali ke home",activity.homeScreen::showHome);
-        LinearLayout heading=vertical();TextView title=text("Aplikasi",24,WHITE,true);heading.addView(title);gap(heading,4);activity.resultCount=text("",12,MUTE,false);heading.addView(activity.resultCount);
+        LinearLayout top=horizontal();cornerBtn(top,R.drawable.ic_back,Lang.t("Kembali ke home"),activity.homeScreen::showHome);
+        LinearLayout heading=vertical();TextView title=text(Lang.t("Aplikasi"),24,WHITE,true);heading.addView(title);gap(heading,4);activity.resultCount=text("",12,MUTE,false);heading.addView(activity.resultCount);
         LinearLayout.LayoutParams t=new LinearLayout.LayoutParams(0,WRAP,1);t.leftMargin=dp(8);top.addView(heading,t);
-        activity.jumpButton=pill("A–Z",primary(),panel(),this::showAlphabetJump);activity.jumpButton.setPadding(dp(14),0,dp(14),0);activity.jumpButton.setTextSize(13);activity.jumpButton.setContentDescription("Lompat ke huruf aplikasi");
+        activity.jumpButton=pill("A–Z",primary(),panel(),this::showAlphabetJump);activity.jumpButton.setPadding(dp(14),0,dp(14),0);activity.jumpButton.setTextSize(13);activity.jumpButton.setContentDescription(Lang.t("Lompat ke huruf aplikasi"));
         activity.jumpButton.setMinWidth(dp(48));top.addView(activity.jumpButton,lp(WRAP,WRAP));
         activity.screen.addView(top);
         gap(activity.screen,14);
-        String[] names={"Semua","Favorit","Terakhir","Kategori"};int[] enabledTabs=DrawerTabs.visible(activity.drawerTabMask);
+        String[] names={Lang.t("Semua"),Lang.t("Favorit"),Lang.t("Terakhir"),Lang.t("Kategori")};int[] enabledTabs=DrawerTabs.visible(activity.drawerTabMask);
         if(enabledTabs.length>1){
             LinearLayout chips=segmentTrack();
             for(int i=0;i<enabledTabs.length;i++){final int f=enabledTabs[i];TextView chip=segment(chips,names[f],()->{if(f!=activity.drawerFilter)activity.diagnostics.transition(TransitionStats.TAB,TransitionStats.TAP_MS);setFilter(f);});chip.getLayoutParams().height=dp(36);if(enabledTabs.length==4)chip.setTextSize(12);
-                chip.setContentDescription(names[f]+", tab "+(i+1)+" dari "+enabledTabs.length);activity.filterChips.add(chip);activity.filterIds.add(f);}
+                chip.setContentDescription(Lang.f("%s, tab %d dari %d",names[f],i+1,enabledTabs.length));activity.filterChips.add(chip);activity.filterIds.add(f);}
             // 36 dp: the owner found the 48 dp bar too tall; the grid also switches tabs by swiping.
             activity.screen.addView(chips,lp(MATCH,36));gap(activity.screen,6);
         }
-        activity.categoryPicker=text("Semua kategori",14,WHITE,true);activity.categoryPicker.setGravity(Gravity.CENTER_VERTICAL);activity.categoryPicker.setPadding(dp(16),0,dp(14),0);activity.categoryPicker.setBackground(rounded(card(),R_PILL));endIcon(activity.categoryPicker,R.drawable.ic_expand,secondary());press(activity.categoryPicker,R_PILL,this::selectCategory);
-        activity.categoryPicker.setContentDescription("Pilih kategori aplikasi");activity.categoryPicker.setMinHeight(dp(48));LinearLayout.LayoutParams pickerParams=lp(WRAP,WRAP);activity.screen.addView(activity.categoryPicker,pickerParams);activity.categoryPicker.setVisibility(View.GONE);gap(activity.screen,4);
-        activity.grid=new GridView(activity);activity.grid.setContentDescription("Daftar aplikasi, geser kiri atau kanan untuk pindah tab");activity.grid.setNumColumns(activity.columns);activity.grid.setVerticalSpacing(dp(6));activity.grid.setHorizontalSpacing(dp(4));activity.grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);activity.grid.setClipToPadding(false);activity.grid.setPadding(0,dp(4),dp(3),dp(9));activity.grid.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,R_MD)));activity.grid.setDrawSelectorOnTop(true);activity.grid.setFastScrollEnabled(false);activity.grid.setFastScrollAlwaysVisible(false);activity.grid.setVerticalScrollBarEnabled(false);
+        activity.categoryPicker=text(Lang.t("Semua kategori"),14,WHITE,true);activity.categoryPicker.setGravity(Gravity.CENTER_VERTICAL);activity.categoryPicker.setPadding(dp(16),0,dp(14),0);activity.categoryPicker.setBackground(rounded(card(),R_PILL));endIcon(activity.categoryPicker,R.drawable.ic_expand,secondary());press(activity.categoryPicker,R_PILL,this::selectCategory);
+        activity.categoryPicker.setContentDescription(Lang.t("Pilih kategori aplikasi"));activity.categoryPicker.setMinHeight(dp(48));LinearLayout.LayoutParams pickerParams=lp(WRAP,WRAP);activity.screen.addView(activity.categoryPicker,pickerParams);activity.categoryPicker.setVisibility(View.GONE);gap(activity.screen,4);
+        activity.grid=new GridView(activity);activity.grid.setContentDescription(Lang.t("Daftar aplikasi, geser kiri atau kanan untuk pindah tab"));activity.grid.setNumColumns(activity.columns);activity.grid.setVerticalSpacing(dp(6));activity.grid.setHorizontalSpacing(dp(4));activity.grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);activity.grid.setClipToPadding(false);activity.grid.setPadding(0,dp(4),dp(3),dp(9));activity.grid.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,R_MD)));activity.grid.setDrawSelectorOnTop(true);activity.grid.setFastScrollEnabled(false);activity.grid.setFastScrollAlwaysVisible(false);activity.grid.setVerticalScrollBarEnabled(false);
         activity.adapter=new AppAdapter();activity.grid.setAdapter(activity.adapter);
         activity.drawerScrolling=false;
         activity.grid.setOnScrollListener(new AbsListView.OnScrollListener(){
@@ -97,7 +97,7 @@ final class DrawerScreen extends Ui {
         activity.drawerPage.addView(activity.emptyState,new FrameLayout.LayoutParams(MATCH,MATCH));activity.grid.setEmptyView(activity.emptyState);
         activity.screen.addView(activity.drawerPage,new LinearLayout.LayoutParams(MATCH,0,1));
         activity.searchGap=new View(activity);activity.screen.addView(activity.searchGap,lp(MATCH,8));
-        SearchBox box=searchBox("Cari aplikasi");activity.searchShell=box.shell;activity.search=box.field;activity.screen.addView(activity.searchShell,lp(MATCH,52));
+        SearchBox box=searchBox(Lang.t("Cari aplikasi"));activity.searchShell=box.shell;activity.search=box.field;activity.screen.addView(activity.searchShell,lp(MATCH,52));
 
         activity.search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){activity.tabPositions.clear();applyFilter(s.toString());if(activity.grid!=null)activity.grid.setSelection(0);}public void afterTextChanged(Editable e){}});
         // The search key opens the first app, else puts the keyboard away (DrawerSearch.enter).
@@ -183,8 +183,8 @@ final class DrawerScreen extends Ui {
         activity.drawerDataDirty=false;
         activity.drawerSearch.update();
         if(activity.resultCount!=null){
-            int total=activity.filtered.size()+foldered;
-            String detail=total==0?(query.empty()&&!activity.appsLoaded?"Memuat aplikasi…":"0 aplikasi"):total+" aplikasi"+(tiles.isEmpty()?"":" · "+tiles.size()+" folder");
+            int total=activity.filtered.size()+foldered,folders=tiles.size();
+            String detail=total==0?(query.empty()&&!activity.appsLoaded?Lang.t("Memuat aplikasi…"):Lang.n(0,"%d aplikasi")):Lang.n(total,"%d aplikasi")+(tiles.isEmpty()?"":" · "+Lang.n(folders,"%d folder"));
             if(!detail.contentEquals(activity.resultCount.getText()))activity.resultCount.setText(detail);
         }
         emptyMessage(query);
@@ -193,10 +193,10 @@ final class DrawerScreen extends Ui {
     /** The message an empty grid shows. */
     private void emptyMessage(SearchIndex.Query query){
         if(activity.emptyState==null||!activity.filtered.isEmpty())return;
-        String message=!activity.appsLoaded?"Memuat aplikasi…":!query.empty()?"Tidak ada hasil.\nCoba nama atau kata kunci lain."
-                :activity.drawerFilter==1?"Belum ada favorit.\nTahan ikon di tab Semua, lalu tambah ke favorit."
-                :activity.drawerFilter==2?"Belum ada riwayat.\nBuka aplikasi melalui Dot untuk melihatnya di sini.":"Tidak ada aplikasi.\nCoba refresh di Pengaturan.";
-        if(activity.drawerFilter==DrawerTabs.CATEGORIES&&query.empty()&&activity.appsLoaded)message="Tidak ada aplikasi di kategori ini.\nPilih kategori lain atau ubah kategori lewat menu ikon.";
+        String message=!activity.appsLoaded?Lang.t("Memuat aplikasi…"):!query.empty()?Lang.t("Tidak ada hasil.\nCoba nama atau kata kunci lain.")
+                :activity.drawerFilter==1?Lang.t("Belum ada favorit.\nTahan ikon di tab Semua, lalu tambah ke favorit.")
+                :activity.drawerFilter==2?Lang.t("Belum ada riwayat.\nBuka aplikasi melalui Dot untuk melihatnya di sini."):Lang.t("Tidak ada aplikasi.\nCoba refresh di Pengaturan.");
+        if(activity.drawerFilter==DrawerTabs.CATEGORIES&&query.empty()&&activity.appsLoaded)message=Lang.t("Tidak ada aplikasi di kategori ini.\nPilih kategori lain atau ubah kategori lewat menu ikon.");
         if(!message.contentEquals(activity.emptyState.getText()))activity.emptyState.setText(message);
     }
     private int gridCount(){return activity.folderTiles.size()+activity.filtered.size();}
@@ -219,12 +219,12 @@ final class DrawerScreen extends Ui {
             if(!activity.drawerLabels)tile.title.setVisibility(View.GONE);
             cell.setTag(tile);pressScale(cell);cell.setLayoutParams(new AbsListView.LayoutParams(MATCH,activity.appIcons.tileHeight(false)));
         }
-        ArrayList<App> members=activity.folderSheets.folderApps(folder);
+        ArrayList<App> members=activity.folderSheets.folderApps(folder);int count=members.size();
         for(int i=0;i<4;i++){
             if(i<members.size()&&!(i==3&&members.size()>4))activity.appIcons.bindIcon(tile.icons[i],members.get(i));
             else{activity.appIcons.releaseIconRequest(tile.icons[i]);tile.icons[i].setTag(null);tile.icons[i].setImageDrawable(null);}
         }
-        tile.more.setText(members.size()>4?"+"+(members.size()-3):"");tile.title.setText(folder.name);cell.setContentDescription("Folder "+folder.name+", "+members.size()+" aplikasi");return cell;
+        tile.more.setText(members.size()>4?"+"+(members.size()-3):"");tile.title.setText(folder.name);cell.setContentDescription("Folder "+folder.name+", "+Lang.n(count,"%d aplikasi"));return cell;
     }
     // An app and its Dual Apps clone share the better rank of the two, so opening one never swaps their places.
     private int usageRank(List<String> used,App a){
@@ -241,8 +241,8 @@ final class DrawerScreen extends Ui {
     private void showAlphabetJump(){
         if(!activity.drawer||activity.settingsOpen||activity.adapter==null||activity.grid==null)return;
         final AppAdapter current=activity.adapter;final GridView target=activity.grid;String[] letters=current.sectionSnapshot.clone();
-        if(letters.length==0){toast("Belum ada aplikasi");return;}
-        LinearLayout body=vertical();body.addView(text("Lompat ke huruf",20,WHITE,true),lp(MATCH,WRAP));gap(body,14);
+        if(letters.length==0){toast(Lang.t("Belum ada aplikasi"));return;}
+        LinearLayout body=vertical();body.addView(text(Lang.t("Lompat ke huruf"),20,WHITE,true),lp(MATCH,WRAP));gap(body,14);
         final int perRow=6;
         final ConstellationLayout sky=cosmicDecor()?new ConstellationLayout(activity,(accent()&0xFFFFFF)|0x55000000,Math.max(1,dp(1))):null;
         LinearLayout rows=sky!=null?sky:body;
@@ -252,7 +252,7 @@ final class DrawerScreen extends Ui {
                 int i=start+col;LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(52),1);cp.setMargins(dp(3),dp(3),dp(3),dp(3));
                 if(i>=letters.length){row.addView(new View(activity),cp);continue;}
                 String letter=letters[i];
-                TextView cell=text(letter,18,WHITE,true);cell.setGravity(Gravity.CENTER);cell.setContentDescription("Huruf "+letter);
+                TextView cell=text(letter,18,WHITE,true);cell.setGravity(Gravity.CENTER);cell.setContentDescription(Lang.f("Huruf %s",letter));
                 if(sky!=null){cell.setBackground(ConstellationLayout.star(panel(),(accent()&0xFFFFFF)|0x88000000,Math.max(1,dp(1))));sky.addStar(cell);}else cell.setBackground(rounded(panel(),R_SM));
                 press(cell,sky!=null?26:R_SM,dismissThen(()->{
                     if(!activity.drawer||activity.settingsOpen||activity.adapter!=current||activity.grid!=target)return;
@@ -263,7 +263,7 @@ final class DrawerScreen extends Ui {
             rows.addView(row,lp(MATCH,WRAP));
         }
         if(sky!=null)body.addView(sky,lp(MATCH,WRAP));
-        ScrollView scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet("Lompat ke huruf",scroll,false);
+        ScrollView scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet(Lang.t("Lompat ke huruf"),scroll,false);
     }
     final class AppAdapter extends BaseAdapter implements SectionIndexer {
         private final ArrayList<String> sections=new ArrayList<>();

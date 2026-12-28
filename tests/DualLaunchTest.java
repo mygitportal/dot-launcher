@@ -8,7 +8,7 @@ import java.util.regex.*;
 public final class DualLaunchTest {
     private static int n;
     private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);n++;}
-    private static String read(Path path)throws Exception{return new String(Files.readAllBytes(path),StandardCharsets.UTF_8);}
+    private static String read(Path path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(path),StandardCharsets.UTF_8));}
     private static boolean order(int[] got,int... want){return Arrays.equals(got,want);}
     private static final int P=DualLaunch.PLAIN,O=DualLaunch.ORIGINAL,D=DualLaunch.DIRECT,A=DualLaunch.AUTO_PICK;
 
@@ -89,7 +89,7 @@ public final class DualLaunchTest {
                 check(!settingsWrite.matcher(code).find(),file+": only DualApps writes system settings");
                 check(!code.contains("FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY")&&!code.contains("0x00100000")&&!code.contains("0x100000")&&!code.contains("1048576"),file+": only DualApps marks a launch as from history");
                 check(file.equals("NotificationShade.java")||!reflection.matcher(code).find(),file+": no reflection outside DualApps and NotificationShade (NotificationShadeTest pins its one call)");
-                check(!code.contains("startActivityAsUser")&&(!code.contains("hidden_api_policy")||file.equals("DualLaunch.java")),file+": the hidden API stays in DualApps (DualLaunch only prints the ADB command)");
+                check(!code.contains("startActivityAsUser")&&(!code.contains("hidden_api_policy")||file.equals("DualLaunch.java")||file.equals("LangEn.java")),file+": the hidden API stays in DualApps (DualLaunch only prints the ADB command)");
             }
         }
         // DualApps writes only Settings.Secure, with DUAL for a start or the restore value, to keys DualLaunch chose.

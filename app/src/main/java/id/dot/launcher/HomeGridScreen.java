@@ -146,36 +146,36 @@ final class HomeGridScreen extends Ui {
     void settingsRows(LinearLayout card){
         gap(card,6);
         LinearLayout track=segmentTrack();
-        styleSegment(segment(track,"Grid bebas",()->{setLayout(GRID);activity.settingsScreen.redisplaySettings();}),active());
-        styleSegment(segment(track,"Klasik",()->{setLayout(KLASIK);activity.settingsScreen.redisplaySettings();}),!active());
+        styleSegment(segment(track,Lang.t("Grid bebas"),()->{setLayout(GRID);activity.settingsScreen.redisplaySettings();}),active());
+        styleSegment(segment(track,Lang.t("Klasik"),()->{setLayout(KLASIK);activity.settingsScreen.redisplaySettings();}),!active());
         card.addView(track,lp(MATCH,48));gap(card,8);
         if(active()){
-            HomeGrid g=model();
-            settingRow(card,"Ukuran grid",g.columns()+" kolom · "+g.rows()+" baris · "+g.pages()+" halaman",this::showSizeDialog);
-            card.addView(toggle("Tampilkan blok Terakhir dibuka",hasBlock(HomeGrid.RECENTS),(b,v)->{if(!setBlock(HomeGrid.RECENTS,v))b.setChecked(!v);}),lp(MATCH,WRAP));
-            settingRow(card,"Edit Home","Pindahkan ikon, folder dan widget; tambah halaman",()->{activity.homeScreen.showHome();enterEdit();});
+            HomeGrid g=model();int pageCount=g.pages();
+            settingRow(card,Lang.t("Ukuran grid"),Lang.f("%d kolom · %d baris",g.columns(),g.rows())+" · "+Lang.n(pageCount,"%d halaman"),this::showSizeDialog);
+            card.addView(toggle(Lang.t("Tampilkan blok Terakhir dibuka"),hasBlock(HomeGrid.RECENTS),(b,v)->{if(!setBlock(HomeGrid.RECENTS,v))b.setChecked(!v);}),lp(MATCH,WRAP));
+            settingRow(card,"Edit Home",Lang.t("Pindahkan ikon, folder dan widget; tambah halaman"),()->{activity.homeScreen.showHome();enterEdit();});
         }
-        card.addView(text(active()?"Susun aplikasi, folder, widget, jam dan Terakhir dibuka bebas di beberapa halaman. Tahan area kosong di Home untuk mengedit.":"Tampilan lama: jam, widget, Pintasan dan Terakhir dibuka. Beralih tidak menghapus susunan Grid bebas.",12,MUTE,false));
+        card.addView(text(active()?Lang.t("Susun aplikasi, folder, widget, jam dan Terakhir dibuka bebas di beberapa halaman. Tahan area kosong di Home untuk mengedit."):Lang.t("Tampilan lama: jam, widget, Pintasan dan Terakhir dibuka. Beralih tidak menghapus susunan Grid bebas."),12,MUTE,false));
     }
     private void showSizeDialog(){
         HomeGrid g=model();final int[] choice={g.columns(),g.rows()};
         LinearLayout body=vertical();body.setPadding(dp(24),dp(8),dp(24),0);
-        body.addView(text("Kolom",14,MUTE,true));gap(body,8);
+        body.addView(text(Lang.t("Kolom"),14,MUTE,true));gap(body,8);
         LinearLayout cols=segmentTrack(),rows=segmentTrack();
         final TextView[] colViews=new TextView[HomeGrid.MAX_COLUMNS-HomeGrid.MIN_COLUMNS+1],rowViews=new TextView[HomeGrid.MAX_ROWS-HomeGrid.MIN_ROWS+1];
         final Runnable restyle=()->{for(int i=0;i<colViews.length;i++)styleSegment(colViews[i],choice[0]==HomeGrid.MIN_COLUMNS+i);for(int i=0;i<rowViews.length;i++)styleSegment(rowViews[i],choice[1]==HomeGrid.MIN_ROWS+i);};
-        for(int i=0;i<colViews.length;i++){final int c=HomeGrid.MIN_COLUMNS+i;colViews[i]=segment(cols,String.valueOf(c),()->{choice[0]=c;restyle.run();});colViews[i].setContentDescription(c+" kolom");}
-        for(int i=0;i<rowViews.length;i++){final int r=HomeGrid.MIN_ROWS+i;rowViews[i]=segment(rows,String.valueOf(r),()->{choice[1]=r;restyle.run();});rowViews[i].setContentDescription(r+" baris");}
+        for(int i=0;i<colViews.length;i++){final int c=HomeGrid.MIN_COLUMNS+i;colViews[i]=segment(cols,String.valueOf(c),()->{choice[0]=c;restyle.run();});colViews[i].setContentDescription(Lang.f("%d kolom",c));}
+        for(int i=0;i<rowViews.length;i++){final int r=HomeGrid.MIN_ROWS+i;rowViews[i]=segment(rows,String.valueOf(r),()->{choice[1]=r;restyle.run();});rowViews[i].setContentDescription(Lang.f("%d baris",r));}
         restyle.run();
-        body.addView(cols,lp(MATCH,48));gap(body,16);body.addView(text("Baris",14,MUTE,true));gap(body,8);body.addView(rows,lp(MATCH,48));gap(body,12);
-        body.addView(text("Item tetap berurutan; yang tidak muat pindah ke tempat kosong berikutnya.",12,MUTE,false));
-        dialog().setTitle("Ukuran grid").setView(body).setNegativeButton("Batal",null).setPositiveButton("Terapkan",(d,w)->applySize(choice[0],choice[1])).show();
+        body.addView(cols,lp(MATCH,48));gap(body,16);body.addView(text(Lang.t("Baris"),14,MUTE,true));gap(body,8);body.addView(rows,lp(MATCH,48));gap(body,12);
+        body.addView(text(Lang.t("Item tetap berurutan; yang tidak muat pindah ke tempat kosong berikutnya."),12,MUTE,false));
+        dialog().setTitle(Lang.t("Ukuran grid")).setView(body).setNegativeButton(Lang.t("Batal"),null).setPositiveButton(Lang.t("Terapkan"),(d,w)->applySize(choice[0],choice[1])).show();
     }
     private void applySize(int columns,int rows){
         HomeGrid g=model();
         if(columns==g.columns()&&rows==g.rows())return;
-        if(!g.setSize(columns,rows)){toast("Tidak muat: item akan melebihi "+HomeGrid.MAX_PAGES+" halaman. Pilih ukuran lebih besar.");return;}
-        save();activity.invalidateHome();toast("Grid "+columns+" kolom · "+rows+" baris");
+        if(!g.setSize(columns,rows)){toast(Lang.f("Tidak muat: item akan melebihi %d halaman. Pilih ukuran lebih besar.",HomeGrid.MAX_PAGES));return;}
+        save();activity.invalidateHome();toast(Lang.f("Grid %d kolom · %d baris",columns,rows));
         if(activity.settingsOpen)activity.settingsScreen.redisplaySettings();
     }
 
@@ -290,7 +290,7 @@ final class HomeGridScreen extends Ui {
         if(dots==null||grid==null)return;
         int count=grid.pages();dots.set(count,page);
         dots.setVisibility(count>1?View.VISIBLE:View.INVISIBLE);
-        String description="Halaman "+(page+1)+" dari "+count;
+        String description=Lang.f("Halaman %d dari %d",page+1,count);
         if(!description.contentEquals(dots.getContentDescription()==null?"":dots.getContentDescription()))dots.setContentDescription(description);
     }
     /** Changes the page, sliding with a spring unless motion is off. */
@@ -412,8 +412,8 @@ final class HomeGridScreen extends Ui {
         LinearLayout bar=horizontal();bar.setBackground(rounded(panel(),R_PILL));bar.setPadding(dp(4),dp(4),dp(4),dp(4));
         barButton(bar,R.drawable.ic_layers,"Widget",false,this::pickWidget);
         barButton(bar,R.drawable.ic_palette,"Wallpaper",false,activity.wallpapers::pickWallpaper);
-        barButton(bar,R.drawable.ic_tune,"Pengaturan",false,()->{leaveEdit();activity.settingsScreen.showOptions();});
-        barButton(bar,R.drawable.ic_check,"Selesai",true,this::exitEdit);
+        barButton(bar,R.drawable.ic_tune,Lang.t("Pengaturan"),false,()->{leaveEdit();activity.settingsScreen.showOptions();});
+        barButton(bar,R.drawable.ic_check,Lang.t("Selesai"),true,this::exitEdit);
         bar.setVisibility(View.GONE);return bar;
     }
     private void barButton(LinearLayout bar,int res,String label,boolean primary,Runnable action){
@@ -479,20 +479,20 @@ final class HomeGridScreen extends Ui {
     /** Hapus dari Home and Ganti aplikasi for an unavailable tile. */
     private void missingMenu(HomeGrid.Item item){
         boolean folder=item.kind==HomeGrid.FOLDER;
-        LinearLayout body=vertical();TextView title=text(folder?"Folder "+item.name():"Aplikasi tidak tersedia",20,WHITE,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);body.addView(title,lp(MATCH,WRAP));gap(body,6);
-        body.addView(text(folder?"Aplikasi di folder ini tidak tersedia lagi.":"Aplikasi ini sudah tidak bisa dibuka. Mungkin dinonaktifkan, dihapus dari profil lain atau ikonnya diganti.",13,MUTE,false),lp(MATCH,WRAP));gap(body,10);
-        sheetRow(body,R.drawable.ic_apps,"Ganti aplikasi",()->replaceMissing(item));
-        sheetRow(body,R.drawable.ic_close,"Hapus dari Home",()->{if(item.kind==HomeGrid.APP)removeFromHome(item.key);else removeItem(item);});
-        sheet("Tidak tersedia",body,false);
+        LinearLayout body=vertical();TextView title=text(folder?"Folder "+item.name():Lang.t("Aplikasi tidak tersedia"),20,WHITE,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);body.addView(title,lp(MATCH,WRAP));gap(body,6);
+        body.addView(text(folder?Lang.t("Aplikasi di folder ini tidak tersedia lagi."):Lang.t("Aplikasi ini sudah tidak bisa dibuka. Mungkin dinonaktifkan, dihapus dari profil lain atau ikonnya diganti."),13,MUTE,false),lp(MATCH,WRAP));gap(body,10);
+        sheetRow(body,R.drawable.ic_apps,Lang.t("Ganti aplikasi"),()->replaceMissing(item));
+        sheetRow(body,R.drawable.ic_close,Lang.t("Hapus dari Home"),()->{if(item.kind==HomeGrid.APP)removeFromHome(item.key);else removeItem(item);});
+        sheet(Lang.t("Tidak tersedia"),body,false);
     }
     /** The chosen app takes the unavailable icon's cell; for a folder the chosen apps become its members. */
     private void replaceMissing(HomeGrid.Item item){
         if(!onGrid(item))return;
         boolean folder=item.kind==HomeGrid.FOLDER;
-        activity.folderSheets.pickApps("Ganti aplikasi",folder?"Simpan":"Ganti",null,Collections.<String>emptyList(),folder?HomeGrid.MAX_FOLDER:1,(name,keys)->{
+        activity.folderSheets.pickApps(Lang.t("Ganti aplikasi"),folder?Lang.t("Simpan"):Lang.t("Ganti"),null,Collections.<String>emptyList(),folder?HomeGrid.MAX_FOLDER:1,(name,keys)->{
             if(!onGrid(item)||keys.isEmpty())return;
             boolean ok=folder?grid.setFolderApps(item,keys):grid.replaceApp(item.key,keys.get(0));
-            if(!ok){toast("Tidak dapat diganti");return;}
+            if(!ok){toast(Lang.t("Tidak dapat diganti"));return;}
             // The chosen app may have left the only cell of another page.
             if(!editing)compact();
             save();refresh();
@@ -502,20 +502,20 @@ final class HomeGridScreen extends Ui {
     void appRows(LinearLayout body,App a){
         if(!active())return;
         boolean on=model().find(a.key())!=null;
-        sheetRow(body,on?R.drawable.ic_close:R.drawable.ic_home,on?"Hapus dari Home":"Tambah ke Home",()->{if(on)removeFromHome(a.key());else addToHome(a);});
+        sheetRow(body,on?R.drawable.ic_close:R.drawable.ic_home,on?Lang.t("Hapus dari Home"):Lang.t("Tambah ke Home"),()->{if(on)removeFromHome(a.key());else addToHome(a);});
     }
     private void addToHome(App a){
         HomeGrid g=model();
-        if(g.find(a.key())!=null){toast("Sudah ada di Home");return;}
+        if(g.find(a.key())!=null){toast(Lang.t("Sudah ada di Home"));return;}
         HomeGrid.Item item=HomeGrid.app(a.key());
-        if(item==null||!g.add(item)){toast("Home penuh. Hapus ikon atau perkecil widget dulu.");return;}
-        save();toast("Ditambahkan ke Home · halaman "+(item.page()+1));refresh();
+        if(item==null||!g.add(item)){toast(Lang.t("Home penuh. Hapus ikon atau perkecil widget dulu."));return;}
+        save();toast(Lang.f("Ditambahkan ke Home · halaman %d",item.page()+1));refresh();
     }
     private void removeFromHome(String key){
         HomeGrid g=model();
         if(!g.removeApp(key))return;
         if(!editing)compact();
-        save();toast("Dihapus dari Home");refresh();
+        save();toast(Lang.t("Dihapus dari Home"));refresh();
     }
     /** Hiding an app also takes it off Home. */
     void forgetApp(String key){removeApp(key);}
@@ -558,7 +558,7 @@ final class HomeGridScreen extends Ui {
     }
     private void editFolder(HomeGrid.Item folder){
         if(!onGrid(folder))return;
-        activity.folderSheets.pickApps("Atur aplikasi","Simpan",null,folder.apps(),HomeGrid.MAX_FOLDER,(name,keys)->{
+        activity.folderSheets.pickApps(Lang.t("Atur aplikasi"),Lang.t("Simpan"),null,folder.apps(),HomeGrid.MAX_FOLDER,(name,keys)->{
             if(!onGrid(folder))return;
             if(grid.setFolderApps(folder,keys)){if(!editing)compact();save();refresh();}
             if(onGrid(folder))openFolder(folder,null);
@@ -567,26 +567,26 @@ final class HomeGridScreen extends Ui {
     private void folderMenu(HomeGrid.Item folder){
         if(!onGrid(folder))return;
         activity.folderSheets.folderActions(folder.name(),()->openFolder(folder,null),()->editFolder(folder),
-            ()->activity.folderSheets.askFolderName("Ubah nama folder",folder.name(),name->{if(onGrid(folder)&&grid.rename(folder,name)){save();refresh();}}),
+            ()->activity.folderSheets.askFolderName(Lang.t("Ubah nama folder"),folder.name(),name->{if(onGrid(folder)&&grid.rename(folder,name)){save();refresh();}}),
             ()->confirmRemove(folder));
     }
     private void confirmRemove(HomeGrid.Item item){
         String name=item.kind==HomeGrid.FOLDER?"folder "+item.name():blockName(item).toLowerCase(Locale.ROOT);
-        dialog().setTitle("Hapus "+name+"?").setMessage(item.kind==HomeGrid.FOLDER?"Folder hilang dari Home. Aplikasinya tetap terpasang dan ada di laci.":"Hanya dihapus dari Home.")
-            .setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->removeItem(item)).show();
+        dialog().setTitle(Lang.f("Hapus %s?",name)).setMessage(item.kind==HomeGrid.FOLDER?Lang.t("Folder hilang dari Home. Aplikasinya tetap terpasang dan ada di laci."):Lang.t("Hanya dihapus dari Home."))
+            .setNegativeButton(Lang.t("Batal"),null).setPositiveButton(Lang.t("Hapus"),(d,w)->removeItem(item)).show();
     }
     private void blockMenu(HomeGrid.Item item){
         LinearLayout body=vertical();TextView title=text(blockName(item),20,WHITE,true);body.addView(title,lp(MATCH,WRAP));gap(body,10);
-        sheetRow(body,R.drawable.ic_expand,"Ubah ukuran",()->resizeDialog(item));
-        sheetRow(body,R.drawable.ic_close,"Hapus",()->removeItem(item));
+        sheetRow(body,R.drawable.ic_expand,Lang.t("Ubah ukuran"),()->resizeDialog(item));
+        sheetRow(body,R.drawable.ic_close,Lang.t("Hapus"),()->removeItem(item));
         sheet(blockName(item),body,false);
     }
-    private String blockName(HomeGrid.Item item){return item.kind==HomeGrid.CLOCK?"Jam dan tanggal":item.kind==HomeGrid.RECENTS?"Terakhir dibuka":"Widget";}
+    private String blockName(HomeGrid.Item item){return item.kind==HomeGrid.CLOCK?Lang.t("Jam dan tanggal"):item.kind==HomeGrid.RECENTS?Lang.t("Terakhir dibuka"):"Widget";}
     /** What TalkBack calls a block: a widget by its provider's label. */
     private String spokenName(HomeGrid.Item item){
         if(item.kind!=HomeGrid.WIDGET)return blockName(item);
         String label=widgetLabel(item.widgetId);
-        return label!=null?"Widget "+label:providerInfo(item.widgetId)==null?"Widget tidak tersedia":"Widget";
+        return label!=null?"Widget "+label:providerInfo(item.widgetId)==null?Lang.t("Widget tidak tersedia"):"Widget";
     }
     /** Takes an item off Home. A widget's id is deleted unless the Klasik Home still shows it. */
     void removeItem(HomeGrid.Item item){
@@ -658,7 +658,7 @@ final class HomeGridScreen extends Ui {
     boolean drop(DockDrag drag,Target t){
         if(grid==null||t==null||t.kind==NONE)return false;
         if(t.kind==SAME)return true;
-        if(t.kind==BLOCKED){toast("Tidak muat di sini");return false;}
+        if(t.kind==BLOCKED){toast(Lang.t("Tidak muat di sini"));return false;}
         HomeGrid.Item item=drag.homeItem;String key=draggedApp(drag);
         boolean fromDock=item==null&&!drag.fromDrawer&&activity.homeDock.indexOf(drag.key)>=0,ok=false;
         if(t.kind==MERGE&&key!=null)ok=grid.merge(t.over,key,"home:"+UUID.randomUUID(),folderName(t.over.key,key))!=null;
@@ -670,7 +670,7 @@ final class HomeGridScreen extends Ui {
             DockModel.Folder folder=activity.homeDock.folder(drag.key);
             if(folder!=null){HomeGrid.Item f=HomeGrid.folder("home:"+UUID.randomUUID(),folder.name,folder.apps);ok=grid.placeFolder(f,t.page,t.x,t.y);}
         }
-        if(!ok){toast("Tidak muat di sini");return false;}
+        if(!ok){toast(Lang.t("Tidak muat di sini"));return false;}
         if(fromDock){activity.homeDock.remove(drag.key);activity.dockBar.dockChanged();}
         save();refresh();return true;
     }
@@ -724,20 +724,20 @@ final class HomeGridScreen extends Ui {
         @Override public void onInitializeAccessibilityNodeInfo(View host,AccessibilityNodeInfo info){
             super.onInitializeAccessibilityNodeInfo(host,info);HomeGrid.Item item=itemOf(host);
             if(item==null||!onGrid(item))return;
-            if(grid.canNudge(item,-1,0))info.addAction(new AccessibilityAction(R.id.action_home_left,"Geser ke kiri"));
-            if(grid.canNudge(item,1,0))info.addAction(new AccessibilityAction(R.id.action_home_right,"Geser ke kanan"));
-            if(grid.canNudge(item,0,-1))info.addAction(new AccessibilityAction(R.id.action_home_up,"Geser ke atas"));
-            if(grid.canNudge(item,0,1))info.addAction(new AccessibilityAction(R.id.action_home_down,"Geser ke bawah"));
-            if(item.page()+1<HomeGrid.MAX_PAGES)info.addAction(new AccessibilityAction(R.id.action_home_next_page,"Pindah ke halaman berikutnya"));
-            if(item.page()>0)info.addAction(new AccessibilityAction(R.id.action_home_previous_page,"Pindah ke halaman sebelumnya"));
-            if(item.kind==HomeGrid.APP&&!missing(item))info.addAction(new AccessibilityAction(R.id.action_home_folder,"Masukkan ke folder Home"));
-            info.addAction(new AccessibilityAction(R.id.action_home_remove,"Hapus dari Home"));
+            if(grid.canNudge(item,-1,0))info.addAction(new AccessibilityAction(R.id.action_home_left,Lang.t("Geser ke kiri")));
+            if(grid.canNudge(item,1,0))info.addAction(new AccessibilityAction(R.id.action_home_right,Lang.t("Geser ke kanan")));
+            if(grid.canNudge(item,0,-1))info.addAction(new AccessibilityAction(R.id.action_home_up,Lang.t("Geser ke atas")));
+            if(grid.canNudge(item,0,1))info.addAction(new AccessibilityAction(R.id.action_home_down,Lang.t("Geser ke bawah")));
+            if(item.page()+1<HomeGrid.MAX_PAGES)info.addAction(new AccessibilityAction(R.id.action_home_next_page,Lang.t("Pindah ke halaman berikutnya")));
+            if(item.page()>0)info.addAction(new AccessibilityAction(R.id.action_home_previous_page,Lang.t("Pindah ke halaman sebelumnya")));
+            if(item.kind==HomeGrid.APP&&!missing(item))info.addAction(new AccessibilityAction(R.id.action_home_folder,Lang.t("Masukkan ke folder Home")));
+            info.addAction(new AccessibilityAction(R.id.action_home_remove,Lang.t("Hapus dari Home")));
             int[] lim=item.resizable()?limits(item):null;
             if(lim!=null){
-                if(item.spanX()<lim[1]&&grid.canResize(item,item.spanX()+1,item.spanY()))info.addAction(new AccessibilityAction(R.id.action_home_wider,"Lebarkan"));
-                if(item.spanX()>lim[0]&&grid.canResize(item,item.spanX()-1,item.spanY()))info.addAction(new AccessibilityAction(R.id.action_home_narrower,"Sempitkan"));
-                if(item.spanY()<lim[3]&&grid.canResize(item,item.spanX(),item.spanY()+1))info.addAction(new AccessibilityAction(R.id.action_home_taller,"Tinggikan"));
-                if(item.spanY()>lim[2]&&grid.canResize(item,item.spanX(),item.spanY()-1))info.addAction(new AccessibilityAction(R.id.action_home_shorter,"Pendekkan"));
+                if(item.spanX()<lim[1]&&grid.canResize(item,item.spanX()+1,item.spanY()))info.addAction(new AccessibilityAction(R.id.action_home_wider,Lang.t("Lebarkan")));
+                if(item.spanX()>lim[0]&&grid.canResize(item,item.spanX()-1,item.spanY()))info.addAction(new AccessibilityAction(R.id.action_home_narrower,Lang.t("Sempitkan")));
+                if(item.spanY()<lim[3]&&grid.canResize(item,item.spanX(),item.spanY()+1))info.addAction(new AccessibilityAction(R.id.action_home_taller,Lang.t("Tinggikan")));
+                if(item.spanY()>lim[2]&&grid.canResize(item,item.spanX(),item.spanY()-1))info.addAction(new AccessibilityAction(R.id.action_home_shorter,Lang.t("Pendekkan")));
             }
         }
         @Override public boolean performAccessibilityAction(View host,int action,Bundle args){
@@ -745,8 +745,8 @@ final class HomeGridScreen extends Ui {
             if(item!=null&&onGrid(item)){
                 int sx=action==R.id.action_home_left?-1:action==R.id.action_home_right?1:0,sy=action==R.id.action_home_up?-1:action==R.id.action_home_down?1:0;
                 if(sx!=0||sy!=0){
-                    if(grid.nudge(item,sx,sy)){save();refresh();toast("Baris "+(item.y()+1)+", kolom "+(item.x()+1));}
-                    else toast("Tidak bisa digeser ke sana");
+                    if(grid.nudge(item,sx,sy)){save();refresh();toast(Lang.f("Baris %d, kolom %d",item.y()+1,item.x()+1));}
+                    else toast(Lang.t("Tidak bisa digeser ke sana"));
                     return true;
                 }
                 if(action==R.id.action_home_next_page||action==R.id.action_home_previous_page){movePage(item,item.page()+(action==R.id.action_home_next_page?1:-1));return true;}
@@ -754,8 +754,8 @@ final class HomeGridScreen extends Ui {
                 if(action==R.id.action_home_remove){if(item.kind==HomeGrid.APP)removeFromHome(item.key);else confirmRemove(item);return true;}
                 int dx=action==R.id.action_home_wider?1:action==R.id.action_home_narrower?-1:0,dy=action==R.id.action_home_taller?1:action==R.id.action_home_shorter?-1:0;
                 if(dx!=0||dy!=0){
-                    if(grid.resize(item,item.spanX()+dx,item.spanY()+dy)){save();relayout(item);finishResize(item);toast("Lebar "+item.spanX()+", tinggi "+item.spanY());}
-                    else toast("Tidak muat");
+                    if(grid.resize(item,item.spanX()+dx,item.spanY()+dy)){save();relayout(item);finishResize(item);toast(Lang.f("Lebar %d, tinggi %d",item.spanX(),item.spanY()));}
+                    else toast(Lang.t("Tidak muat"));
                     return true;
                 }
             }
@@ -777,9 +777,9 @@ final class HomeGridScreen extends Ui {
         boolean added=target>=grid.pages();
         if(added&&grid.addPage()<0)return;
         // Only the page added for this move goes again; edit mode keeps its other empty pages.
-        if(!grid.moveToPage(item,target)){if(added&&!editing)compact();toast("Halaman "+(target+1)+" penuh");return;}
+        if(!grid.moveToPage(item,target)){if(added&&!editing)compact();toast(Lang.f("Halaman %d penuh",target+1));return;}
         if(!editing)grid.dropEmptyPages();
-        save();page=item.page();refresh();toast("Dipindah ke halaman "+(item.page()+1));
+        save();page=item.page();refresh();toast(Lang.f("Dipindah ke halaman %d",item.page()+1));
     }
     /** TalkBack's way into a Home folder: an existing one, or a new one in the icon's cell. */
     private void chooseHomeFolder(HomeGrid.Item icon){
@@ -788,24 +788,24 @@ final class HomeGridScreen extends Ui {
         ArrayList<HomeGrid.Item> folders=new ArrayList<>();
         for(HomeGrid.Item i:grid.items())if(i.kind==HomeGrid.FOLDER)folders.add(i);
         if(folders.isEmpty()){newHomeFolder(icon,app);return;}
-        LinearLayout body=vertical();body.addView(text("Masukkan ke folder Home",20,WHITE,true),lp(MATCH,WRAP));gap(body,10);
-        sheetRow(body,R.drawable.ic_plus,"Folder baru",()->newHomeFolder(icon,app));body.addView(divider(),lp(MATCH,1));
-        for(HomeGrid.Item f:folders)sheetRow(body,R.drawable.ic_folder,f.name()+" · "+visibleApps(f.apps()).size()+" aplikasi",()->{
+        LinearLayout body=vertical();body.addView(text(Lang.t("Masukkan ke folder Home"),20,WHITE,true),lp(MATCH,WRAP));gap(body,10);
+        sheetRow(body,R.drawable.ic_plus,Lang.t("Folder baru"),()->newHomeFolder(icon,app));body.addView(divider(),lp(MATCH,1));
+        for(HomeGrid.Item f:folders){int count=visibleApps(f.apps()).size();sheetRow(body,R.drawable.ic_folder,f.name()+" · "+Lang.n(count,"%d aplikasi"),()->{
             if(!onGrid(f)||!onGrid(icon))return;
-            if(!grid.addToFolder(f,icon.key)){toast("Folder penuh.");return;}
+            if(!grid.addToFolder(f,icon.key)){toast(Lang.t("Folder penuh."));return;}
             if(!editing)compact();
-            save();refresh();toast("Masuk ke "+f.name());
-        });
-        ScrollView scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet("Masukkan ke folder Home",scroll,false);
+            save();refresh();toast(Lang.f("Masuk ke %s",f.name()));
+        });}
+        ScrollView scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet(Lang.t("Masukkan ke folder Home"),scroll,false);
     }
     private void newHomeFolder(HomeGrid.Item icon,App app){
         int category=activity.categoryOf(app);
-        activity.folderSheets.pickApps("Folder baru","Buat",category==AppCategories.OTHER?"Folder":AppCategories.label(category),Collections.singletonList(icon.key),HomeGrid.MAX_FOLDER,(name,keys)->{
+        activity.folderSheets.pickApps(Lang.t("Folder baru"),Lang.t("Buat"),category==AppCategories.OTHER?"Folder":AppCategories.label(category),Collections.singletonList(icon.key),HomeGrid.MAX_FOLDER,(name,keys)->{
             if(!onGrid(icon))return;
             HomeGrid.Item f=grid.makeFolder(icon,"home:"+UUID.randomUUID(),name,keys);
-            if(f==null){toast("Folder tidak dapat dibuat");return;}
+            if(f==null){toast(Lang.t("Folder tidak dapat dibuat"));return;}
             if(!editing)compact();
-            save();refresh();toast("Folder "+f.name()+" dibuat");
+            save();refresh();toast(Lang.f("Folder %s dibuat",f.name()));
         });
     }
 
@@ -831,7 +831,7 @@ final class HomeGridScreen extends Ui {
             }
         }
         if(moved)v.requestLayout();
-        v.setContentDescription("Home, halaman "+(v.index+1)+" dari "+grid.pages()+(editing()?", mode edit":""));
+        v.setContentDescription(Lang.f("Home, halaman %d dari %d",v.index+1,grid.pages())+(editing()?Lang.t(", mode edit"):""));
         marks(v);
     }
     private void place(Cell cell,HomeGrid.Item item){
@@ -888,7 +888,7 @@ final class HomeGridScreen extends Ui {
         LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(2),dp(4),dp(2),dp(3));
         TextView mark=text("?",22,MUTE,true);mark.setGravity(Gravity.CENTER);mark.setBackground(rounded(card(),R_MD));mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         tile.addView(mark,lp(52,52));
-        TextView title=text("Tidak tersedia",12,MUTE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(1),dp(7),dp(1),0);title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        TextView title=text(Lang.t("Tidak tersedia"),12,MUTE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(dp(1),dp(7),dp(1),0);title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         if(!activity.showLabels)title.setVisibility(View.GONE);
         tile.addView(title,lp(MATCH,WRAP));pressScale(tile);
         press(tile,()->missingMenu(item));longPress(tile,v->hold(item,mark));
@@ -1058,21 +1058,21 @@ final class HomeGridScreen extends Ui {
     private void resizeDialog(HomeGrid.Item item){
         int[] lim=onGrid(item)?limits(item):null;
         if(lim==null)return;
-        if(lim[0]==lim[1]&&lim[2]==lim[3]){toast("Ukuran widget ini tidak dapat diubah.");return;}
+        if(lim[0]==lim[1]&&lim[2]==lim[3]){toast(Lang.t("Ukuran widget ini tidak dapat diubah."));return;}
         final int[] choice={item.spanX(),item.spanY()};
         LinearLayout body=vertical();body.setPadding(dp(24),dp(8),dp(24),0);
         final TextView[] widths=new TextView[lim[1]-lim[0]+1],heights=new TextView[lim[3]-lim[2]+1];
         final Runnable restyle=()->{for(int i=0;i<widths.length;i++)styleSegment(widths[i],choice[0]==lim[0]+i);for(int i=0;i<heights.length;i++)styleSegment(heights[i],choice[1]==lim[2]+i);};
         LinearLayout across=segmentTrack(),down=segmentTrack();
-        for(int i=0;i<widths.length;i++){final int n=lim[0]+i;widths[i]=segment(across,String.valueOf(n),()->{choice[0]=n;restyle.run();});widths[i].setContentDescription("Lebar "+n+" kolom");}
-        for(int i=0;i<heights.length;i++){final int n=lim[2]+i;heights[i]=segment(down,String.valueOf(n),()->{choice[1]=n;restyle.run();});heights[i].setContentDescription("Tinggi "+n+" baris");}
+        for(int i=0;i<widths.length;i++){final int n=lim[0]+i;widths[i]=segment(across,String.valueOf(n),()->{choice[0]=n;restyle.run();});widths[i].setContentDescription(Lang.n(n,"Lebar %d kolom"));}
+        for(int i=0;i<heights.length;i++){final int n=lim[2]+i;heights[i]=segment(down,String.valueOf(n),()->{choice[1]=n;restyle.run();});heights[i].setContentDescription(Lang.n(n,"Tinggi %d baris"));}
         restyle.run();
-        body.addView(text("Lebar (kolom)",14,MUTE,true));gap(body,8);body.addView(across,lp(MATCH,48));gap(body,16);
-        body.addView(text("Tinggi (baris)",14,MUTE,true));gap(body,8);body.addView(down,lp(MATCH,48));gap(body,8);
-        dialog().setTitle("Ukuran "+blockName(item).toLowerCase(Locale.ROOT)).setView(body).setNegativeButton("Batal",null).setPositiveButton("Terapkan",(d,w)->{
+        body.addView(text(Lang.t("Lebar (kolom)"),14,MUTE,true));gap(body,8);body.addView(across,lp(MATCH,48));gap(body,16);
+        body.addView(text(Lang.t("Tinggi (baris)"),14,MUTE,true));gap(body,8);body.addView(down,lp(MATCH,48));gap(body,8);
+        dialog().setTitle(Lang.f("Ukuran %s",blockName(item).toLowerCase(Locale.ROOT))).setView(body).setNegativeButton(Lang.t("Batal"),null).setPositiveButton(Lang.t("Terapkan"),(d,w)->{
             if(!onGrid(item)||choice[0]==item.spanX()&&choice[1]==item.spanY())return;
             if(grid.resize(item,choice[0],choice[1])){save();relayout(item);finishResize(item);}
-            else toast("Tidak muat: ada item lain di sebelahnya. Pindahkan dulu atau pilih ukuran lain.");
+            else toast(Lang.t("Tidak muat: ada item lain di sebelahnya. Pindahkan dulu atau pilih ukuran lain."));
         }).show();
     }
 
@@ -1084,15 +1084,15 @@ final class HomeGridScreen extends Ui {
         if(on==(current!=null))return true;
         if(!on){g.remove(current);if(!editing)g.dropEmptyPages();save();activity.invalidateHome();return true;}
         HomeGrid.Item item=kind==HomeGrid.CLOCK?HomeGrid.clock(g.columns(),2):HomeGrid.recents(g.columns(),1);
-        if(!(kind==HomeGrid.CLOCK&&g.place(item,0,0,0))&&!g.add(item)){toast("Home penuh. Kosongkan tempat dulu.");return false;}
-        save();activity.invalidateHome();toast((kind==HomeGrid.CLOCK?"Jam":"Terakhir dibuka")+" ada di halaman "+(item.page()+1));
+        if(!(kind==HomeGrid.CLOCK&&g.place(item,0,0,0))&&!g.add(item)){toast(Lang.t("Home penuh. Kosongkan tempat dulu."));return false;}
+        save();activity.invalidateHome();toast(kind==HomeGrid.CLOCK?Lang.f("Jam ada di halaman %d",item.page()+1):Lang.f("Terakhir dibuka ada di halaman %d",item.page()+1));
         return true;
     }
 
     // Widgets in the grid
     /** Opens the widget picker; the bound widget lands in the first free area (Widgets.finishPendingWidget). */
     void pickWidget(){
-        if(!activity.widgetsReady){toast("Layanan widget tidak tersedia");return;}
+        if(!activity.widgetsReady){toast(Lang.t("Layanan widget tidak tersedia"));return;}
         activity.widgets.selectWidget();
     }
     /**
@@ -1102,7 +1102,7 @@ final class HomeGridScreen extends Ui {
      */
     void placeWidget(int id){
         HomeGrid g=model();AppWidgetProviderInfo info=providerInfo(id);
-        if(info==null){deleteWidgetId(id);toast("Widget tidak terikat.");return;}
+        if(info==null){deleteWidgetId(id);toast(Lang.t("Widget tidak terikat."));return;}
         float[] cell=measuredCell();
         if(cell==null&&deferredWidget<0){deferredWidget=id;activity.homeScreen.showHome();return;}
         // A second widget while one still waits takes the estimate rather than replacing the first.
@@ -1111,8 +1111,8 @@ final class HomeGridScreen extends Ui {
         int sx=HomeGridLayout.widgetSpan(Build.VERSION.SDK_INT>=31?info.targetCellWidth:0,Math.round(info.minWidth/density),cell[0],g.columns());
         int sy=HomeGridLayout.widgetSpan(Build.VERSION.SDK_INT>=31?info.targetCellHeight:0,Math.round(info.minHeight/density),cell[1],g.rows());
         HomeGrid.Item item=HomeGrid.widget(id,sx,sy);
-        if(item==null||!g.add(item,page)){deleteWidgetId(id);toast("Home penuh. Tidak ada tempat untuk widget ini.");return;}
-        save();page=item.page();toast("Widget ditambahkan · halaman "+(item.page()+1));
+        if(item==null||!g.add(item,page)){deleteWidgetId(id);toast(Lang.t("Home penuh. Tidak ada tempat untuk widget ini."));return;}
+        save();page=item.page();toast(Lang.f("Widget ditambahkan · halaman %d",item.page()+1));
         activity.homeScreen.showHome();
     }
     private void deleteWidgetId(int id){if(activity.widgetHost!=null&&id!=activity.widgetId)try{activity.widgetHost.deleteAppWidgetId(id);}catch(RuntimeException ignored){}}
@@ -1121,8 +1121,8 @@ final class HomeGridScreen extends Ui {
         if(view==null){
             // The provider is gone: a small card that can take the widget off Home.
             LinearLayout card=vertical();card.setGravity(Gravity.CENTER);card.setBackground(rounded(card(),R_LG));card.setPadding(dp(8),dp(6),dp(8),dp(6));
-            TextView note=text("Widget tidak tersedia",12,MUTE,false);note.setGravity(Gravity.CENTER);note.setMaxLines(2);note.setEllipsize(TextUtils.TruncateAt.END);card.addView(note,lp(MATCH,WRAP));
-            TextView remove=text("Hapus",13,accent(),true);remove.setGravity(Gravity.CENTER);remove.setPadding(dp(12),0,dp(12),0);remove.setMinHeight(dp(40));remove.setContentDescription("Hapus widget yang tidak tersedia");press(remove,R_PILL,()->removeItem(item));
+            TextView note=text(Lang.t("Widget tidak tersedia"),12,MUTE,false);note.setGravity(Gravity.CENTER);note.setMaxLines(2);note.setEllipsize(TextUtils.TruncateAt.END);card.addView(note,lp(MATCH,WRAP));
+            TextView remove=text(Lang.t("Hapus"),13,accent(),true);remove.setGravity(Gravity.CENTER);remove.setPadding(dp(12),0,dp(12),0);remove.setMinHeight(dp(40));remove.setContentDescription(Lang.t("Hapus widget yang tidak tersedia"));press(remove,R_PILL,()->removeItem(item));
             card.addView(remove,lp(WRAP,WRAP));
             return blockCell(item,card);
         }
@@ -1187,7 +1187,7 @@ final class HomeGridScreen extends Ui {
         LinearLayout row=horizontal();row.setGravity(Gravity.CENTER);
         ArrayList<App> list=recentApps(item.spanX());
         if(list.isEmpty()){
-            TextView hint=text(activity.recordHistory?"Aplikasi yang dibuka lewat Dot muncul di sini.":"Pencatatan riwayat nonaktif. Aktifkan di Aplikasi & data.",13,MUTE,false);
+            TextView hint=text(activity.recordHistory?Lang.t("Aplikasi yang dibuka lewat Dot muncul di sini."):Lang.t("Pencatatan riwayat nonaktif. Aktifkan di Aplikasi & data."),13,MUTE,false);
             hint.setGravity(Gravity.CENTER_VERTICAL);hint.setPadding(dp(16),dp(8),dp(16),dp(8));hint.setBackground(rounded(card(),R_MD));
             row.addView(hint,new LinearLayout.LayoutParams(0,MATCH,1));return blockCell(item,row);
         }
@@ -1204,11 +1204,11 @@ final class HomeGridScreen extends Ui {
     private void describe(View view,HomeGrid.Item item){
         String name;
         switch(item.kind){
-            case HomeGrid.APP:{App a=visibleApp(item.key);name=a!=null?a.label:activity.appsLoaded?"Aplikasi tidak tersedia":"Aplikasi";break;}
-            case HomeGrid.FOLDER:{int n=visibleApps(item.apps()).size();name="Folder "+item.name()+", "+(n==0&&activity.appsLoaded?"aplikasinya tidak tersedia":n+" aplikasi");break;}
+            case HomeGrid.APP:{App a=visibleApp(item.key);name=a!=null?a.label:activity.appsLoaded?Lang.t("Aplikasi tidak tersedia"):Lang.t("Aplikasi");break;}
+            case HomeGrid.FOLDER:{int n=visibleApps(item.apps()).size();name="Folder "+item.name()+", "+(n==0&&activity.appsLoaded?Lang.t("aplikasinya tidak tersedia"):Lang.n(n,"%d aplikasi"));break;}
             default:name=spokenName(item);
         }
-        String where=", halaman "+(item.page()+1)+", baris "+(item.y()+1)+", kolom "+(item.x()+1)+(item.resizable()?", lebar "+item.spanX()+", tinggi "+item.spanY():"");
+        String where=Lang.f(", halaman %d, baris %d, kolom %d",item.page()+1,item.y()+1,item.x()+1)+(item.resizable()?Lang.f(", lebar %d, tinggi %d",item.spanX(),item.spanY()):"");
         View target=view instanceof HomePages.IconCell&&((ViewGroup)view).getChildCount()>0?((ViewGroup)view).getChildAt(0):view;
         target.setContentDescription(name+where);target.setAccessibilityDelegate(itemActions);
     }

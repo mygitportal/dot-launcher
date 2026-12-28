@@ -267,13 +267,13 @@ final class Wallpapers extends Ui {
     void pickWallpaper(){
         pickStamp=latarChanges;
         try{activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),REQ_WALLPAPER);}
-        catch(RuntimeException e){toast("Pemilih gambar tidak tersedia.");}
+        catch(RuntimeException e){toast(Lang.t("Pemilih gambar tidak tersedia."));}
     }
     /** The photo goes, and so does the saved Latar: the derived default applies again (the sky on a space palette). Dari foto keeps its palette. */
     void removeWallpaper(){
         photoFile().delete();activity.photoSaved=photoFile().exists();photoGeneration++;dropPhoto();
         activity.savedBackdrop=-1;activity.prefs.edit().remove("backdrop_mode").apply();latarChanged();
-        lookChanged();refreshWallpaperUi(true);toast("Wallpaper dihapus");
+        lookChanged();refreshWallpaperUi(true);toast(Lang.t("Wallpaper dihapus"));
     }
     /**
      * Reads the picked image off the main thread, crops it to the screen shape and keeps a private copy. Sets Foto saya
@@ -286,7 +286,7 @@ final class Wallpapers extends Ui {
         final int shortSide=Math.min(metrics.widthPixels,metrics.heightPixels),longSide=Math.max(metrics.widthPixels,metrics.heightPixels);
         // A photo without a vivid colour of its own gets the accent in use.
         final int fallback=accent();
-        toast("Memproses gambar…");
+        toast(Lang.t("Memproses gambar…"));
         activity.documents.execute(()->{
             Bitmap result=null,soft=null;LauncherPalette colors=null;
             try{
@@ -333,7 +333,7 @@ final class Wallpapers extends Ui {
                     return;
                 }
                 if(activity.isFinishing()||activity.startupFailed)return;
-                if(saved==null){toast("Gambar tidak bisa dipakai. Coba gambar lain.");return;}
+                if(saved==null){toast(Lang.t("Gambar tidak bisa dipakai. Coba gambar lain."));return;}
                 photoGeneration++;activity.photoSaved=true;
                 if(choose)activity.savedBackdrop=WallpaperPolicy.BACKDROP_PHOTO;
                 // Decoded pixels are kept only for Foto saya; otherwise the file waits for it.
@@ -343,7 +343,7 @@ final class Wallpapers extends Ui {
                 // back; with another palette the photo palette changes out of sight and the photo shows at once.
                 if(activity.photoPalette.recolors())refreshWallpaperUi(true,true);
                 else{activity.photoPalette.load();lookChanged();refreshWallpaperUi(true,false);}
-                toast(shows?"Wallpaper dipasang":"Foto disimpan untuk Foto saya");
+                toast(shows?Lang.t("Wallpaper dipasang"):Lang.t("Foto disimpan untuk Foto saya"));
             });
         });
     }

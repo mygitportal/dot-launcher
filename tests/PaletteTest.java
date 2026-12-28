@@ -8,7 +8,7 @@ import java.util.regex.*;
 public final class PaletteTest {
     private static int n;
     private static void check(boolean b,String desc){if(!b)throw new AssertionError(desc);n++;}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8));}
     public static void main(String[] args)throws Exception{
         // Stored in preferences: the numbers never change.
         check(LauncherPalette.MIDNIGHT==0&&LauncherPalette.FOREST==1&&LauncherPalette.MONO==2&&LauncherPalette.AMOLED==3&&LauncherPalette.KOSMOS==4,"old values kept");

@@ -35,30 +35,31 @@ final class SettingsIndex {
     /** Titles forgive a typo from this many letters a word (SearchIndex: 4 for app names); keywords forgive none. */
     static final int TITLE_TYPOS=5;
 
-    /** Notes for rows that only some modes show; SettingsScreen toasts them when the row is not on its page. */
-    static final String KLASIK="Hanya ada di tata letak Klasik",GRID="Hanya ada di tata letak Grid bebas",
-        PHOTO="Hanya ada saat Latar memakai Foto saya",MONO="Hanya ada dengan warna Dot Mono",UNDO="Muncul setelah paket tema dipakai";
+    /** Notes for rows that only some modes show; SettingsScreen toasts them (reason()) when the row is not on its page. Indonesian, shown through Lang.t. */
+    static final String KLASIK=Lang.key("Hanya ada di tata letak Klasik"),GRID=Lang.key("Hanya ada di tata letak Grid bebas"),
+        PHOTO=Lang.key("Hanya ada saat Latar memakai Foto saya"),MONO=Lang.key("Hanya ada dengan warna Dot Mono"),UNDO=Lang.key("Muncul setelah paket tema dipakai");
     /** The toasts when Latar is Foto saya and the row still waits for its photo: none is saved, or it could not be read. */
-    static final String NO_PHOTO="Pilih foto di Latar dulu",PHOTO_UNREADABLE="Foto tidak bisa dibaca. Pilih ulang di Latar";
+    static final String NO_PHOTO=Lang.key("Pilih foto di Latar dulu"),PHOTO_UNREADABLE=Lang.key("Foto tidak bisa dibaca. Pilih ulang di Latar");
     /**
      * What the app shows now, for search() and available(): the Home layout, Dot Mono, Latar on Foto saya, a photo saved,
      * that photo loaded, and a pack's undo. ALL ranks every entry as available.
      */
     static final int ON_KLASIK=1,ON_GRID=2,ON_MONO=4,ON_FOTO=8,ON_SAVED=16,ON_LOADED=32,ON_UNDO=64,ALL=127;
-    /** Words a query may carry around a setting's name: Indonesian verbs and fillers. A query of several words that finds nothing is tried again without them. */
+    /** Words a query may carry around a setting's name: Indonesian and English verbs and fillers. A query of several words that finds nothing is tried again without them. */
     static final Set<String> FILLERS=new HashSet<>(Arrays.asList("ganti","ubah","atur","matikan","nyalakan","hidupkan","aktifkan","nonaktifkan",
         "sembunyikan","tampilkan","buka","pilih","pasang","cara","bagaimana","gimana","untuk","di","ke","yang","dan","mengganti","mengubah","mengatur",
-        "mematikan","menyalakan","mengaktifkan","menonaktifkan","menyembunyikan","menampilkan","membuka","memilih","memasang"));
+        "mematikan","menyalakan","mengaktifkan","menonaktifkan","menyembunyikan","menampilkan","membuka","memilih","memasang",
+        "change","set","turn","on","off","enable","disable","show","hide","open","how","to","the","my"));
 
     static final class Entry {
         final int kind,page;
-        /** The exact text on the page: a row's title, a Switch's text, a card's title as shown (LATAR), a slider's label before its value. */
+        /** The exact text on the page, in Indonesian: a row's title, a Switch's text, a card's title as shown (LATAR), a slider's label before its value. */
         final String title;
-        /** What a result shows: the title, or for a card its name in sentence case (Latar). */
+        /** What a result shows, in Indonesian: the title, or for a card its name in sentence case (Latar). label() shows it. */
         final String label;
         /** The card's name as label writes it; null for a card or a page. */
         final String card;
-        /** Why the entry may be missing from its page in the current mode; null when its page always shows it. */
+        /** Why the entry may be missing from its page in the current mode, in Indonesian; null when its page always shows it. */
         final String note;
         /** The ON_ bits that must all hold for the page to show the entry; 0 when it always does. */
         final int needs;
@@ -68,51 +69,57 @@ final class SettingsIndex {
         private final SearchIndex[] titles,words;
         private final SearchIndex spread;
 
+        /** Searches the label and other titles in the UI language now (Lang.t), and the keywords as they are. */
         Entry(int kind,int page,String title,String label,String card,int needs,String keywords,String... also){
             this.kind=kind;this.page=page;this.title=title;this.label=label;this.card=card;this.needs=needs;this.note=note(needs);this.also=also;
             ArrayList<String> list=new ArrayList<>();
             for(String k:keywords.split(","))if(!k.trim().isEmpty())list.add(k.trim());
             this.keywords=list.toArray(new String[0]);
-            titles=new SearchIndex[1+also.length];titles[0]=new SearchIndex(label,"");
-            for(int i=0;i<also.length;i++)titles[i+1]=new SearchIndex(also[i],"");
-            words=new SearchIndex[this.keywords.length];StringBuilder all=new StringBuilder(label);
+            String shown=Lang.t(label);
+            titles=new SearchIndex[1+also.length];titles[0]=new SearchIndex(shown,"");
+            for(int i=0;i<also.length;i++)titles[i+1]=new SearchIndex(Lang.t(also[i]),"");
+            words=new SearchIndex[this.keywords.length];StringBuilder all=new StringBuilder(shown);
             for(int i=0;i<words.length;i++){words[i]=new SearchIndex(this.keywords[i],"");all.append(' ').append(this.keywords[i]);}
             spread=new SearchIndex(all.toString(),"");
         }
-        /** Where the entry is: page, SEPARATOR and card for a row (Tampilan › Latar), the page for a card, nothing for a page. */
-        String path(){return kind==PAGE?"":card==null?PAGES[page]:PAGES[page]+SEPARATOR+card;}
+        /** label in the UI language, as a result shows it. */
+        String label(){return Lang.t(label);}
+        /** Where the entry is, in the UI language: page, SEPARATOR and card for a row (Tampilan › Latar), the page for a card, nothing for a page. */
+        String path(){return kind==PAGE?"":card==null?Lang.t(PAGES[page]):Lang.t(PAGES[page])+SEPARATOR+Lang.t(card);}
         /**
          * Whether a view with this text is this entry: its title, another of its titles, a slider's label with the value
-         * after it, or for a VIEW the content description that starts with the title.
+         * after it, or for a VIEW the content description that starts with the title. The page shows them in the UI
+         * language, so they are compared through Lang.t.
          */
         boolean shows(String text){
             if(text==null)return false;
-            if(text.equals(title))return true;
-            for(String other:also)if(text.equals(other))return true;
-            return kind==SLIDER&&text.startsWith(title+" ")||kind==VIEW&&text.startsWith(title+",");
+            String shown=Lang.t(title);
+            if(text.equals(shown))return true;
+            for(String other:also)if(text.equals(Lang.t(other)))return true;
+            return kind==SLIDER&&text.startsWith(shown+" ")||kind==VIEW&&text.startsWith(shown+",");
         }
         /** Whether the entry's page shows it with these ON_ bits. */
         boolean available(int on){return (on&needs)==needs;}
         /**
-         * Why the page does not show the entry with these ON_ bits, short for a result's subtitle ("hanya di Klasik"); null
-         * when it does.
+         * Why the page does not show the entry with these ON_ bits, short for a result's subtitle ("hanya di Klasik"), in
+         * the UI language; null when it does.
          */
         String brief(int on){
             int missing=needs&~on;
             if(missing==0)return null;
-            if((missing&ON_KLASIK)!=0)return "hanya di Klasik";
-            if((missing&ON_GRID)!=0)return "hanya di Grid bebas";
-            if((missing&ON_MONO)!=0)return "hanya dengan Dot Mono";
-            if((missing&ON_FOTO)!=0)return "hanya dengan Foto saya";
-            if((missing&ON_SAVED)!=0)return "setelah foto dipilih";
-            if((missing&ON_LOADED)!=0)return "setelah foto dimuat";
-            return "setelah paket tema dipakai";
+            if((missing&ON_KLASIK)!=0)return Lang.t("hanya di Klasik");
+            if((missing&ON_GRID)!=0)return Lang.t("hanya di Grid bebas");
+            if((missing&ON_MONO)!=0)return Lang.t("hanya dengan Dot Mono");
+            if((missing&ON_FOTO)!=0)return Lang.t("hanya dengan Foto saya");
+            if((missing&ON_SAVED)!=0)return Lang.t("setelah foto dipilih");
+            if((missing&ON_LOADED)!=0)return Lang.t("setelah foto dimuat");
+            return Lang.t("setelah paket tema dipakai");
         }
-        /** The toast when the page does not show the entry with these ON_ bits: the note, or what Foto saya still lacks. */
+        /** The toast when the page does not show the entry with these ON_ bits, in the UI language: the note, or what Foto saya still lacks. */
         String reason(int on){
             int missing=needs&~on;
-            if((missing&(ON_KLASIK|ON_GRID|ON_MONO|ON_FOTO|ON_UNDO))!=0||note==null)return note;
-            return (missing&ON_SAVED)!=0?NO_PHOTO:PHOTO_UNREADABLE;
+            if((missing&(ON_KLASIK|ON_GRID|ON_MONO|ON_FOTO|ON_UNDO))!=0||note==null)return Lang.t(note);
+            return Lang.t((missing&ON_SAVED)!=0?NO_PHOTO:PHOTO_UNREADABLE);
         }
         /** Lower ranks first, -1 when the query misses: SearchIndex on the title, on a keyword plus KEYWORD, or on both together plus SPREAD. */
         int score(SearchIndex.Query query){int r=rank(query);return r<0?-1:r/2;}
@@ -134,21 +141,31 @@ final class SettingsIndex {
         }
     }
 
-    /** The built entries once ready(), else null. */
-    private static volatile List<Entry> built;
-    /** Whether the index is built. SettingsScreen searches on the main thread only after this; prepare() builds it. */
-    static boolean ready(){return built!=null;}
+    /** The entries and the UI language they were built for: an entry searches its title in that language. */
+    private static final class Built {
+        final boolean english;final List<Entry> entries;
+        Built(boolean english,List<Entry> entries){this.english=english;this.entries=entries;}
+    }
+    /** The last built index, else null. */
+    private static volatile Built built;
+    /** Whether the index is built for the UI language now. SettingsScreen searches on the main thread only after this; prepare() builds it. */
+    static boolean ready(){Built b=built;return b!=null&&b.english==Lang.english();}
     /**
      * Every entry: the pages in the hub's order (1, 2, 3, 6, 4, 5), each page from top to bottom. Built on the calling
-     * thread the first time, so the app calls it only through prepare() or after ready().
+     * thread the first time and again when the UI language changed, so the app calls it only through prepare() or after
+     * ready().
      */
-    static List<Entry> entries(){List<Entry> e=built;if(e==null){e=Holder.ENTRIES;built=e;}return e;}
+    static List<Entry> entries(){
+        boolean english=Lang.english();Built b=built;
+        if(b==null||b.english!=english){b=new Built(english,Collections.unmodifiableList(build()));built=b;}
+        return b.entries;
+    }
     private static final Object LOCK=new Object();
     private static boolean building;
     private static final ArrayList<Runnable> waiting=new ArrayList<>();
     /**
-     * Builds the index once per process on a background thread, never on the caller's. whenReady runs on that thread when
-     * it is built, or at once on the caller's if it is already; callers post it to their own thread.
+     * Builds the index once per UI language on a background thread, never on the caller's. whenReady runs on that thread
+     * when it is built, or at once on the caller's if it is already; callers post it to their own thread.
      */
     static void prepare(Runnable whenReady){
         synchronized(LOCK){
@@ -158,7 +175,8 @@ final class SettingsIndex {
                 building=true;
                 Thread worker=new Thread(()->{
                     List<Runnable> run;
-                    try{entries();}
+                    // Again if the language changed while it was built (a caller of the new language may be waiting).
+                    try{while(!ready())entries();}
                     finally{synchronized(LOCK){building=false;run=new ArrayList<>(waiting);waiting.clear();}}
                     for(Runnable r:run)r.run();
                 },"dot-settings-index");
@@ -222,14 +240,10 @@ final class SettingsIndex {
         return Math.max(0,bottom+margin-viewport);
     }
 
-    /** Built once per process: each entry prepares a few SearchIndex objects (prepare, at the activity's start). */
-    private static final class Holder {
-        static final List<Entry> ENTRIES=Collections.unmodifiableList(build());
-    }
-
     /**
-     * The pages as SettingsScreen, ThemePackSettings and HomeGridScreen.settingsRows build them. Keywords carry other
-     * words for the same thing, not words the title already has: a keyword that repeats a title word outranks every
+     * The pages as SettingsScreen, ThemePackSettings and HomeGridScreen.settingsRows build them. Titles, labels and cards
+     * are the Indonesian text, which the pages and results show through Lang.t; keywords mix Indonesian and English and
+     * carry other words for the same thing, not words the title already has: a keyword that repeats a title word outranks every
      * other title that only contains it. A control without a title of its own (the Latar, Hiasan and Tata letak Home
      * segments, the Buka Drawer choices, the palettes and clock models) is found through its card, whose keywords name
      * the options.

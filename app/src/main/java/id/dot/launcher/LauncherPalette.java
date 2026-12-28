@@ -3,8 +3,8 @@ package id.dot.launcher;
 final class LauncherPalette {
     /** Stored in preferences (theme_mode): only append, never renumber. PHOTO is Dari foto, the colours of the user's photo. */
     static final int MIDNIGHT=0, FOREST=1, MONO=2, AMOLED=3, KOSMOS=4, NEBULA=5, MARS=6, PHOTO=7, BLACK_HOLE=8, SUN=9, EARTH=10;
-    /** The one list of palette names, in value order. */
-    static final String[] NAMES={"Midnight","Forest","Dot Mono","AMOLED","Kosmos","Nebula","Mars","Dari foto","Black Hole","Sun","Earth"};
+    /** The one list of palette names, in value order. Proper names, except Dari foto, which is shown through Lang.t. */
+    static final String[] NAMES={"Midnight","Forest","Dot Mono","AMOLED","Kosmos","Nebula","Mars",Lang.key("Dari foto"),"Black Hole","Sun","Earth"};
     /** Every fixed palette value, in the order Warna lists them; Dari foto comes after them. */
     static final int[] FIXED={MIDNIGHT,FOREST,MONO,AMOLED,KOSMOS,NEBULA,MARS,BLACK_HOLE,SUN,EARTH};
     /** The fixed palettes MIDNIGHT to MARS by value; get() also has BLACK_HOLE to EARTH. Dari foto is none of them: get(PHOTO) reads the photo palette. */

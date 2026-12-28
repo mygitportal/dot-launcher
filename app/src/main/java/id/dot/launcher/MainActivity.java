@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
     String lastQuery="";
 
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);latest=new WeakReference<>(this);if(b!=null)gridHome.page=b.getInt("home_page",0);
+        super.onCreate(b);Lang.use(getResources().getConfiguration().getLocales().get(0).getLanguage());latest=new WeakReference<>(this);if(b!=null)gridHome.page=b.getInt("home_page",0);
         try { initialize();registerBack();try{LauncherApps svc=launcherApps();if(svc!=null){svc.registerCallback(catalog.profileCallback,mainHandler);profileCallbackRegistered=true;}}catch(RuntimeException ignored){} } catch(RuntimeException|LinkageError ex) { showFailure(ex); }
     }
     /** API 33+: the manifest opts in to OnBackInvokedCallback, so Back arrives through BackNavigation, not onBackPressed. */
@@ -221,11 +221,11 @@ public class MainActivity extends Activity {
         String message=android.util.Log.getStackTraceString(ex);
         try{getSharedPreferences("dot_home",MODE_PRIVATE).edit().putString("last_error",message).apply();}catch(Exception ignored){}
         ScrollView sc=new ScrollView(this);LinearLayout body=ui.vertical();body.setPadding(ui.dp(24),ui.dp(32),ui.dp(24),ui.dp(24));body.setBackgroundColor(INK);
-        body.addView(ui.text("Dot Launcher tidak dapat dimuat",24,WHITE,true),ui.lp(MATCH,WRAP));ui.gap(body,12);
-        body.addView(ui.text("Kirim detail ini untuk perbaikan. Pengaturan launcher bawaan tetap dapat dibuka.",15,MUTE,false),ui.lp(MATCH,WRAP));ui.gap(body,12);
+        body.addView(ui.text(Lang.t("Dot Launcher tidak dapat dimuat"),24,WHITE,true),ui.lp(MATCH,WRAP));ui.gap(body,12);
+        body.addView(ui.text(Lang.t("Kirim detail ini untuk perbaikan. Pengaturan launcher bawaan tetap dapat dibuka."),15,MUTE,false),ui.lp(MATCH,WRAP));ui.gap(body,12);
         TextView details=ui.text(message,13,WHITE,false);details.setTextIsSelectable(true);body.addView(details,ui.lp(MATCH,WRAP));ui.gap(body,18);
-        body.addView(ui.pill("Salin detail",INK,GREEN,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot Launcher error",message));ui.toast("Detail disalin");}),ui.lp(MATCH,WRAP));ui.gap(body,12);
-        body.addView(ui.pill("Pilih launcher sistem",WHITE,0xFF20283A,()->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception e){openSettings();}}),ui.lp(MATCH,WRAP));
+        body.addView(ui.pill(Lang.t("Salin detail"),INK,GREEN,()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot Launcher error",message));ui.toast(Lang.t("Detail disalin"));}),ui.lp(MATCH,WRAP));ui.gap(body,12);
+        body.addView(ui.pill(Lang.t("Pilih launcher sistem"),WHITE,0xFF20283A,()->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception e){openSettings();}}),ui.lp(MATCH,WRAP));
         sc.addView(body);if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(true);else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);getWindow().setStatusBarColor(INK);getWindow().setNavigationBarColor(INK);setContentView(sc);
     }
     @Override protected void onResume(){
@@ -335,7 +335,7 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
         }catch(Exception e){openSettings();}
     }
-    void openSettings(){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception e){ui.toast("Buka Pengaturan secara manual.");}}
+    void openSettings(){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception e){ui.toast(Lang.t("Buka Pengaturan secara manual."));}}
     boolean motionEnabled(){return BatteryPolicy.animations(reduceMotion,extraSaver,systemSaver,android.animation.ValueAnimator.areAnimatorsEnabled());}
     void resetMotion(View layer){if(layer!=null){layer.animate().cancel();if(layer.getAlpha()!=1f)layer.setAlpha(1f);if(layer.getScaleX()!=1f){layer.setScaleX(1f);layer.setScaleY(1f);}if(layer.getTranslationY()!=0)layer.setTranslationY(0);if(layer.getTranslationX()!=0)layer.setTranslationX(0);if(layer==screen)wallpapers.syncParallax();}}
     void settleMotion(){
@@ -392,7 +392,7 @@ public class MainActivity extends Activity {
                 Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(a.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 if(bounds!=null)i.setSourceBounds(bounds);startActivity(i);
             }
-        }catch(RuntimeException e){dualApps.launched(a,way,false);launchStats.record(System.nanoTime()-started,nativePath,false);ui.toast(a.additional?"Profil aplikasi tidak dapat dibuka oleh sistem.":"Aplikasi tidak dapat dibuka.");appsDirty=true;mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);return false;}
+        }catch(RuntimeException e){dualApps.launched(a,way,false);launchStats.record(System.nanoTime()-started,nativePath,false);ui.toast(a.additional?Lang.t("Profil aplikasi tidak dapat dibuka oleh sistem."):Lang.t("Aplikasi tidak dapat dibuka."));appsDirty=true;mainHandler.removeCallbacks(delayedScan);if(visible)mainHandler.postDelayed(delayedScan,350);return false;}
         dualApps.launched(a,way,true);launchStats.record(System.nanoTime()-started,nativePath,true);
         // Reopening the same app needs no preference write or home-row invalidation.
         if(recordHistory&&(recent.isEmpty()||!recent.iterator().next().equals(a.key()))){

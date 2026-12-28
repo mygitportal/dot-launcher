@@ -41,11 +41,11 @@ final class DockBar extends Ui {
         activity.prefs.edit().putString("dock_slots",j.toString()).putString("dock_folders",folders.toString()).putString("dock_swipe_actions",swipes.toString()).apply();activity.lastDockRender="";
     }
     private String dockLabel(int slot){
-        String key=activity.homeDock.get(slot);if(key.isEmpty())return "Kosong";DockModel.Folder folder=activity.homeDock.folder(key);if(folder!=null)return folder.name;App app=activity.find(key);return app==null?"Tidak tersedia":app.label;
+        String key=activity.homeDock.get(slot);if(key.isEmpty())return Lang.t("Kosong");DockModel.Folder folder=activity.homeDock.folder(key);if(folder!=null)return folder.name;App app=activity.find(key);return app==null?Lang.t("Tidak tersedia"):app.label;
     }
     void setDockEdit(boolean enabled){
         activity.dockEdit=enabled;activity.lastDockRender="";renderDock();
-        if(enabled)toast("Mode edit Dock · pilih slot kosong, tekan Back untuk selesai.");
+        if(enabled)toast(Lang.t("Mode edit Dock · pilih slot kosong, tekan Back untuk selesai."));
     }
     void openDockEdit(){activity.homeScreen.showHomeContent();setDockEdit(true);}
     void renderDock(){
@@ -65,7 +65,7 @@ final class DockBar extends Ui {
         LinearLayout slot=vertical();slot.setGravity(Gravity.CENTER);slot.setPadding(dp(1),dp(2),dp(1),dp(2));
         final boolean labels=activity.dockLabels&&!activity.dockVertical;
         if(entry.isEmpty()){
-            if(activity.dockEdit){FrameLayout plus=new FrameLayout(activity);GradientDrawable dash=rounded(card(),R_MD);dash.setStroke(dp(1),secondary(),dp(4),dp(3));plus.setBackground(dash);plus.addView(emptySlotMark(),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));slot.addView(plus,lp(activity.dockIconSize,activity.dockIconSize));press(slot,()->chooseAppForDockSlot(index));slot.setContentDescription("Slot Dock kosong "+(index+1)+" dari "+activity.homeDock.limit());}
+            if(activity.dockEdit){FrameLayout plus=new FrameLayout(activity);GradientDrawable dash=rounded(card(),R_MD);dash.setStroke(dp(1),secondary(),dp(4),dp(3));plus.setBackground(dash);plus.addView(emptySlotMark(),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));slot.addView(plus,lp(activity.dockIconSize,activity.dockIconSize));press(slot,()->chooseAppForDockSlot(index));slot.setContentDescription(Lang.f("Slot Dock kosong %d dari %d",index+1,activity.homeDock.limit()));}
             else{slot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         }else{
             View icon;
@@ -85,8 +85,8 @@ final class DockBar extends Ui {
             }else{TextView unavailable=text("?",22,MUTE,true);unavailable.setGravity(Gravity.CENTER);unavailable.setBackground(rounded(card(),R_MD));icon=unavailable;}
             slot.addView(icon,lp(activity.dockIconSize,activity.dockIconSize));String name=dockLabel(index);
             if(labels){TextView title=text(name,11,WHITE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(0,dp(4),0,0);slot.addView(title,lp(MATCH,WRAP));}
-            slot.setContentDescription(name+", posisi "+(index+1)+" dari "+activity.homeDock.limit()+(a!=null&&activity.updatingPackages.contains(a.component.getPackageName())?", sedang diperbarui":""));
-            press(slot,()->{if(folder!=null)activity.folderSheets.openFolder(folder,icon);else if(a!=null)activity.launch(a,icon);else toast("Aplikasi belum tersedia");});
+            slot.setContentDescription(Lang.f("%s, posisi %d dari %d",name,index+1,activity.homeDock.limit())+(a!=null&&activity.updatingPackages.contains(a.component.getPackageName())?Lang.t(", sedang diperbarui"):""));
+            press(slot,()->{if(folder!=null)activity.folderSheets.openFolder(folder,icon);else if(a!=null)activity.launch(a,icon);else toast(Lang.t("Aplikasi belum tersedia"));});
             slot.setOnTouchListener((v,e)->{
                 if(activity.motionEnabled()){
                     int action=e.getActionMasked();float scale=action==MotionEvent.ACTION_DOWN?.92f:action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL?1f:-1;
@@ -96,7 +96,7 @@ final class DockBar extends Ui {
             longPress(slot,v->{if(activity.homeDockTouchDown){activity.heldDockEntry=entry;activity.heldDrawerApp=a;activity.heldDrawerSource=icon;activity.dragAttempted=false;scaleTo(icon,1.22f);}else if(folder!=null)activity.folderSheets.folderMenu(folder);else if(a!=null)activity.appActions.appMenu(a);else manageDock();return true;});
             slot.setAccessibilityDelegate(new View.AccessibilityDelegate(){
                 @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
-                    super.onInitializeAccessibilityNodeInfo(host,info);if(index>0)info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_LEFT,"Pindah ke posisi "+index));if(index+1<activity.homeDock.limit())info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_RIGHT,"Pindah ke posisi "+(index+2)));
+                    super.onInitializeAccessibilityNodeInfo(host,info);if(index>0)info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_LEFT,Lang.f("Pindah ke posisi %d",index)));if(index+1<activity.homeDock.limit())info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(DOCK_MOVE_RIGHT,Lang.f("Pindah ke posisi %d",index+2)));
                 }
                 @Override public boolean performAccessibilityAction(View host,int action,Bundle args){
                     if(action==DOCK_MOVE_LEFT||action==DOCK_MOVE_RIGHT){moveDockEntry(entry,index+(action==DOCK_MOVE_LEFT?-1:1));return true;}return super.performAccessibilityAction(host,action,args);
@@ -119,31 +119,31 @@ final class DockBar extends Ui {
         });
     }
     private void chooseAppForDockSlot(int slot){
-        activity.folderSheets.pickApp("Aplikasi untuk Dock slot "+(slot+1),null,app->putDockApp(app,slot));
+        activity.folderSheets.pickApp(Lang.f("Aplikasi untuk Dock slot %d",slot+1),null,app->putDockApp(app,slot));
     }
     void manageDock(){
         String[] slots=new String[activity.homeDock.limit()];for(int i=0;i<slots.length;i++)slots[i]="Slot "+(i+1)+" · "+dockLabel(i);
-        dialog().setTitle("Kelola Dock").setItems(slots,(d,slot)->{
+        dialog().setTitle(Lang.t("Kelola Dock")).setItems(slots,(d,slot)->{
             if(activity.homeDock.get(slot).isEmpty()){chooseAppForDockSlot(slot);return;}DockModel.Folder f=activity.homeDock.folder(activity.homeDock.get(slot));if(f!=null){activity.folderSheets.folderMenu(f);return;}
-            dialog().setTitle(dockLabel(slot)).setItems(new String[]{"Ganti aplikasi","Hapus dari Dock"},(dialog,action)->{
-                if(action==0)chooseAppForDockSlot(slot);else{activity.homeDock.remove(activity.homeDock.get(slot));dockChanged();toast("Dihapus dari Dock");}
-            }).setNegativeButton("Batal",null).show();
-        }).setNegativeButton("Tutup",null).show();
+            dialog().setTitle(dockLabel(slot)).setItems(new String[]{Lang.t("Ganti aplikasi"),Lang.t("Hapus dari Dock")},(dialog,action)->{
+                if(action==0)chooseAppForDockSlot(slot);else{activity.homeDock.remove(activity.homeDock.get(slot));dockChanged();toast(Lang.t("Dihapus dari Dock"));}
+            }).setNegativeButton(Lang.t("Batal"),null).show();
+        }).setNegativeButton(Lang.t("Tutup"),null).show();
     }
     void addToDock(App app){
-        if(activity.homeDock.containsApp(app.key())){toast("Sudah ada di Dock");return;}
+        if(activity.homeDock.containsApp(app.key())){toast(Lang.t("Sudah ada di Dock"));return;}
         int free=activity.homeDock.firstEmpty();if(free>=0){putDockApp(app,free);return;}
-        toast("Dock penuh. Kosongkan slot atau seret ikon ke ikon untuk folder.");
+        toast(Lang.t("Dock penuh. Kosongkan slot atau seret ikon ke ikon untuk folder."));
     }
     private void putDockApp(App app,int slot){
-        if(app==null||!activity.homeDock.valid(slot)||activity.hidden.contains(app.key())||activity.find(app.key())==null){toast("Aplikasi tidak tersedia");return;}
+        if(app==null||!activity.homeDock.valid(slot)||activity.hidden.contains(app.key())||activity.find(app.key())==null){toast(Lang.t("Aplikasi tidak tersedia"));return;}
         int existing=activity.homeDock.indexOf(app.key());
-        if(existing==slot){toast("Sudah di slot ini");return;}
+        if(existing==slot){toast(Lang.t("Sudah di slot ini"));return;}
         if(existing<0&&!activity.homeDock.get(slot).isEmpty()){
-            String previous=activity.homeDock.get(slot);dialog().setTitle("Ganti "+dockLabel(slot)+"?")
-                    .setMessage("Tempatkan "+app.label+" di Dock slot "+(slot+1)+". Favorit dan aplikasi lain tidak dihapus.")
-                    .setNegativeButton("Batal",null).setPositiveButton("Ganti",(d,w)->{if(previous.equals(activity.homeDock.get(slot))&&activity.find(app.key())!=null&&!activity.hidden.contains(app.key())){if(activity.homeDock.place(app.key(),slot,true)){dockChanged();toast("Dock diperbarui");}}}).show();
-        }else if(activity.homeDock.place(app.key(),slot,false)){dockChanged();toast("Dock diperbarui");}
+            String previous=activity.homeDock.get(slot);dialog().setTitle(Lang.f("Ganti %s?",dockLabel(slot)))
+                    .setMessage(Lang.f("Tempatkan %s di Dock slot %d. Favorit dan aplikasi lain tidak dihapus.",app.label,slot+1))
+                    .setNegativeButton(Lang.t("Batal"),null).setPositiveButton(Lang.t("Ganti"),(d,w)->{if(previous.equals(activity.homeDock.get(slot))&&activity.find(app.key())!=null&&!activity.hidden.contains(app.key())){if(activity.homeDock.place(app.key(),slot,true)){dockChanged();toast(Lang.t("Dock diperbarui"));}}}).show();
+        }else if(activity.homeDock.place(app.key(),slot,false)){dockChanged();toast(Lang.t("Dock diperbarui"));}
     }
     void dockChanged(){activity.dockInitialized=true;saveDock();activity.refreshVisible();}
     /** Reused on every drag location event (main thread only). */
@@ -219,7 +219,7 @@ final class DockBar extends Ui {
                 boolean changed=false;
                 if(occupant.isEmpty())changed=activity.homeDock.place(drag.key,slot,false);
                 else if(app!=null&&isIconDrop(slot,event.getX(),event.getY()))changed=activity.homeDock.folderDrop(drag.key,slot);
-                if(!changed){toast("Slot penuh. Geser ke slot kosong atau tepat ke ikon untuk folder.");haptic(view,Haptics.DROP_REJECT);return false;}
+                if(!changed){toast(Lang.t("Slot penuh. Geser ke slot kosong atau tepat ke ikon untuk folder."));haptic(view,Haptics.DROP_REJECT);return false;}
                 drag.dropped=true;drag.oldSlot=old;drag.targetSlot=slot;dockChanged();haptic(view,Haptics.DROP_OK);return true;
             case DragEvent.ACTION_DRAG_ENDED:
                 highlightDock(-1);activity.activeDockDrag=null;clearHeld();activity.gestures.resetGesture();
@@ -238,15 +238,15 @@ final class DockBar extends Ui {
     private void addDrawerSlot(){
         LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(1),dp(2),dp(1),dp(2));
         DrawerGlyph glyph=new DrawerGlyph(activity,accent());glyph.setBackground(rounded(card(),R_MD));tile.addView(glyph,lp(activity.dockIconSize,activity.dockIconSize));
-        if(activity.dockLabels&&!activity.dockVertical){TextView label=text("Aplikasi",11,WHITE,false);label.setGravity(Gravity.CENTER);label.setMaxLines(1);label.setEllipsize(TextUtils.TruncateAt.END);label.setPadding(0,dp(4),0,0);tile.addView(label,lp(MATCH,WRAP));}
-        tile.setContentDescription("Buka laci aplikasi");press(tile,()->activity.drawerScreen.showDrawer(false));
+        if(activity.dockLabels&&!activity.dockVertical){TextView label=text(Lang.t("Aplikasi"),11,WHITE,false);label.setGravity(Gravity.CENTER);label.setMaxLines(1);label.setEllipsize(TextUtils.TruncateAt.END);label.setPadding(0,dp(4),0,0);tile.addView(label,lp(MATCH,WRAP));}
+        tile.setContentDescription(Lang.t("Buka laci aplikasi"));press(tile,()->activity.drawerScreen.showDrawer(false));
         // Dedicated action, deliberately excluded from dockSlotViews and drop targets.
         activity.dock.addView(tile,activity.dockVertical?new LinearLayout.LayoutParams(MATCH,0,1):new LinearLayout.LayoutParams(0,MATCH,1));
     }
     void configureDockSwipe(App source){
-        activity.folderSheets.pickApp("Swipe up pada "+source.label,"Nonaktif",app->{
+        activity.folderSheets.pickApp(Lang.f("Swipe up pada %s",source.label),Lang.t("Nonaktif"),app->{
             if(app==null)activity.dockSwipeActions.remove(source.key());else activity.dockSwipeActions.put(source.key(),app.key());
-            saveDock();toast(app==null?"Aksi ikon dinonaktifkan":"Aksi tersimpan; aktifkan Swipe up ikon di Home & Dock.");
+            saveDock();toast(app==null?Lang.t("Aksi ikon dinonaktifkan"):Lang.t("Aksi tersimpan; aktifkan Swipe up ikon di Home & Dock."));
         });
     }
 }

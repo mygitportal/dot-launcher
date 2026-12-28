@@ -9,7 +9,7 @@ public final class ClockGlassTest {
     private static double channel(int c){double f=c/255.0;return f<=.04045?f/12.92:Math.pow((f+.055)/1.055,2.4);}
     private static double lum(int c){return .2126*channel((c>>16)&255)+.7152*channel((c>>8)&255)+.0722*channel(c&255);}
     private static double contrast(int a,int b){double x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),java.nio.charset.StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),java.nio.charset.StandardCharsets.UTF_8));}
     /** Ui.MUTE: the moon phase label of the Fase bulan clock. */
     private static final int MUTE=0xFFA6B1C6;
     /** density, width and height in pixels: Klasik on a 1080 px wide screen, grid clock blocks, another density. */
