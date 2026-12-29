@@ -20,9 +20,9 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | Rilis | Tag `v4.1-beta` dan `v4.1.1-beta` menjalankan workflow Release; job "Sign APK" menunggu persetujuan pemilik, lalu GitHub Release pre-release dibuat. Run 4.0 (`52233562553`) dibatalkan |
 | Environment `release` | Ada. Required reviewer: `mygitportal`. Deployment: branch `main` dan tag `v*`. Daftar secret tidak bisa dibaca dari sesi sebelumnya |
 | Variabel `DOT_CERT_SHA256` | Tersimpan (`0e3af227…2e9c`); run `v4.1-beta` lulus pemeriksaan ini |
-| Branch remote | `main`, `blackhole-theme` (PR #21) |
-| Branch lokal | `english-ui` (`13d83c9`, `d29734e`) di atas `blackhole-theme`: UI ikut bahasa HP. Belum di-push, belum ada PR. JVM test lulus (48), build Dot Test lulus |
-| PR terbuka | #21 `blackhole-theme` ke `main`: paket tema Black Hole, Sun, Earth dan perbaikan alpha `SpaceBackdrop`. CI lulus, bisa di-merge, menunggu keputusan pemilik |
+| Branch remote | `main`, `blackhole-theme` (PR #21), `english-ui` (PR #22, di atas `blackhole-theme`) |
+| Branch lokal | Sama dengan remote |
+| PR terbuka | #21 `blackhole-theme` ke `main`: paket tema Black Hole, Sun, Earth dan perbaikan alpha `SpaceBackdrop`. #22 `english-ui` ke `blackhole-theme`: UI ikut bahasa HP, JVM test 48 lulus. CI keduanya lulus, menunggu keputusan pemilik. Merge #21 dulu |
 | Di HP pemilik | Dot Launcher 4.1.1 beta (`id.dot.launcher`, versionCode 26) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama launcher Mi (sudah dikembalikan). Dot Test 4.1-dev13 (versionCode 56, tema baru dan bahasa Inggris) juga terpasang, dengan paket Earth dan tata letak Grid; bahasa per aplikasinya kosong (ikut HP) |
 | CI di `main` | Lulus |
 | Build tes terakhir | "Dot Test" 4.1-dev13 (versionCode 56) dari `english-ui` (tema baru dan bahasa Inggris), dibangun di `build\DotLauncher-uitest.apk` dan sudah dicek di HP (bagian 12, A dan D). Kunci tes di PC pemilik (bagian 7) |
@@ -250,7 +250,7 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
 **Pending dari sesi 28 Desember 2026, urut:**
 
 A. **Selesai (29 Desember 2026): bahasa Inggris dicek di HP** dengan Dot Test 4.1-dev13. Hasilnya bersih di Home, Drawer (tab muat), panel tahan ikon dan keenam halaman Pengaturan (`build\poco\en.ps1 -Step walk`: 0 baris berbahasa Indonesia dari 244), dan Cari pengaturan "dock transparency" berjalan. Tidak ada teks terpotong di Tampilan dan Home & Dock. Bahasa Indonesia dicek lewat bahasa per aplikasi (`adb shell cmd locale set-app-locales id.dot.launcher.uitest --locales in-ID`, lalu dikosongkan lagi), bukan dengan mengganti bahasa HP. Teks langsung berganti, dan "transparansi dock" tetap ditemukan. Belum dibuka di HP: Setup, Dual Apps, folder dan laporan diagnostik. Helper `en.ps1` memakai content-desc Inggris (`-Step packdlg:<Paket>:<shot>` memasang paket lalu membuka dialog Ukuran grid).
-B. **PR bahasa Inggris.** Push `english-ui`, buka PR (base `blackhole-theme`, atau `main` setelah #21 di-merge), lalu tunggu CI.
+B. **Selesai: PR bahasa Inggris** #22 (https://github.com/mygitportal/dot-launcher/pull/22), base `blackhole-theme`, CI lulus. Kalau #21 di-merge dan branch-nya dihapus, GitHub memindahkan base #22 ke `main`; cek lagi CI-nya.
 C. **Merge** PR #21, lalu PR bahasa Inggris, hanya saat pemilik minta. Rilis berikutnya memuat keduanya (langkah 2 di bawah, versionCode 27).
 D. **Selesai (29 Desember 2026): tema baru di Pengaturan dan Klasik.** Dialog Ukuran grid dengan Black Hole (aksen amber), Sun (kuning) dan Earth (hijau di panel navy) rapi. Kartu pratinjau paket Black Hole dan Sun benar. Home Klasik dengan Earth menampilkan tepi Bumi dan Bulan di belakang Dock. Tidak ada perubahan kode.
 E. **Catatan terjemahan:**
