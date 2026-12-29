@@ -23,7 +23,7 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | Branch remote | `main`, plus `blackhole-theme`, `english-ui` dan `dock-drawer-icon` yang sudah di-merge (belum dihapus) |
 | Branch lokal | Sama dengan remote |
 | PR terbuka | Tidak ada. #21 (tema Black Hole, Sun, Earth), #22 (UI ikut bahasa HP) dan #23 (tombol drawer galaksi, komet di atas Dock) di-merge ke `main` 29 Desember 2026 (`d0f5d95`), belum dirilis |
-| Di HP pemilik | Dot Launcher 4.1.1 beta (`id.dot.launcher`, versionCode 26) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama launcher Mi (sudah dikembalikan). Dot Test 4.1-dev17 (versionCode 60, tema baru, bahasa Inggris, ikon galaksi dan komet) juga terpasang, dengan paket Sun, tata letak Grid dan Buka Drawer Swipe up; bahasa per aplikasinya kosong (ikut HP) |
+| Di HP pemilik | Dot Test 4.1-dev18 (`id.dot.launcher.uitest`, versionCode 61) jadi launcher utama (dipilih pemilik), paket Sun, tata letak Grid, Buka Drawer Swipe up, bar pencarian Home mati. Izin ADB Dual Apps untuk Dot Test diberikan lagi 29 Desember 2026 (`INTERACT_ACROSS_USERS`, `WRITE_SECURE_SETTINGS`; `hidden_api_policy` 1). Dot Launcher 4.1.1 (`id.dot.launcher`) tidak terpasang lagi. Bahasa per aplikasi Dot Test kosong (ikut HP) |
 | CI di `main` | Lulus |
 | Build tes terakhir | "Dot Test" 4.1-dev17 (versionCode 60) dari `dock-drawer-icon`, dibangun di `build\DotLauncher-uitest.apk` dan dicek di HP: galaksi dengan Earth, Black Hole dan Sun, komet di atas Dock dengan Sun, swipe up tetap membuka Drawer, pratinjau Dock di Home & Dock. Bahasa Inggris dicek dengan 4.1-dev13 (bagian 12, A dan D). Kunci tes di PC pemilik (bagian 7) |
 
@@ -149,6 +149,7 @@ Selama pengembangan, pemilik menguji build terpisah yang terpasang berdampingan 
 - Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 56 (`4.1-dev13`). Berikutnya `4.1-dev14`, versionCode 57.
 - Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 57 -Name 4.1-dev14`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
 - Izin ADB Dual Apps diberikan per paket: untuk Dot Test, pakai `id.dot.launcher.uitest` (baris "Buka clone tanpa pemilih" menampilkan perintah untuk paketnya sendiri).
+- Izin itu hilang kalau Dot Test di-uninstall lalu dipasang ulang (`adb install -r` mempertahankannya). Gejalanya: clone memunculkan pemilih HyperOS lagi. Cek dengan `adb shell dumpsys package id.dot.launcher.uitest | findstr granted`. Ini terjadi setelah pemasangan baru 28 Desember 2026 21:51, lalu izinnya diberikan lagi 29 Desember.
 - Data Dot Test terpisah dari Dot Launcher, jadi build tes tidak menguji upgrade dengan data asli.
 
 ```bash
@@ -244,6 +245,8 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
 - **Umum**
   - Update 3.9 ke 4.0 dengan data asli belum dipastikan: cek favorit, Dock, folder, widget, dan migrasi ke Home grid.
   - Notifikasi aplikasi yang telat (misalnya WhatsApp) disebabkan penghemat baterai HyperOS per aplikasi, bukan Dot. Saran ke pemilik: Mulai otomatis aktif, Penghemat baterai "Tidak ada batasan", kunci aplikasi di layar aplikasi terbaru.
+
+- **Bersihkan semua di Recents HyperOS menutup Dot** (launcher pihak ketiga, pid berganti), jadi Home mulai dingin. Daftar aplikasi selesai dimuat sekitar 0,3 detik kemudian. Sampai saat itu Dock menampilkan kotak ikon kosong (sebelum 4.1-dev18: tanda tanya) dan item Home Grid belum tampil. Kalau mau ikon langsung muncul, butuh cache ikon di disk; belum dibuat.
 
 ## 12. Langkah berikutnya
 
