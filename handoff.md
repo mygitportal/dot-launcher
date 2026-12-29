@@ -25,7 +25,7 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | PR terbuka | Tidak ada. #21 (tema Black Hole, Sun, Earth), #22 (UI ikut bahasa HP) dan #23 (tombol drawer galaksi, komet di atas Dock) di-merge ke `main` 29 Desember 2026 (`d0f5d95`), belum dirilis |
 | Di HP pemilik | Dot Test 4.1-dev18 (`id.dot.launcher.uitest`, versionCode 61) jadi launcher utama (dipilih pemilik), paket Sun, tata letak Grid, Buka Drawer Swipe up, bar pencarian Home mati. Izin ADB Dual Apps untuk Dot Test diberikan lagi 29 Desember 2026 (`INTERACT_ACROSS_USERS`, `WRITE_SECURE_SETTINGS`; `hidden_api_policy` 1). Dot Launcher 4.1.1 (`id.dot.launcher`) tidak terpasang lagi. Bahasa per aplikasi Dot Test kosong (ikut HP) |
 | CI di `main` | Lulus |
-| Build tes terakhir | "Dot Test" 4.1-dev17 (versionCode 60) dari `dock-drawer-icon`, dibangun di `build\DotLauncher-uitest.apk` dan dicek di HP: galaksi dengan Earth, Black Hole dan Sun, komet di atas Dock dengan Sun, swipe up tetap membuka Drawer, pratinjau Dock di Home & Dock. Bahasa Inggris dicek dengan 4.1-dev13 (bagian 12, A dan D). Kunci tes di PC pemilik (bagian 7) |
+| Build tes terakhir | "Dot Test" 4.1-dev18 (versionCode 61) dari `dock-cold-start` (PR #25), terpasang dan dicek di HP: Dock tanpa tanda tanya setelah Bersihkan semua, clone WhatsApp terbuka tanpa pemilih. Kunci tes di PC pemilik (bagian 7) |
 
 ## 3. Aturan produk
 
@@ -146,11 +146,12 @@ ANDROID_HOME=/path/ke/sdk DOT_KEYSTORE=/path/kunci.jks DOT_KEY_ALIAS=alias ./bui
 
 Selama pengembangan, pemilik menguji build terpisah yang terpasang berdampingan dengan Dot asli:
 
-- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 56 (`4.1-dev13`). Berikutnya `4.1-dev14`, versionCode 57.
-- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 57 -Name 4.1-dev14`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
+- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 61 (`4.1-dev18`). Berikutnya `4.1-dev19`, versionCode 62.
+- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 62 -Name 4.1-dev19`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
 - Izin ADB Dual Apps diberikan per paket: untuk Dot Test, pakai `id.dot.launcher.uitest` (baris "Buka clone tanpa pemilih" menampilkan perintah untuk paketnya sendiri).
 - Izin itu hilang kalau Dot Test di-uninstall lalu dipasang ulang (`adb install -r` mempertahankannya). Gejalanya: clone memunculkan pemilih HyperOS lagi. Cek dengan `adb shell dumpsys package id.dot.launcher.uitest | findstr granted`. Ini terjadi setelah pemasangan baru 28 Desember 2026 21:51, lalu izinnya diberikan lagi 29 Desember.
 - Data Dot Test terpisah dari Dot Launcher, jadi build tes tidak menguji upgrade dengan data asli.
+- **Dot Test adalah launcher harian pemilik** (sejak 29 Desember 2026, sengaja, karena masih sering dites). Setelah tes lewat ADB, biarkan Dot Test sebagai Home; jangan kembalikan launcher Mi. Pasang build baru dengan `adb install -r` supaya data dan izin ADB tetap ada.
 
 ```bash
 BT=$ANDROID_HOME/build-tools/35.0.0; PL=$ANDROID_HOME/platforms/android-35/android.jar; O=build/test-apk
