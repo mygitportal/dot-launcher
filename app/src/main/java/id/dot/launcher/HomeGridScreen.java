@@ -846,11 +846,11 @@ final class HomeGridScreen extends Ui {
             case HomeGrid.FOLDER:b.append(item.name());for(String key:item.apps())appPart(b,key);break;
             case HomeGrid.WIDGET:b.append(item.widgetId).append(widgetViews.containsKey(item.widgetId));break;
             case HomeGrid.CLOCK:b.append(activity.homeScreen.clockStyle()).append(activity.clockGlass).append(activity.themeMode).append(':').append(LauncherPalette.colorsVersion(activity.themeMode)).append(activity.decor());break;
-            default:b.append(item.spanX()).append(activity.recordHistory);for(App a:recentApps(item.spanX()))b.append('|').append(a.key()).append(a.label);
+            default:b.append(item.spanX()).append(activity.recordHistory);for(App a:recentApps(item.spanX()))b.append('|').append(a.key()).append(a.label).append(a.stub()?"~":"");
         }
         return b.toString();
     }
-    private void appPart(StringBuilder b,String key){App a=visibleApp(key);b.append('|').append(key).append(':').append(a==null?"-":a.label);}
+    private void appPart(StringBuilder b,String key){App a=visibleApp(key);b.append('|').append(key).append(':').append(a==null?"-":a.stub()?a.label+"~":a.label);}
     private App visibleApp(String key){App a=activity.find(key);return a==null||activity.hidden.contains(key)?null:a;}
     private ArrayList<App> visibleApps(List<String> keys){ArrayList<App> list=new ArrayList<>();for(String k:keys){App a=visibleApp(k);if(a!=null)list.add(a);}return list;}
     private ArrayList<App> recentApps(int count){

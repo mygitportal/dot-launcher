@@ -14,5 +14,8 @@ final class App {
         key=ProfileKey.key(component.flattenToString(),!additional,serial);CharSequence rawLabel=item.getLabel();label=(rawLabel==null?component.getPackageName():rawLabel.toString())+(additional?" Dual":"");searchable=new SearchIndex(label,component.getPackageName());
         ApplicationInfo a=item.getApplicationInfo();category=AppCategories.androidCategory(a==null?-1:a.category,component.getPackageName());
     }
+    /** A stand-in from HomeSnapshot after a cold start, until the scan replaces it: no ResolveInfo, so it never decodes an icon. */
+    App(ComponentName c,String l,UserHandle u,String k,int cat){component=c;label=l;user=u;additional=!u.equals(android.os.Process.myUserHandle());key=k;info=null;profileInfo=null;searchable=new SearchIndex(l,c.getPackageName());category=cat;}
+    boolean stub(){return info==null&&profileInfo==null;}
     String key(){return key;}
 }

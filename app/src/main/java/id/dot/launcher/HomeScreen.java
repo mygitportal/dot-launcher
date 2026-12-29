@@ -179,7 +179,7 @@ final class HomeScreen extends Ui {
     }
     String appSignature(ArrayList<App> items){
         StringBuilder b=new StringBuilder().append(activity.iconGeneration).append('|').append(activity.showLabels);
-        for(App a:items)b.append('|').append(a.key()).append(':').append(a.label);return b.toString();
+        for(App a:items)b.append('|').append(a.key()).append(':').append(a.label).append(a.stub()?"~":"");return b.toString();
     }
     void renderFavorites(){
         if(activity.drawer||activity.settingsOpen||activity.dock==null)return;

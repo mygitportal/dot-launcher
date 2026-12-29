@@ -54,7 +54,7 @@ Jangan dilanggar tanpa persetujuan eksplisit pemilik.
 - **Edge-to-edge:** bar status dan navigasi transparan, inset dipasang sebagai padding host. Inset keyboard hanya dipakai di Drawer dan hub Pengaturan; Home dan widget tidak pernah mengecil karena keyboard.
 - **Thread:** main; `loader` (single thread: scan aplikasi, shortcut, katalog widget, indeks); `documents` (single thread: backup, foto); `iconLoader` (2 thread, antrean 96); `Dot-frame-metrics` (HandlerThread, hanya selama pengukuran).
 - **Logika murni** (tanpa import Android) dipisah ke kelas sendiri supaya bisa dites di JVM. `scripts/check.sh` otomatis memasukkan semua berkas tanpa import Android ke kompilasi tes.
-- **Penyimpanan:** SharedPreferences `dot_home`; file `wallpaper.jpg` di filesDir; AppWidgetHost id 181.
+- **Penyimpanan:** SharedPreferences `dot_home`; file `wallpaper.jpg` di filesDir; `cacheDir/home-snapshot/` (ikon Home untuk mulai dingin, boleh dihapus sistem kapan saja); AppWidgetHost id 181.
 - **Request code:** 50 (peran Home), 71 dan 72 (bind dan konfigurasi widget), 73 dan 74 (simpan dan buka backup), 75 (pilih foto wallpaper).
 
 ### Modul
@@ -247,7 +247,7 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
   - Update 3.9 ke 4.0 dengan data asli belum dipastikan: cek favorit, Dock, folder, widget, dan migrasi ke Home grid.
   - Notifikasi aplikasi yang telat (misalnya WhatsApp) disebabkan penghemat baterai HyperOS per aplikasi, bukan Dot. Saran ke pemilik: Mulai otomatis aktif, Penghemat baterai "Tidak ada batasan", kunci aplikasi di layar aplikasi terbaru.
 
-- **Bersihkan semua di Recents HyperOS menutup Dot** (launcher pihak ketiga, pid berganti), jadi Home mulai dingin. Daftar aplikasi selesai dimuat sekitar 0,3 detik kemudian. Sampai saat itu Dock menampilkan kotak ikon kosong (sebelum 4.1-dev18: tanda tanya) dan item Home Grid belum tampil. Kalau mau ikon langsung muncul, butuh cache ikon di disk; belum dibuat.
+- **Bersihkan semua di Recents HyperOS menutup Dot** (launcher pihak ketiga, pid berganti), jadi Home mulai dingin dan scan aplikasi butuh sekitar 0,3 detik. Sejak 4.1-dev19, `ColdStart` menyimpan aplikasi Home (Dock dan foldernya, halaman Grid atau baris Klasik, 4 terakhir dibuka; maks 48) saat `onStop` ke `cacheDir/home-snapshot/`: `index` (`HomeSnapshot`, teks) dan satu PNG per ikon. Proses baru membacanya sebelum frame pertama (log "Cold start: N Home apps and M icons in X ms", 4 ms di POCO F7) sebagai `App` pengganti (`App.stub()`, tanpa ResolveInfo, tidak men-decode ikon). Scan menggantinya; tanda tangan Home menyertakan `stub()` supaya Home digambar ulang. Ikon ditulis ulang hanya kalau berubah (`Bitmap.sameAs`).
 
 ## 12. Langkah berikutnya
 

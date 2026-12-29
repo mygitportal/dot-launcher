@@ -47,6 +47,7 @@ final class AppIcons extends Ui {
         Tile t=createTile(home);bindTile(t,a);return t.view;
     }
     void invalidatePackageIcons(String pkg){
+        activity.coldStart.forget(pkg);
         for(String key:new ArrayList<>(activity.iconCache.snapshot().keySet()))if(pkg==null||key.startsWith(pkg+"/"))activity.iconCache.remove(key);
         for(String key:new ArrayList<>(activity.pendingIcons.keySet()))if(pkg==null||key.startsWith(pkg+"/")){
             activity.pendingIcons.remove(key);Future<?> task=activity.pendingLoads.remove(key);if(task!=null&&task.cancel(false))activity.iconCancelled++;
@@ -96,13 +97,14 @@ final class AppIcons extends Ui {
         IconState state=new IconState(key,activity.iconGeneration);view.setTag(state);
         Bitmap hit=activity.iconCache.get(key);
         if(hit!=null){activity.iconHits++;state.loaded=true;Drawable existing=view.getDrawable();if(!(existing instanceof BitmapDrawable)||((BitmapDrawable)existing).getBitmap()!=hit)view.setImageBitmap(hit);return;}
-        if(!activity.visible){view.setImageDrawable(rounded(panel(),13));return;}
+        // A cold start's stand-in shows its saved icon; the real app from the scan decodes it.
+        if(!activity.visible||a.stub()){view.setImageDrawable(activity.coldStart.placeholder(key));return;}
         ArrayList<WeakReference<ImageView>> waiting=activity.pendingIcons.get(key);
         if(waiting!=null){
             for(WeakReference<ImageView> ref:waiting)if(ref.get()==view)return;
-            view.setImageDrawable(rounded(panel(),13));waiting.add(new WeakReference<>(view));return;
+            view.setImageDrawable(activity.coldStart.placeholder(key));waiting.add(new WeakReference<>(view));return;
         }
-        activity.iconMisses++;view.setImageDrawable(rounded(panel(),13));
+        activity.iconMisses++;view.setImageDrawable(activity.coldStart.placeholder(key));
         waiting=new ArrayList<>();waiting.add(new WeakReference<>(view));activity.pendingIcons.put(key,waiting);
         final ArrayList<WeakReference<ImageView>> requests=waiting;
         final int size=Math.max(96,Math.min(160,dp(59)));final int epoch=activity.workEpoch;final IconPack pack=activity.iconPack;
