@@ -6,8 +6,8 @@ import android.graphics.drawable.Drawable;
 /**
  * Home & Dock's Dock strip: a band of the backdrop around the Dock (a thumbnail of the photo or the sky, or the surface
  * colour) with the Dock over it as Home draws it: its fill at the chosen transparency, the frosted glass with its light
- * edge, the Kosmik edge glow, one dot per app slot Home shows (DockBar.visibleSlots), the drawer cell where
- * DockLayout.buttonInsertion puts it (the galaxy, or the comet for Swipe up), and label bars when labels are; icon sizes follow DockLayout.iconSize.
+ * edge, the Kosmik edge glow, one dot per app slot Home shows (DockBar.visibleSlots), the drawer button (its
+ * galaxy) where DockLayout.buttonInsertion puts it when it is on, and label bars when labels are; icon sizes follow DockLayout.iconSize.
  * The strip is the Home screen's width scaled down, so the Dock keeps its proportions. Each setter changes one value and
  * redraws, so the strip follows the slider while it moves without a new page, and tells its owner (onChange) so the
  * strip's TalkBack description follows too. Everything is prepared in the setters and onBoundsChange; draw allocates
@@ -50,7 +50,7 @@ final class DockPreview extends Drawable {
     void setGlass(boolean on){if(glass!=on){glass=on;invalidateSelf();changed();}}
     /** Label ikon Dock: a taller Dock with a label bar under every icon. */
     void setLabels(boolean on){if(labels!=on){labels=on;layout();invalidateSelf();changed();}}
-    /** Tombol drawer di dock: the galaxy among the app dots; off (Swipe up) the comet. */
+    /** Tombol drawer di dock: the galaxy among the app dots. */
     void setButton(boolean on){if(button!=on){button=on;layout();invalidateSelf();changed();}}
     /** The app slots Home shows (DockBar.visibleSlots): the dots, their size and the drawer button's place follow. */
     void setSlots(int count){int n=Math.max(DockLayout.MIN,Math.min(DockModel.SIZE,count));if(slots!=n){slots=n;layout();invalidateSelf();changed();}}
@@ -86,8 +86,8 @@ final class DockPreview extends Drawable {
         k=frame.width()/screenDp;
         float width=DockLayout.dockWidth(screenDp)*k,height=DockLayout.dockHeight(labels)*k;
         dock.set(frame.centerX()-width/2,frame.centerY()-height/2,frame.centerX()+width/2,frame.centerY()+height/2);
-        int cells=DockLayout.occupiedCells(slots,true);
-        radius=28*k;icon=DockLayout.iconSize(DockLayout.dockWidth(screenDp)-12,cells)*k;cell=(dock.width()-12*k)/cells;art.set(icon,!button);
+        int cells=DockLayout.occupiedCells(slots,button);
+        radius=28*k;icon=DockLayout.iconSize(DockLayout.dockWidth(screenDp)-12,cells)*k;cell=(dock.width()-12*k)/cells;art.set(icon);
         // An icon, or an icon over a 4 dp gap and a line of 11 sp text, centred in the Dock.
         float stack=labels?icon+17*k:icon;iconY=dock.centerY()-stack/2+icon/2;labelY=iconY+icon/2+9*k;
         stroke=Math.max(1,k);glowStroke=Math.max(1,1.2f*k);
@@ -121,7 +121,7 @@ final class DockPreview extends Drawable {
             box.set(dock);box.inset(glowStroke*2,glowStroke*2);c.drawRoundRect(box,radius,radius,glowHalo);
             box.set(dock);box.inset(glowStroke/2,glowStroke/2);c.drawRoundRect(box,radius,radius,glowEdge);
         }
-        int cells=DockLayout.occupiedCells(slots,true),insert=DockLayout.buttonInsertion(slots);
+        int cells=DockLayout.occupiedCells(slots,button),insert=button?DockLayout.buttonInsertion(slots):-1;
         for(int i=0,app=0;i<cells;i++){
             float x=dock.left+6*k+cell*(i+.5f);
             if(i==insert)art.draw(c,x-icon/2,iconY-icon/2);
