@@ -23,9 +23,9 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | Branch remote | `main`, `blackhole-theme` (PR #21) |
 | Branch lokal | `english-ui` (`13d83c9`, `d29734e`) di atas `blackhole-theme`: UI ikut bahasa HP. Belum di-push, belum ada PR. JVM test lulus (48), build Dot Test lulus |
 | PR terbuka | #21 `blackhole-theme` ke `main`: paket tema Black Hole, Sun, Earth dan perbaikan alpha `SpaceBackdrop`. CI lulus, bisa di-merge, menunggu keputusan pemilik |
-| Di HP pemilik | Dot Launcher 4.1.1 beta (`id.dot.launcher`, versionCode 26) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama launcher Mi (sudah dikembalikan). Dot Test 4.1-dev12 (versionCode 55, tema baru, belum ada bahasa Inggris) juga terpasang |
+| Di HP pemilik | Dot Launcher 4.1.1 beta (`id.dot.launcher`, versionCode 26) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama launcher Mi (sudah dikembalikan). Dot Test 4.1-dev13 (versionCode 56, tema baru dan bahasa Inggris) juga terpasang, dengan paket Earth dan tata letak Grid; bahasa per aplikasinya kosong (ikut HP) |
 | CI di `main` | Lulus |
-| Build tes terakhir | "Dot Test" 4.1-dev13 (versionCode 56) dari `english-ui` (tema baru dan bahasa Inggris) sudah dibangun di `build\DotLauncher-uitest.apk`, **belum dipasang**: HP tidak terhubung ke ADB saat itu. Kunci tes di PC pemilik (bagian 7) |
+| Build tes terakhir | "Dot Test" 4.1-dev13 (versionCode 56) dari `english-ui` (tema baru dan bahasa Inggris), dibangun di `build\DotLauncher-uitest.apk` dan sudah dicek di HP (bagian 12, A dan D). Kunci tes di PC pemilik (bagian 7) |
 
 ## 3. Aturan produk
 
@@ -249,10 +249,10 @@ Belum diverifikasi di POCO F7 kecuali disebut lain.
 
 **Pending dari sesi 28 Desember 2026, urut:**
 
-A. **Cek bahasa Inggris di HP.** Pasang `build\DotLauncher-uitest.apk` (4.1-dev13) lewat ADB. Bahasa HP pemilik Inggris, jadi Dot Test tampil dalam bahasa Inggris. Cek Home, Drawer (tab 36 dp, kategori, pencarian), Dock, panel tahan ikon, folder, Pengaturan dan Cari pengaturan (misalnya "dock transparency"), dialog, Setup, Dual Apps dan laporan diagnostik. Cari teks yang terpotong di chip, tab dan label 4 kolom. Lalu ganti bahasa HP ke Indonesia sebentar untuk memastikan teks Indonesia tidak berubah. Helper `build\poco\pack.ps1` dan `h.ps1` mencari content-desc Indonesia (`Tampilan. Paket tema, warna, latar dan gerakan`, `Paket <Nama>`, `Pakai paket <Nama>`). Di HP berbahasa Inggris, pakai teks Inggrisnya dari `LangEn` (`Pakai paket %s` jadi `Apply %s pack`). Jadikan Dot Test launcher utama hanya selama tes, lalu kembalikan launcher Mi (bagian 7).
+A. **Selesai (29 Desember 2026): bahasa Inggris dicek di HP** dengan Dot Test 4.1-dev13. Hasilnya bersih di Home, Drawer (tab muat), panel tahan ikon dan keenam halaman Pengaturan (`build\poco\en.ps1 -Step walk`: 0 baris berbahasa Indonesia dari 244), dan Cari pengaturan "dock transparency" berjalan. Tidak ada teks terpotong di Tampilan dan Home & Dock. Bahasa Indonesia dicek lewat bahasa per aplikasi (`adb shell cmd locale set-app-locales id.dot.launcher.uitest --locales in-ID`, lalu dikosongkan lagi), bukan dengan mengganti bahasa HP. Teks langsung berganti, dan "transparansi dock" tetap ditemukan. Belum dibuka di HP: Setup, Dual Apps, folder dan laporan diagnostik. Helper `en.ps1` memakai content-desc Inggris (`-Step packdlg:<Paket>:<shot>` memasang paket lalu membuka dialog Ukuran grid).
 B. **PR bahasa Inggris.** Push `english-ui`, buka PR (base `blackhole-theme`, atau `main` setelah #21 di-merge), lalu tunggu CI.
 C. **Merge** PR #21, lalu PR bahasa Inggris, hanya saat pemilik minta. Rilis berikutnya memuat keduanya (langkah 2 di bawah, versionCode 27).
-D. **Belum dicek untuk tema baru:** dialog bertema dan pratinjau kartu paket di Pengaturan, dan tata letak Klasik. Home Grid sudah dicek lewat screenshot (dev10 sampai dev12).
+D. **Selesai (29 Desember 2026): tema baru di Pengaturan dan Klasik.** Dialog Ukuran grid dengan Black Hole (aksen amber), Sun (kuning) dan Earth (hijau di panel navy) rapi. Kartu pratinjau paket Black Hole dan Sun benar. Home Klasik dengan Earth menampilkan tepi Bumi dan Bulan di belakang Dock. Tidak ada perubahan kode.
 E. **Catatan terjemahan:**
    - Kunci "Aplikasi" jadi "Apps" (judul Drawer, label tombol Drawer di Dock). Kunci yang sama juga dipakai sebagai nama sementara satu ikon Home selama daftar aplikasi dimuat.
    - Dua belas terjemahan yang berbeda antar kelompok diselesaikan dengan memakai teks halaman Pengaturan. Bahasa Inggrisnya belum dibaca ulang oleh penutur asli.
