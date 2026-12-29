@@ -35,7 +35,7 @@ final class HomeScreen extends Ui {
     LinearLayout clockBlock(int style,boolean preview){
         float scale=preview?.55f:activity.dockVertical?.7f:1f;
         LinearLayout block=vertical();block.setPadding(dp(4),0,dp(4),0);
-        boolean centered=style==ClockStyle.CENTER||style==ClockStyle.ANALOG||style==ClockStyle.ORBIT;
+        boolean centered=style==ClockStyle.CENTER||style==ClockStyle.ANALOG||style==ClockStyle.ORBIT||style==ClockStyle.GALAXY||style==ClockStyle.ECLIPSE;
         if(centered)block.setGravity(Gravity.CENTER_HORIZONTAL);
         TextClock date=clockText(new TextClock(activity),"EEEE, d MMMM","EEEE, d MMMM",preview?12:15,secondary());
         if(centered)date.setGravity(Gravity.CENTER);
@@ -49,6 +49,22 @@ final class HomeScreen extends Ui {
             int size=Math.round(184*scale);block.addView(clockText(new OrbitClock(activity,0xFFFFD27A,accent(),primary(),secondary()&0x00FFFFFF|0x66000000),"h:mm","HH:mm",1,primary()),lp(size,size));gap(block,10);
             // Digits under the orbits so the time can be read at a glance.
             time=clockText(new TextClock(activity),"h:mm","HH:mm",preview?18:28,primary());time.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));time.setGravity(Gravity.CENTER);block.addView(time,lp(MATCH,WRAP));gap(block,6);block.addView(date,lp(MATCH,WRAP));
+            return block;
+        }
+        if(style==ClockStyle.GALAXY){
+            int size=Math.round(184*scale);block.addView(clockText(new GalaxyClock(activity,accent(),primary(),secondary()&0x00FFFFFF|0x66000000),"h:mm","HH:mm",1,primary()),lp(size,size));gap(block,10);
+            time=clockText(new TextClock(activity),"h:mm","HH:mm",preview?18:28,primary());time.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));time.setGravity(Gravity.CENTER);block.addView(time,lp(MATCH,WRAP));gap(block,6);block.addView(date,lp(MATCH,WRAP));
+            return block;
+        }
+        if(style==ClockStyle.ECLIPSE){
+            // The digits are inside the disc.
+            int size=Math.round(184*scale);block.addView(clockText(new EclipseClock(activity,accent(),DockLayout.opaqueBlend(surface(),0xFF000000,45)),"h:mm","HH:mm",1,primary()),lp(size,size));gap(block,10);block.addView(date,lp(MATCH,WRAP));
+            return block;
+        }
+        if(style==ClockStyle.SATURN){
+            block.addView(date,lp(MATCH,WRAP));gap(block,8);LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
+            time=clockText(new TextClock(activity),"h:mm","HH:mm",64*scale,primary());time.setTypeface(Typeface.create("sans-serif-thin",Typeface.NORMAL));row.addView(time,new LinearLayout.LayoutParams(0,WRAP,1));
+            int h=Math.round(72*scale);row.addView(clockText(new SaturnClock(activity,accent(),primary()),"h:mm","HH:mm",1,primary()),lp(Math.round(h*1.5f),h));block.addView(row,lp(MATCH,WRAP));
             return block;
         }
         if(style==ClockStyle.MOON){
@@ -69,7 +85,7 @@ final class HomeScreen extends Ui {
         if(style==ClockStyle.STACKED){
             time=clockText(new TextClock(activity),"hh\nmm","HH\nmm",72*scale,primary());time.setTypeface(Typeface.create("sans-serif-black",Typeface.NORMAL));time.setLineSpacing(0,.9f);
         }else{
-            time=clockText(style==ClockStyle.DOTS?new DotMatrixClock(activity):new TextClock(activity),"h:mm","HH:mm",(style==ClockStyle.BOLD?72:64)*scale,style==ClockStyle.BOLD?accent():primary());
+            time=clockText(style==ClockStyle.DOTS?new DotMatrixClock(activity):style==ClockStyle.CONSTELLATION?new ConstellationClock(activity,accent()):new TextClock(activity),"h:mm","HH:mm",(style==ClockStyle.BOLD?72:64)*scale,style==ClockStyle.BOLD?accent():primary());
             time.setTypeface(Typeface.create(style==ClockStyle.BOLD?"sans-serif-black":style==ClockStyle.CENTER?"sans-serif-thin":"sans-serif-light",Typeface.NORMAL));
             if(centered)time.setGravity(Gravity.CENTER);
         }

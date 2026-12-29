@@ -23,9 +23,9 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | Branch remote | `main`, plus `blackhole-theme`, `english-ui` dan `dock-drawer-icon` yang sudah di-merge (belum dihapus) |
 | Branch lokal | Sama dengan remote |
 | PR terbuka | Tidak ada. #21 (tema Black Hole, Sun, Earth), #22 (UI ikut bahasa HP) dan #23 (tombol drawer galaksi, komet di atas Dock) di-merge ke `main` 29 Desember 2026 (`d0f5d95`), belum dirilis |
-| Di HP pemilik | Dot Test 4.1-dev18 (`id.dot.launcher.uitest`, versionCode 61) jadi launcher utama (dipilih pemilik), paket Sun, tata letak Grid, Buka Drawer Swipe up, bar pencarian Home mati. Izin ADB Dual Apps untuk Dot Test diberikan lagi 29 Desember 2026 (`INTERACT_ACROSS_USERS`, `WRITE_SECURE_SETTINGS`; `hidden_api_policy` 1). Dot Launcher 4.1.1 (`id.dot.launcher`) tidak terpasang lagi. Bahasa per aplikasi Dot Test kosong (ikut HP) |
+| Di HP pemilik | Dot Test 4.1-dev22 (`id.dot.launcher.uitest`, versionCode 65) jadi launcher utama (dipilih pemilik), paket Sun dengan jam Dot matrix, tata letak Grid, Buka Drawer Swipe up, bar pencarian Home mati. Izin ADB Dual Apps untuk Dot Test diberikan lagi 29 Desember 2026 (`INTERACT_ACROSS_USERS`, `WRITE_SECURE_SETTINGS`; `hidden_api_policy` 1). Dot Launcher 4.1.1 (`id.dot.launcher`) tidak terpasang lagi. Bahasa per aplikasi Dot Test kosong (ikut HP) |
 | CI di `main` | Lulus |
-| Build tes terakhir | "Dot Test" 4.1-dev18 (versionCode 61) dari `dock-cold-start` (PR #25), terpasang dan dicek di HP: Dock tanpa tanda tanya setelah Bersihkan semua, clone WhatsApp terbuka tanpa pemilih. Kunci tes di PC pemilik (bagian 7) |
+| Build tes terakhir | "Dot Test" 4.1-dev22 (versionCode 65) dari `space-clocks` (di atas `dock-cold-start`): ikon Home langsung tampil setelah Bersihkan semua, empat model jam angkasa. Kunci tes di PC pemilik (bagian 7) |
 
 ## 3. Aturan produk
 
@@ -65,7 +65,7 @@ Total sekitar 10.500 baris kode aplikasi dan 4.600 baris tes.
 |---|---|
 | Inti | `MainActivity` (518), `Ui` (324: token desain, helper view, dialog bertema, bottom sheet, helper getar), `SetupActivity` (87), `App` (17), `AppCatalog` (196: scan aplikasi semua profil, perubahan paket), `AppIcons` (141), `AppCategories` (26), `ProfileKey` (7), `IconPack` (103), `IconPackMap` (31), `Lang` (35, murni: bahasa UI), `LangEn` (628: terjemahan Inggris, berpasangan) |
 | Home | `HomeScreen` (204: Home Klasik dan bagian bersama), `HomeGridScreen` (1215: Home grid), `HomeGridDrag` (108), `HomePages` (202), `HomeGrid` (631, murni), `HomeGridLayout` (113, murni), `Widgets` (187), `WidgetSearchIndex` (20) |
-| Jam | `ClockStyle` (10), `DotMatrixClock` (43), `AnalogClock` (32), `OrbitClock` (30), `MoonView` (25), `MoonPhase` (13), `ClockGlassStyle` (148, murni: hiasan kaca jam Kosmos, Nebula, Mars, Black Hole, Sun, Earth), `ClockGlassDrawable` (53) |
+| Jam | `ClockStyle` (10), `DotMatrixClock` (43), `AnalogClock` (32), `OrbitClock` (30), `MoonView` (25), `GalaxyClock`, `SaturnClock`, `ConstellationClock`, `EclipseClock`, `MoonPhase` (13), `ClockGlassStyle` (148, murni: hiasan kaca jam Kosmos, Nebula, Mars, Black Hole, Sun, Earth), `ClockGlassDrawable` (53) |
 | Dock | `DockBar` (252), `DockModel` (71), `DockLayout` (31), `DockPreview` (143), `DrawerGlyph` (18) |
 | Drawer dan pencarian | `DrawerScreen` (298), `DrawerSearch` (74: tombol cari dan ringkasan TalkBack), `SearchIndex` (161, murni), `DrawerFolders` (54), `DrawerTabs` (29), `DrawerAccess` (14), `ScrollRail` (30), `ScrollProgress` (16), `FolderSheets` (242), `AppActions` (panel tahan ikon) |
 | Dual Apps | `DualApps` (151: jalur buka clone dan aslinya, tulis dan kembalikan pilihan XSpace), `DualLaunch` (106, murni: urutan jalur, status, perintah ADB, validasi kunci) |
@@ -89,7 +89,7 @@ Hub (dengan kolom Cari pengaturan), Home & Dock, App Drawer, Tampilan, Jam, Apli
 - **Dihapus saat update:** `search_history` dan `record_searches` (pencarian Drawer hanya aplikasi). Backup lama yang masih memuatnya tetap bisa dipulihkan; kunci itu diabaikan.
 - **Nilai enum disimpan sebagai angka. Jangan pernah mengubah urutan, hanya menambah di akhir:**
   - `LauncherPalette`: 0 Midnight, 1 Forest, 2 Dot Mono, 3 AMOLED, 4 Kosmos, 5 Nebula, 6 Mars, 7 Dari foto (bukan anggota `THEMES`), 8 Black Hole, 9 Sun, 10 Earth (di `LATER`, sesudah Dari foto supaya nilai lama tetap). Urutan daftar Warna ada di `FIXED`. Dari foto hanya memilih gaya dialog Midnight sampai Mars.
-  - `ClockStyle`: 0 Klasik … 8 Fase bulan
+  - `ClockStyle`: 0 Klasik sampai 8 Fase bulan, 9 Galaksi, 10 Saturnus, 11 Rasi bintang, 12 Gerhana
   - `MotionStyle`: Lembut, Standar, Cepat. Standar harus identik dengan perilaku lama
   - `Decor`: Polos, Kosmik
   - `backdrop_mode`: Warna tema, Langit, Foto saya
@@ -146,8 +146,8 @@ ANDROID_HOME=/path/ke/sdk DOT_KEYSTORE=/path/kunci.jks DOT_KEY_ALIAS=alias ./bui
 
 Selama pengembangan, pemilik menguji build terpisah yang terpasang berdampingan dengan Dot asli:
 
-- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 61 (`4.1-dev18`). Berikutnya `4.1-dev19`, versionCode 62.
-- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 62 -Name 4.1-dev19`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
+- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 65 (`4.1-dev22`). Berikutnya `4.1-dev23`, versionCode 66.
+- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 66 -Name 4.1-dev23`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
 - Izin ADB Dual Apps diberikan per paket: untuk Dot Test, pakai `id.dot.launcher.uitest` (baris "Buka clone tanpa pemilih" menampilkan perintah untuk paketnya sendiri).
 - Izin itu hilang kalau Dot Test di-uninstall lalu dipasang ulang (`adb install -r` mempertahankannya). Gejalanya: clone memunculkan pemilih HyperOS lagi. Cek dengan `adb shell dumpsys package id.dot.launcher.uitest | findstr granted`. Ini terjadi setelah pemasangan baru 28 Desember 2026 21:51, lalu izinnya diberikan lagi 29 Desember.
 - Data Dot Test terpisah dari Dot Launcher, jadi build tes tidak menguji upgrade dengan data asli.
@@ -257,6 +257,7 @@ A. **Selesai (29 Desember 2026): bahasa Inggris dicek di HP** dengan Dot Test 4.
 B. **Selesai: PR bahasa Inggris** #22 (https://github.com/mygitportal/dot-launcher/pull/22), base `blackhole-theme`, CI lulus. Kalau #21 di-merge dan branch-nya dihapus, GitHub memindahkan base #22 ke `main`; cek lagi CI-nya.
 C. **Selesai (29 Desember 2026): merge** #21, #22 dan #23 ke `main` atas permintaan pemilik, dengan merge commit. Base #22 dan #23 dipindah ke `main` dulu. CI `main` lulus. Rilis berikutnya memuat ketiganya (langkah 2 di bawah, versionCode 27).
 D. **Selesai (29 Desember 2026): tema baru di Pengaturan dan Klasik.** Dialog Ukuran grid dengan Black Hole (aksen amber), Sun (kuning) dan Earth (hijau di panel navy) rapi. Kartu pratinjau paket Black Hole dan Sun benar. Home Klasik dengan Earth menampilkan tepi Bumi dan Bulan di belakang Dock. Tidak ada perubahan kode.
+G. **Model jam angkasa (29 Desember 2026)**: `ClockStyle` GALAXY=9, SATURN=10, CONSTELLATION=11, ECLIPSE=12 ("Galaksi", "Saturnus", "Rasi bintang", "Gerhana"). Masing-masing `TextClock` yang digambar sendiri (`GalaxyClock`, `SaturnClock`, `ConstellationClock`, `EclipseClock`), digambar ulang sekali semenit tanpa timer. Bentuk dan shader dibuat di `onSizeChanged`. Tidak dipakai paket tema mana pun, jadi `PackPreview` tidak menggambarnya. Dicek di POCO F7 (Dot Test 4.1-dev22, paket Sun) di halaman Jam dan di Home Grid; jam pemilik dikembalikan ke Dot matrix.
 F. **Ikon drawer di Dock (29 Desember 2026)**, branch `dock-drawer-icon` (PR #23). `DrawerGlyph` menggambar tombol drawer sebagai ubin seukuran ikon aplikasi dengan sudut 0,29 dari lebarnya (diukur dari ikon HyperOS di screenshot POCO F7), gradasi warna aksen dan galaksi spiral; `DrawerGlyph.Art` dipakai Dock di Home dan pratinjau `DockPreview`. Mode Swipe up tidak punya sel di Dock: `CometDrawable`, komet kecil 30 x 22 dp, menggantikan anak panah di petunjuk di atas Dock, dan kini muncul juga saat bar pencarian Home nyala (tanpa tulisan). Pemilik menolak versi pertama yang menaruh komet sebagai sel di Dock ("sama aja pake drawer"). Belum dicek: Dock vertikal (landscape), Klasik dengan label Dock, petunjuk dengan tulisan (bar pencarian mati).
 E. **Catatan terjemahan:**
    - Kunci "Aplikasi" jadi "Apps" (judul Drawer, label tombol Drawer di Dock). Kunci yang sama juga dipakai sebagai nama sementara satu ikon Home selama daftar aplikasi dimuat.
