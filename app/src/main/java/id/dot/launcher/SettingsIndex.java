@@ -315,7 +315,7 @@ final class SettingsIndex {
         t.card("JAM DI HOME","Jam di Home","clock, jam home");
         t.add(SWITCH,"Tampilkan jam dan tanggal","clock, date, waktu, sembunyikan jam");
         t.add(SWITCH,"Efek kaca pada jam","glass, blur, buram, kaca jam");
-        t.card("MODEL JAM","Model jam","gaya jam, clock style, jenis jam, digital, klasik, tebal, bertumpuk, tengah tipis, dot matrix, analog, ringkas, orbit, fase bulan");
+        t.card("MODEL JAM","Model jam","gaya jam, clock style, jenis jam, digital, klasik, tebal, bertumpuk, tengah tipis, dot matrix, analog, ringkas, orbit, fase bulan, galaksi, galaxy, saturnus, saturn, planet, rasi bintang, konstelasi, constellation, bintang, gerhana, eclipse, korona, angkasa, space");
 
         t.page(4,"apps, data, widget");
         t.card("APLIKASI & WIDGET","Aplikasi & widget","apps, widgets");

@@ -16,7 +16,7 @@ public final class KosmosTest {
         check(same,"same sky every start");check(inside,"stars on screen");check(StarField.generate(-1,0).length==0,"negative count");
         check(ClockStyle.resolve(-1,false,true)==ClockStyle.ORBIT,"Kosmos defaults to orbit");
         check(ClockStyle.resolve(ClockStyle.DOTS,false,true)==ClockStyle.DOTS,"saved clock kept");
-        check(ClockStyle.NAMES.length==9&&ClockStyle.resolve(ClockStyle.MOON,false,false)==ClockStyle.MOON,"new styles valid");
+        check(ClockStyle.NAMES.length==13&&ClockStyle.resolve(ClockStyle.MOON,false,false)==ClockStyle.MOON&&ClockStyle.resolve(ClockStyle.ECLIPSE,false,true)==ClockStyle.ECLIPSE&&ClockStyle.resolve(13,false,false)==ClockStyle.CLASSIC,"new styles valid, numbers only appended");
         check(LauncherPalette.sanitize(LauncherPalette.KOSMOS)==LauncherPalette.KOSMOS&&LauncherPalette.sanitize(LauncherPalette.MARS)==LauncherPalette.MARS&&LauncherPalette.sanitize(LauncherPalette.PHOTO)==LauncherPalette.PHOTO&&LauncherPalette.sanitize(LauncherPalette.EARTH)==LauncherPalette.EARTH&&LauncherPalette.sanitize(LauncherPalette.EARTH+1)==0,"theme range");
         check(ClockStyle.resolve(-1,false,LauncherPalette.cosmic(LauncherPalette.NEBULA))==ClockStyle.ORBIT&&ClockStyle.resolve(-1,false,LauncherPalette.cosmic(LauncherPalette.MARS))==ClockStyle.ORBIT,"space palettes default to orbit");
         System.out.println("Kosmos: "+n+" checks passed");
