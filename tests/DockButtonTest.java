@@ -8,7 +8,7 @@ public final class DockButtonTest {
         check(DockLayout.visibleSlots(6,320,700,320,false,false,true)==4,"narrow screen reserves button");
         check(DockLayout.visibleSlots(6,320,700,320,false,false,false)==5,"no button restores slot");
         check(DockLayout.occupiedCells(5,true)==6,"drawer separate from storage");
-        check(DockLayout.occupiedCells(5,false)==5,"swipe mode no extra cell");
+        check(DockLayout.occupiedCells(5,false)==5,"no drawer cell, no extra cell");
         check(DockLayout.buttonInsertion(4)==2,"four apps center");
         check(DockLayout.buttonInsertion(5)==3,"five apps near center");
         check(DockLayout.buttonInsertion(6)==3,"six apps center");

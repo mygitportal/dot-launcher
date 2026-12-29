@@ -24,12 +24,12 @@ final class DockBar extends Ui {
         activity.dockVertical=c.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE&&c.smallestScreenWidthDp<600;
         activity.homeDock.limit(visibleSlots());
         int extent=activity.dockVertical?Math.max(192,c.screenHeightDp-32):DockLayout.dockWidth(c.screenWidthDp)-12;
-        activity.dockIconSize=DockLayout.iconSize(extent,DockLayout.occupiedCells(activity.homeDock.limit(),DrawerAccess.button(activity.drawerAccess)));
+        activity.dockIconSize=DockLayout.iconSize(extent,DockLayout.occupiedCells(activity.homeDock.limit(),true));
     }
     /** The app slots Home's Dock shows with the settings now (DockLayout.visibleSlots); changes nothing. The Dock strip draws them. */
     int visibleSlots(){
         android.content.res.Configuration c=activity.getResources().getConfiguration();
-        return DockLayout.visibleSlots(activity.requestedDockSlots,c.screenWidthDp,c.screenHeightDp,c.smallestScreenWidthDp,activity.dockVertical,activity.dockLabels,DrawerAccess.button(activity.drawerAccess));
+        return DockLayout.visibleSlots(activity.requestedDockSlots,c.screenWidthDp,c.screenHeightDp,c.smallestScreenWidthDp,activity.dockVertical,activity.dockLabels,true);
     }
     void initializeDockFromFavorites(){
         if(activity.dockInitialized)return;ArrayList<String> eligible=new ArrayList<>();for(String key:activity.favorites)if(!activity.hidden.contains(key))eligible.add(key);
@@ -55,7 +55,7 @@ final class DockBar extends Ui {
         if(signature.equals(activity.lastDockRender))return;activity.lastDockRender=signature;
         activity.appIcons.releaseTileRequests(activity.dock);activity.dock.removeAllViews();activity.dockSlotViews.clear();activity.highlightedDockSlot=-1;
         for(int i=0;i<activity.homeDock.limit();i++){
-            if(DrawerAccess.button(activity.drawerAccess)&&i==DockLayout.buttonInsertion(activity.homeDock.limit()))addDrawerSlot();
+            if(i==DockLayout.buttonInsertion(activity.homeDock.limit()))addDrawerSlot();
             App a=activity.find(activity.homeDock.get(i));if(a!=null&&activity.hidden.contains(a.key()))a=null;addDockSlot(i,a);
         }
 
@@ -237,7 +237,8 @@ final class DockBar extends Ui {
     }
     private void addDrawerSlot(){
         LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(1),dp(2),dp(1),dp(2));
-        DrawerGlyph glyph=new DrawerGlyph(activity,accent());glyph.setBackground(rounded(card(),R_MD));tile.addView(glyph,lp(activity.dockIconSize,activity.dockIconSize));
+        // Every mode has the cell: the galaxy for the drawer button, a comet for Swipe up. Tapping either opens the drawer.
+        DrawerGlyph glyph=new DrawerGlyph(activity,accent(),surface(),!DrawerAccess.button(activity.drawerAccess));tile.addView(glyph,lp(activity.dockIconSize,activity.dockIconSize));
         if(activity.dockLabels&&!activity.dockVertical){TextView label=text(Lang.t("Aplikasi"),11,WHITE,false);label.setGravity(Gravity.CENTER);label.setMaxLines(1);label.setEllipsize(TextUtils.TruncateAt.END);label.setPadding(0,dp(4),0,0);tile.addView(label,lp(MATCH,WRAP));}
         tile.setContentDescription(Lang.t("Buka laci aplikasi"));press(tile,()->activity.drawerScreen.showDrawer(false));
         // Dedicated action, deliberately excluded from dockSlotViews and drop targets.
