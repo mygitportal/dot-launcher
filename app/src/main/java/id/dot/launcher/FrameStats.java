@@ -83,13 +83,13 @@ final class FrameStats {
         return String.format(Locale.US,"%.2f ms",sorted[Math.max(0,(int)Math.ceil(n*.95)-1)]/1e6);
     }
     synchronized String summary(){
-        if(count==0)return "Sampel frame kosong. Coba scroll selama pengukuran.";
+        if(count==0)return Lang.t("Sampel frame kosong. Coba scroll selama pengukuran.");
         long[] sorted=Arrays.copyOf(values,count);Arrays.sort(sorted);
         double p50=sorted[Math.max(0,(int)Math.ceil(count*.50)-1)]/1e6;
         double p95=sorted[Math.max(0,(int)Math.ceil(count*.95)-1)]/1e6;
-        String base=String.format(Locale.US,"Frame: %d · callback terlewat: %d · sampel berlebih: %d%s\nP50: %.2f ms · P95: %.2f ms\n>8.33 ms: %d · >16.67 ms: %d · >33.33 ms: %d",count,missed,overflow,repeats>0?" · vsync ganda dilewati: "+repeats:"",p50,p95,over8,over16,over33);
+        String base=String.format(Locale.US,Lang.t("Frame: %d · callback terlewat: %d · sampel berlebih: %d%s\nP50: %.2f ms · P95: %.2f ms\n>8.33 ms: %d · >16.67 ms: %d · >33.33 ms: %d"),count,missed,overflow,repeats>0?" · "+Lang.t("vsync ganda dilewati: ")+repeats:"",p50,p95,over8,over16,over33);
         if(deadlineN+layoutN+drawN+gpuN+firstDraw==0)return base;
-        return base+String.format(Locale.US,"\nDeadline terlewat: %d/%d (first draw %d dikecualikan)\nP95 layout: %s · draw: %s · GPU: %s",deadlineMiss,deadlineN,firstDraw,percentile(layout,layoutN),percentile(draw,drawN),percentile(gpu,gpuN));
+        return base+"\n"+String.format(Locale.US,Lang.t("Deadline terlewat: %d/%d (first draw %d dikecualikan)\nP95 layout: %s · draw: %s · GPU: %s"),deadlineMiss,deadlineN,firstDraw,percentile(layout,layoutN),percentile(draw,drawN),percentile(gpu,gpuN));
     }
     private static long median(long[] values,int n){long[] sorted=Arrays.copyOf(values,n);Arrays.sort(sorted);return sorted[Math.max(0,(int)Math.ceil(n*.50)-1)];}
     /** Whole hertz for a frame interval in nanoseconds. */
@@ -104,14 +104,13 @@ final class FrameStats {
      * refresh rate.
      */
     synchronized String refreshSummary(){
-        StringBuilder s=new StringBuilder("Refresh terukur: ");
+        StringBuilder s=new StringBuilder(Lang.t("Refresh terukur: "));
         if(gapN>0){
             long gap=median(vsyncGaps,gapN);
-            s.append(hz(gap)).append(" Hz (jarak vsync median ").append(ms(gap)).append(" ms)\nFrame ≥100 Hz: ")
-                    .append(Math.round(100.0*fastGaps/gapN)).append("% (").append(fastGaps).append('/').append(gapN).append(')');
-        }else s.append("belum ada data. Scroll atau pindah layar selama pengukuran.");
+            s.append(String.format(Locale.US,Lang.t("%d Hz (jarak vsync median %s ms)\nFrame ≥100 Hz: %d%% (%d/%d)"),hz(gap),ms(gap),Math.round(100.0*fastGaps/gapN),fastGaps,gapN));
+        }else s.append(Lang.t("belum ada data. Scroll atau pindah layar selama pengukuran."));
         int samples=Math.min(deadlineN,deadlines.length);
-        if(samples>0)s.append("\nAnggaran frame (deadline) median: ").append(ms(median(deadlines,samples))).append(" ms");
+        if(samples>0)s.append('\n').append(Lang.t("Anggaran frame (deadline) median: ")).append(ms(median(deadlines,samples))).append(" ms");
         return s.toString();
     }
 }

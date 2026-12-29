@@ -7,7 +7,8 @@ package id.dot.launcher;
  */
 final class MotionStyle {
     static final int SOFT=0,STANDARD=1,FAST=2;
-    static final String[] NAMES={"Lembut","Standar","Cepat"};
+    /** Indonesian, shown through Lang.t. */
+    static final String[] NAMES={Lang.key("Lembut"),Lang.key("Standar"),Lang.key("Cepat")};
     private MotionStyle(){}
     /** A missing or unknown value is Standar. */
     static int sanitize(int saved){return saved>=SOFT&&saved<=FAST?saved:STANDARD;}

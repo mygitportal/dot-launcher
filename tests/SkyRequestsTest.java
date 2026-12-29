@@ -9,7 +9,7 @@ import java.nio.file.*;
 public final class SkyRequestsTest {
     private static int n;
     private static void check(boolean b,String desc){if(!b)throw new AssertionError(desc);n++;}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8));}
     private static final int W=1280,H=2772;
     private static final long KOSMOS=SkyRequests.key(LauncherPalette.KOSMOS,W,H),NEBULA=SkyRequests.key(LauncherPalette.NEBULA,W,H),MARS=SkyRequests.key(LauncherPalette.MARS,W,H);
     /** A sky shown at once, as a cold start or a screen attached with nothing ready does. */

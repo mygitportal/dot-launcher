@@ -9,6 +9,7 @@ import java.util.Locale;
  */
 final class ThemePacks {
     static final class Pack {
+        /** name is a proper name, shown as it is; description is Indonesian, shown through Lang.t. */
         final String id,name,description;
         final int palette,clock,backdrop,decor,transparency,motion;final boolean glass;
         Pack(String id,String name,String description,int palette,int clock,int backdrop,int decor,boolean glass,int transparency,int motion){
@@ -22,16 +23,16 @@ final class ThemePacks {
     /** The key that holds a boolean; every other key holds an int. */
     static final int GLASS=4;
     static final Pack[] PACKS={
-        new Pack("kosmos","Kosmos","Biru angkasa dengan orbit, planet kecil dan bintang.",LauncherPalette.KOSMOS,ClockStyle.ORBIT,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,55,MotionStyle.SOFT),
-        new Pack("nebula","Nebula","Awan ungu dan magenta, pita debu bintang dan fase bulan.",LauncherPalette.NEBULA,ClockStyle.MOON,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,50,MotionStyle.SOFT),
-        new Pack("mars","Mars","Hitam, putih dan abu-abu dengan cakrawala planet merah.",LauncherPalette.MARS,ClockStyle.BOLD,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,40,MotionStyle.FAST),
-        new Pack("blackhole","Black Hole","Hitam pekat dengan lubang hitam dan piringan cahaya keemasan.",LauncherPalette.BLACK_HOLE,ClockStyle.CENTER,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,45,MotionStyle.SOFT),
-        new Pack("sun","Sun","Cokelat hangat dan kuning cahaya dengan matahari besar bermahkota.",LauncherPalette.SUN,ClockStyle.ANALOG,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,35,MotionStyle.STANDARD),
-        new Pack("earth","Earth","Biru samudra dan hijau dengan cakrawala Bumi dan Bulan.",LauncherPalette.EARTH,ClockStyle.STACKED,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,50,MotionStyle.SOFT),
-        new Pack("midnight","Midnight","Biru malam yang tenang, tampilan awal Dot.",LauncherPalette.MIDNIGHT,ClockStyle.CLASSIC,WallpaperPolicy.BACKDROP_THEME,Decor.PLAIN,false,0,MotionStyle.STANDARD),
-        new Pack("forest","Forest","Hijau hutan yang teduh di atas warna polos.",LauncherPalette.FOREST,ClockStyle.CLASSIC,WallpaperPolicy.BACKDROP_THEME,Decor.PLAIN,false,0,MotionStyle.STANDARD),
-        new Pack("mono","Dot Mono","Monokrom ala Nothing dengan jam dot matrix.",LauncherPalette.MONO,ClockStyle.DOTS,WallpaperPolicy.BACKDROP_THEME,Decor.PLAIN,false,0,MotionStyle.FAST),
-        new Pack("amoled","AMOLED","Hitam pekat untuk layar AMOLED.",LauncherPalette.AMOLED,ClockStyle.CLASSIC,WallpaperPolicy.BACKDROP_THEME,Decor.PLAIN,false,0,MotionStyle.STANDARD)
+        new Pack("kosmos","Kosmos",Lang.key("Biru angkasa dengan orbit, planet kecil dan bintang."),LauncherPalette.KOSMOS,ClockStyle.ORBIT,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,55,MotionStyle.SOFT),
+        new Pack("nebula","Nebula",Lang.key("Awan ungu dan magenta, pita debu bintang dan fase bulan."),LauncherPalette.NEBULA,ClockStyle.MOON,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,50,MotionStyle.SOFT),
+        new Pack("mars","Mars",Lang.key("Hitam, putih dan abu-abu dengan cakrawala planet merah."),LauncherPalette.MARS,ClockStyle.BOLD,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,40,MotionStyle.FAST),
+        new Pack("blackhole","Black Hole",Lang.key("Hitam pekat dengan lubang hitam dan piringan cahaya keemasan."),LauncherPalette.BLACK_HOLE,ClockStyle.CENTER,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,45,MotionStyle.SOFT),
+        new Pack("sun","Sun",Lang.key("Cokelat hangat dan kuning cahaya dengan matahari besar bermahkota."),LauncherPalette.SUN,ClockStyle.ANALOG,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,35,MotionStyle.STANDARD),
+        new Pack("earth","Earth",Lang.key("Biru samudra dan hijau dengan cakrawala Bumi dan Bulan."),LauncherPalette.EARTH,ClockStyle.STACKED,WallpaperPolicy.BACKDROP_SKY,Decor.COSMIC,true,50,MotionStyle.SOFT),
+        new Pack("midnight","Midnight",Lang.key("Biru malam yang tenang, tampilan awal Dot."),LauncherPalette.MIDNIGHT,ClockStyle.CLASSIC,WallpaperPolicy.BACKDROP_THEME,Decor.PLAIN,false,0,MotionStyle.STANDARD),
+        new Pack("forest","Forest",Lang.key("Hijau hutan yang teduh di atas warna polos."),LauncherPalette.FOREST,ClockStyle.CLASSIC,WallpaperPolicy.BACKDROP_THEME,Decor.PLAIN,false,0,MotionStyle.STANDARD),
+        new Pack("mono","Dot Mono",Lang.key("Monokrom ala Nothing dengan jam dot matrix."),LauncherPalette.MONO,ClockStyle.DOTS,WallpaperPolicy.BACKDROP_THEME,Decor.PLAIN,false,0,MotionStyle.FAST),
+        new Pack("amoled","AMOLED",Lang.key("Hitam pekat untuk layar AMOLED."),LauncherPalette.AMOLED,ClockStyle.CLASSIC,WallpaperPolicy.BACKDROP_THEME,Decor.PLAIN,false,0,MotionStyle.STANDARD)
     };
     private ThemePacks(){}
     static Pack byId(String id){for(Pack p:PACKS)if(p.id.equals(id))return p;return null;}
@@ -40,13 +41,14 @@ final class ThemePacks {
         for(Pack p:PACKS)if(p.palette==palette&&p.clock==clock&&p.backdrop==backdrop&&p.decor==decor&&p.glass==glass&&p.transparency==transparency&&p.motion==motion)return p;
         return null;
     }
-    /** What applying changes, e.g. "Warna Kosmos · Jam Orbit · Latar langit · Dock kaca · Hiasan kosmik · Gerak lembut". */
+    /** What applying changes, e.g. "Warna Kosmos · Jam Orbit · Latar langit · Dock kaca · Hiasan kosmik · Gerak lembut", in the UI language. */
     static String changes(Pack p){
-        String dock=p.glass?"Dock kaca":p.transparency>0?"Dock transparan":"Dock solid";
-        return "Warna "+LauncherPalette.NAMES[LauncherPalette.sanitize(p.palette)]+" · Jam "+ClockStyle.NAMES[p.clock]+" · Latar "+lower(WallpaperPolicy.BACKDROP_NAMES[p.backdrop])
-            +" · "+dock+" · Hiasan "+lower(Decor.NAMES[p.decor])+" · Gerak "+lower(MotionStyle.NAMES[p.motion]);
+        String dock=p.glass?Lang.t("Dock kaca"):p.transparency>0?Lang.t("Dock transparan"):Lang.t("Dock solid");
+        return Lang.f("Warna %s · Jam %s · Latar %s · %s · Hiasan %s · Gerak %s",LauncherPalette.NAMES[LauncherPalette.sanitize(p.palette)],Lang.t(ClockStyle.NAMES[p.clock]),
+            lower(Lang.t(WallpaperPolicy.BACKDROP_NAMES[p.backdrop])),dock,lower(Lang.t(Decor.NAMES[p.decor])),lower(Lang.t(MotionStyle.NAMES[p.motion])));
     }
-    private static String lower(String s){return s.toLowerCase(Locale.ROOT);}
+    /** A name inside the line: lower case in Indonesian (Latar langit); English puts it first and keeps its capital (Sky background). */
+    private static String lower(String s){return Lang.english()?s:s.toLowerCase(Locale.ROOT);}
     /** The previews' clocks change when a minute starts: milliseconds from now until just after the next one does. */
     static long untilNextMinute(long now){return 60_000L-Math.floorMod(now,60_000L)+20;}
 

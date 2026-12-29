@@ -16,7 +16,7 @@ public final class UiTokensTest {
         {"final void sheetRow("},{"final void quickAction(","6","2"},{"final SearchBox searchBox("}};
 
     public static void main(String[] args)throws Exception{
-        String ui=new String(Files.readAllBytes(Paths.get("app/src/main/java/id/dot/launcher/Ui.java")),StandardCharsets.UTF_8);
+        String ui=LangTest.plain(new String(Files.readAllBytes(Paths.get("app/src/main/java/id/dot/launcher/Ui.java")),StandardCharsets.UTF_8));
         check(ui.contains("static final int TEXT_SECTION=11,TEXT_CAPTION=12,TEXT_BODY=13,TEXT_BUTTON=14,TEXT_ROW_TITLE=16,TEXT_SHEET_TITLE=20,TEXT_HEADLINE=24;"),"type tokens with today's sizes");
         check(ui.contains("static final int SPACE_XS=4,SPACE_S=8,SPACE_M=12,SPACE_L=16,SPACE_XL=20,SPACE_XXL=24;"),"spacing tokens in steps of 4");
         Map<String,String> bodies=new LinkedHashMap<>();
@@ -63,9 +63,9 @@ public final class UiTokensTest {
             check(tokens(body,"SPACE_").equals(pin[2]),pin[0]+" spacing tokens "+tokens(body,"SPACE_")+", pinned "+pin[2]);
         }
         // Labels that act as row titles next to switches on Settings pages share the row-title size (16 sp).
-        String settings=new String(Files.readAllBytes(Paths.get("app/src/main/java/id/dot/launcher/SettingsScreen.java")),StandardCharsets.UTF_8);
-        for(String label:new String[]{"text(\"Transparansi Dock \"+activity.dockTransparency+\"%\",TEXT_ROW_TITLE,WHITE,false)","text(\"Semua  ·  selalu aktif\",TEXT_ROW_TITLE,MUTE,true)",
-                "text(names[i],TEXT_ROW_TITLE,WHITE,activity.themeMode==i)","text(\"Kegelapan \"+activity.wallpaperDim+\"%\",TEXT_ROW_TITLE,WHITE,false)","text(name,TEXT_ROW_TITLE,WHITE,on)"})
+        String settings=LangTest.plain(new String(Files.readAllBytes(Paths.get("app/src/main/java/id/dot/launcher/SettingsScreen.java")),StandardCharsets.UTF_8));
+        for(String label:new String[]{"text(\"Transparansi Dock\"+\" \"+activity.dockTransparency+\"%\",TEXT_ROW_TITLE,WHITE,false)","text(\"Semua  ·  selalu aktif\",TEXT_ROW_TITLE,MUTE,true)",
+                "text(Lang.t(names[i]),TEXT_ROW_TITLE,WHITE,activity.themeMode==i)","text(\"Kegelapan\"+\" \"+activity.wallpaperDim+\"%\",TEXT_ROW_TITLE,WHITE,false)","text(Lang.t(name),TEXT_ROW_TITLE,WHITE,on)"})
             check(settings.contains(label),"a row title at 16 sp: "+label);
         Matcher fifteen=Pattern.compile("(?<![\\w.])text\\(([^;]*?),15,").matcher(settings);List<String> left=new ArrayList<>();
         while(fifteen.find())left.add(fifteen.group(1));

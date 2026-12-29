@@ -28,7 +28,7 @@ final class NotificationShade extends Ui {
             m.invoke(service);return true;
         }catch(InvocationTargetException|IllegalAccessException|RuntimeException|LinkageError refused){
             android.util.Log.w("DotLauncher","Notification panel refused",refused instanceof InvocationTargetException?((InvocationTargetException)refused).getCause():refused);
-            if(!refusalShown){refusalShown=true;toast("HyperOS tidak mengizinkan Dot membuka panel notifikasi. Matikan di Pengaturan → Home & Dock.");}
+            if(!refusalShown){refusalShown=true;toast(Lang.t("HyperOS tidak mengizinkan Dot membuka panel notifikasi. Matikan di Pengaturan → Home & Dock."));}
             return false;
         }
     }

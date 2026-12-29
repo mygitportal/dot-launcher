@@ -6,7 +6,8 @@ package id.dot.launcher;
  */
 final class Decor {
     static final int PLAIN=0,COSMIC=1;
-    static final String[] NAMES={"Polos","Kosmik"};
+    /** Indonesian, shown through Lang.t. */
+    static final String[] NAMES={Lang.key("Polos"),Lang.key("Kosmik")};
     private Decor(){}
     /** Without a saved choice a space palette keeps its decorations and the others stay plain, as before the setting. */
     static int resolve(int saved,int palette){return saved==PLAIN||saved==COSMIC?saved:LauncherPalette.cosmic(palette)?COSMIC:PLAIN;}

@@ -18,9 +18,9 @@ final class LaunchStats {
         if(durationNanos>=0){times[position]=durationNanos;position=(position+1)%times.length;count=Math.min(count+1,times.length);}
     }
     String summary(){
-        String base=String.format(Locale.US,"Native: %d · fallback: %d · gagal: %d · tap ganda dihindari: %d",nativeCount,fallbackCount,failed,duplicates);
-        if(count==0)return base+"\nBelum ada dispatch terukur.";
+        String base=String.format(Locale.US,Lang.t("Native: %d · fallback: %d · gagal: %d · tap ganda dihindari: %d"),nativeCount,fallbackCount,failed,duplicates);
+        if(count==0)return base+"\n"+Lang.t("Belum ada dispatch terukur.");
         long[] sorted=Arrays.copyOf(times,count);Arrays.sort(sorted);
-        return base+String.format(Locale.US,"\nDispatch %d sampel: P50 %.2f ms · P95 %.2f ms",count,sorted[(int)Math.ceil(count*.5)-1]/1e6,sorted[(int)Math.ceil(count*.95)-1]/1e6);
+        return base+"\n"+String.format(Locale.US,Lang.t("Dispatch %d sampel: P50 %.2f ms · P95 %.2f ms"),count,sorted[(int)Math.ceil(count*.5)-1]/1e6,sorted[(int)Math.ceil(count*.95)-1]/1e6);
     }
 }

@@ -22,12 +22,12 @@ final class DualLaunch {
      * the dual app for this start, then LauncherApps.
      */
     static final int PLAIN=0,ORIGINAL=1,DIRECT=2,AUTO_PICK=3;
-    /** What the Dual Apps diagnostics call each way. */
-    static final String[] NAMES={"lewat pemilih","tanpa pemilih","langsung","pilih otomatis"};
+    /** What the Dual Apps diagnostics call each way; shown through Lang.t. */
+    static final String[] NAMES={Lang.key("lewat pemilih"),Lang.key("tanpa pemilih"),Lang.key("langsung"),Lang.key("pilih otomatis")};
     /** HyperOS's choice values. Dot only ever writes DUAL, or puts back the value it found (ASK when there was none). */
     static final String ASK="0",MAIN="1",DUAL="2";
     /** Buka clone tanpa pemilih's subtitle: the best way that is ready. */
-    static final String READY_DIRECT="Langsung, tanpa pemilih",READY_AUTO="Pilih otomatis; pemilih berkedip sebentar",NOT_READY="Belum aktif. Ketuk untuk perintah ADB";
+    static final String READY_DIRECT=Lang.key("Langsung, tanpa pemilih"),READY_AUTO=Lang.key("Pilih otomatis; pemilih berkedip sebentar"),NOT_READY=Lang.key("Belum aktif. Ketuk untuk perintah ADB");
     /** At most this many choices wait to be put back; a launcher activity of another package beyond it is not written. */
     static final int MAX_PENDING=32;
     /** A fully qualified class name: the only kind of Settings.Secure key Dot writes. */
@@ -45,11 +45,11 @@ final class DualLaunch {
         if(autoPick)ways[i++]=AUTO_PICK;
         ways[i]=PLAIN;return ways;
     }
-    static String status(boolean direct,boolean autoPick){return direct?READY_DIRECT:autoPick?READY_AUTO:NOT_READY;}
+    static String status(boolean direct,boolean autoPick){return Lang.t(direct?READY_DIRECT:autoPick?READY_AUTO:NOT_READY);}
     /** The diagnostics line for the last launch of a clone or of an original with a clone; way is -1 before the first. */
     static String last(boolean clone,int way,boolean ok){
-        if(way<0||way>=NAMES.length)return "Terakhir: belum ada sejak Dot dibuka";
-        return "Terakhir: "+NAMES[way]+", "+(ok?"berhasil":"gagal")+(clone?" (clone)":" (ikon asli)");
+        if(way<0||way>=NAMES.length)return Lang.t("Terakhir: belum ada sejak Dot dibuka");
+        return Lang.f("Terakhir: %s, %s (%s)",Lang.t(NAMES[way]),ok?Lang.t("berhasil"):Lang.t("gagal"),clone?"clone":Lang.t("ikon asli"));
     }
     /**
      * The one-time ADB commands for this package, given the two permission names: Langsung needs the first two, Pilih

@@ -12,11 +12,11 @@ final class BackupFiles extends Ui {
     BackupFiles(MainActivity activity){super(activity);}
     void exportBackup(){
         try{activity.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"dot-launcher-backup.json"),REQ_BACKUP_SAVE);}
-        catch(RuntimeException e){toast("Pemilih file tidak tersedia.");}
+        catch(RuntimeException e){toast(Lang.t("Pemilih file tidak tersedia."));}
     }
     void importBackup(){
         try{activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),REQ_BACKUP_OPEN);}
-        catch(RuntimeException e){toast("Pemilih file tidak tersedia.");}
+        catch(RuntimeException e){toast(Lang.t("Pemilih file tidak tersedia."));}
     }
     void writeBackup(Uri uri){
         final String content;
@@ -24,13 +24,13 @@ final class BackupFiles extends Ui {
             JSONObject values=new JSONObject();
             for(Map.Entry<String,?> e:activity.prefs.getAll().entrySet())if(BackupRules.type(e.getKey())!=0)values.put(e.getKey(),e.getValue());
             content=new JSONObject().put("format",BackupRules.FORMAT).put("version",BackupRules.VERSION).put("values",values).toString(2);
-        }catch(JSONException e){toast("Backup gagal dibuat.");return;}
-        if(content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>BackupRules.MAX_BYTES){toast("Data terlalu besar untuk dibackup.");return;}
+        }catch(JSONException e){toast(Lang.t("Backup gagal dibuat."));return;}
+        if(content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>BackupRules.MAX_BYTES){toast(Lang.t("Data terlalu besar untuk dibackup."));return;}
         activity.documents.execute(()->{
             boolean ok=false;
             try(java.io.OutputStream out=activity.getContentResolver().openOutputStream(uri,"wt")){if(out!=null){out.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));ok=true;}}
             catch(Exception e){android.util.Log.w("DotLauncher","Backup write failed",e);}
-            final boolean saved=ok;activity.runOnUiThread(()->toast(saved?"Backup disimpan":"Backup gagal disimpan."));
+            final boolean saved=ok;activity.runOnUiThread(()->toast(saved?Lang.t("Backup disimpan"):Lang.t("Backup gagal disimpan.")));
         });
     }
     void readBackup(Uri uri){
@@ -46,8 +46,8 @@ final class BackupFiles extends Ui {
             final JSONObject values=found;
             activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed())return;
-                if(values==null){toast("Bukan file backup Dot yang valid.");return;}
-                dialog().setTitle("Pulihkan backup?").setMessage("Pengaturan di file menggantikan yang sekarang. Tampilan (tema, jam, latar, Dock, hiasan dan gerak) dikembalikan persis seperti di file; pengaturan lain yang tidak ada di file tetap.").setNegativeButton("Batal",null).setPositiveButton("Pulihkan",(d,w)->restoreBackup(values)).show();
+                if(values==null){toast(Lang.t("Bukan file backup Dot yang valid."));return;}
+                dialog().setTitle(Lang.t("Pulihkan backup?")).setMessage(Lang.t("Pengaturan di file menggantikan yang sekarang. Tampilan (tema, jam, latar, Dock, hiasan dan gerak) dikembalikan persis seperti di file; pengaturan lain yang tidak ada di file tetap.")).setNegativeButton(Lang.t("Batal"),null).setPositiveButton(Lang.t("Pulihkan"),(d,w)->restoreBackup(values)).show();
             });
         });
     }
@@ -91,6 +91,6 @@ final class BackupFiles extends Ui {
         editor.putLong("reset_epoch",System.currentTimeMillis()).apply();
         // Latar may have changed: a photo still being processed does not switch it to Foto saya.
         Wallpapers.latarChanged();
-        toast("Backup dipulihkan");activity.recreate();
+        toast(Lang.t("Backup dipulihkan"));activity.recreate();
     }
 }

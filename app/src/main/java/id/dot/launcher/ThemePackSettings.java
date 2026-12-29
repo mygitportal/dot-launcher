@@ -81,7 +81,7 @@ final class ThemePackSettings extends Ui {
 
     /** The PAKET TEMA card. redraw: the page is drawn again in place, so the row keeps its scroll. */
     void card(LinearLayout body,boolean redraw){
-        LinearLayout group=settingsCard(body,"PAKET TEMA");
+        LinearLayout group=settingsCard(body,Lang.t("PAKET TEMA"));
         ThemePacks.Pack active=active();
         boolean hour24=android.text.format.DateFormat.is24HourFormat(activity);float density=activity.getResources().getDisplayMetrics().density;
         HorizontalScrollView scroll=new HorizontalScrollView(activity);scroll.setHorizontalScrollBarEnabled(false);
@@ -102,7 +102,7 @@ final class ThemePackSettings extends Ui {
             item.addView(frame,lp(CARD,168));
             TextView name=text(pack.name,13,on?WHITE:MUTE,on);name.setGravity(Gravity.CENTER);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);name.setPadding(0,dp(8),0,dp(4));
             item.addView(name,lp(CARD,WRAP));
-            item.setContentDescription("Paket "+pack.name+(on?", dipakai":""));
+            item.setContentDescription(Lang.f("Paket %s",pack.name)+(on?Lang.t(", dipakai"):""));
             press(item,R_MD,()->openSheet(pack));
             LinearLayout.LayoutParams ip=lp(WRAP,WRAP);if(i<ThemePacks.PACKS.length-1)ip.rightMargin=dp(GAP);row.addView(item,ip);
         }
@@ -118,9 +118,9 @@ final class ThemePackSettings extends Ui {
         });
         scroll.setOnScrollChangeListener((v,x,y,ox,oy)->rowScroll=x);
         startClock();
-        if(active==null){TextView custom=text("Kustom · tidak sama persis dengan paket mana pun",13,MUTE,false);custom.setPadding(dp(2),dp(6),dp(2),dp(4));group.addView(custom,lp(MATCH,WRAP));}
+        if(active==null){TextView custom=text(Lang.t("Kustom · tidak sama persis dengan paket mana pun"),13,MUTE,false);custom.setPadding(dp(2),dp(6),dp(2),dp(4));group.addView(custom,lp(MATCH,WRAP));}
         ThemePacks.Undo undo=snapshot();
-        if(undo!=null)settingRow(group,"Kembalikan tampilan sebelumnya","Warna, jam, latar, Dock, hiasan dan gerak seperti sebelumnya",this::undo);
+        if(undo!=null)settingRow(group,Lang.t("Kembalikan tampilan sebelumnya"),Lang.t("Warna, jam, latar, Dock, hiasan dan gerak seperti sebelumnya"),this::undo);
     }
 
     /** A larger preview, what the pack is and what it changes, and Pakai. */
@@ -128,21 +128,21 @@ final class ThemePackSettings extends Ui {
         boolean on=pack==active();
         LinearLayout body=vertical();body.setGravity(Gravity.CENTER_HORIZONTAL);
         View preview=preview(pack,activity.getResources().getDisplayMetrics().density,android.text.format.DateFormat.is24HourFormat(activity));
-        preview.setContentDescription("Pratinjau paket "+pack.name);
+        preview.setContentDescription(Lang.f("Pratinjau paket %s",pack.name));
         LinearLayout.LayoutParams pp=lp(SHEET_W,SHEET_H);pp.gravity=Gravity.CENTER_HORIZONTAL;body.addView(preview,pp);gap(body,16);
         TextView name=text(pack.name,22,WHITE,true);name.setGravity(Gravity.CENTER);body.addView(name,lp(MATCH,WRAP));gap(body,6);
-        TextView about=text(pack.description,14,MUTE,false);about.setGravity(Gravity.CENTER);body.addView(about,lp(MATCH,WRAP));gap(body,14);
+        TextView about=text(Lang.t(pack.description),14,MUTE,false);about.setGravity(Gravity.CENTER);body.addView(about,lp(MATCH,WRAP));gap(body,14);
         TextView changes=text(ThemePacks.changes(pack),13,WHITE,false);changes.setGravity(Gravity.CENTER);changes.setLineSpacing(dp(3),1f);
         changes.setPadding(dp(14),dp(10),dp(14),dp(10));changes.setBackground(rounded(panel(),R_MD));body.addView(changes,lp(MATCH,WRAP));
         // A pack never touches the photo: it is still there for Foto saya.
-        if(pack.backdrop!=WallpaperPolicy.BACKDROP_PHOTO&&activity.photoSaved){gap(body,8);TextView keep=text("Foto wallpaper Anda tidak dihapus.",12,MUTE,false);keep.setGravity(Gravity.CENTER);body.addView(keep,lp(MATCH,WRAP));}
+        if(pack.backdrop!=WallpaperPolicy.BACKDROP_PHOTO&&activity.photoSaved){gap(body,8);TextView keep=text(Lang.t("Foto wallpaper Anda tidak dihapus."),12,MUTE,false);keep.setGravity(Gravity.CENTER);body.addView(keep,lp(MATCH,WRAP));}
         gap(body,16);
         TextView action;
-        if(on){action=pill("Sedang dipakai",secondary(),panel(),()->{});action.setClickable(false);action.setFocusable(false);action.setForeground(null);}
-        else{action=pill("Pakai",INK,accent(),dismissThen(()->apply(pack)));action.setContentDescription("Pakai paket "+pack.name);}
+        if(on){action=pill(Lang.t("Sedang dipakai"),secondary(),panel(),()->{});action.setClickable(false);action.setFocusable(false);action.setForeground(null);}
+        else{action=pill(Lang.t("Pakai"),INK,accent(),dismissThen(()->apply(pack)));action.setContentDescription(Lang.f("Pakai paket %s",pack.name));}
         body.addView(action,lp(MATCH,WRAP));
         ScrollView scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);
-        sheet("Paket "+pack.name,scroll,false);
+        sheet(Lang.f("Paket %s",pack.name),scroll,false);
     }
 
     /**
@@ -157,7 +157,7 @@ final class ThemePackSettings extends Ui {
         activity.prefs.edit().putString("pack_undo",ThemePacks.undoAfterApply(pack,active(),kept instanceof String?(String)kept:null,before))
             .putInt("theme_mode",pack.palette).putInt("clock_style",pack.clock).putInt("backdrop_mode",pack.backdrop).putInt("decor",pack.decor)
             .putBoolean("dock_glass",pack.glass).putInt("dock_transparency",pack.transparency).putInt("motion_style",pack.motion).apply();
-        Wallpapers.latarChanged();changed();toast("Paket "+pack.name+" dipakai");
+        Wallpapers.latarChanged();changed();toast(Lang.f("Paket %s dipakai",pack.name));
     }
     /** Puts the seven prefs back exactly as the snapshot has them, removing the ones that were absent, and drops it. */
     private void undo(){
@@ -169,7 +169,7 @@ final class ThemePackSettings extends Ui {
         }
         edit.apply();
         if(undo==null){activity.settingsScreen.redisplaySettings();return;}
-        Wallpapers.latarChanged();changed();toast("Tampilan sebelum "+undo.name+" dikembalikan");
+        Wallpapers.latarChanged();changed();toast(Lang.f("Tampilan sebelum %s dikembalikan",undo.name));
     }
     /** The fields follow the prefs just written; Home, the Drawer, the backdrop, the bars and this page follow the fields. */
     private void changed(){activity.readLook();activity.lookChanged();activity.settingsScreen.redisplaySettings();}

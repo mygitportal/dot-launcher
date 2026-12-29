@@ -10,7 +10,7 @@ import java.nio.file.*;
 public final class LivePreviewTest {
     private static int n;
     private static void check(boolean b,String desc){if(!b)throw new AssertionError(desc);n++;}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8));}
     /** The text of the method that starts with head, up to the next method at the same indent. */
     private static String method(String code,String head){
         int a=code.indexOf(head);check(a>=0,"found "+head);

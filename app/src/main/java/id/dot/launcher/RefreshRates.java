@@ -52,7 +52,7 @@ final class RefreshRates {
         java.util.Arrays.sort(whole,0,n);
         StringBuilder list=new StringBuilder();
         for(int i=0;i<n;i++)list.append(i>0?"/":"").append(whole[i]);
-        return "Mode layar: "+hz(startHz)+" saat mulai, "+hz(endHz)+" saat selesai · tersedia "+(n==0?"-":list+" Hz");
+        return Lang.f("Mode layar: %s saat mulai, %s saat selesai · tersedia %s",hz(startHz),hz(endHz),n==0?"-":list+" Hz");
     }
     private static String hz(float rate){return rate>0?Math.round(rate)+" Hz":"-";}
 

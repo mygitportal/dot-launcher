@@ -26,21 +26,28 @@ final class Look {
     boolean cosmic(){return decor==Decor.COSMIC;}
     /**
      * Tampilan's line for the look in effect, e.g. "Warna Nebula · Latar langit · Hiasan kosmik · Gerak lembut · Jam Fase
-     * bulan". backdrop is the Latar setting; Dari foto reads "Warna dari foto". Values out of range read as their defaults.
+     * bulan", in the UI language. backdrop is the Latar setting; Dari foto reads "Warna dari foto". Values out of range read
+     * as their defaults.
      */
     static String summary(int palette,int backdrop,int decor,int motion,int clock){
         int p=LauncherPalette.sanitize(palette),b=backdrop>=0&&backdrop<WallpaperPolicy.BACKDROP_NAMES.length?backdrop:WallpaperPolicy.BACKDROP_THEME;
         int d=decor>=0&&decor<Decor.NAMES.length?decor:Decor.PLAIN,c=clock>=0&&clock<ClockStyle.NAMES.length?clock:ClockStyle.CLASSIC;
-        return "Warna "+(p==LauncherPalette.PHOTO?"dari foto":LauncherPalette.NAMES[p])+" · Latar "+lower(WallpaperPolicy.BACKDROP_NAMES[b])
-            +" · Hiasan "+lower(Decor.NAMES[d])+" · Gerak "+lower(MotionStyle.NAMES[MotionStyle.sanitize(motion)])+" · Jam "+ClockStyle.NAMES[c];
+        String colors=p==LauncherPalette.PHOTO?Lang.t("Warna dari foto"):Lang.f("Warna %s",LauncherPalette.NAMES[p]);
+        return Lang.f("%s · Latar %s · Hiasan %s · Gerak %s · Jam %s",colors,lower(Lang.t(WallpaperPolicy.BACKDROP_NAMES[b])),lower(Lang.t(Decor.NAMES[d])),
+            lower(Lang.t(MotionStyle.NAMES[MotionStyle.sanitize(motion)])),Lang.t(ClockStyle.NAMES[c]));
     }
-    private static String lower(String s){return s.toLowerCase(Locale.ROOT);}
+    /** A name inside the line: lower case in Indonesian (Latar langit); English puts it first and keeps its capital (Sky background). */
+    private static String lower(String s){return Lang.english()?s:s.toLowerCase(Locale.ROOT);}
     /**
      * The Dock strip for TalkBack, e.g. "Pratinjau Dock, 5 slot dan tombol drawer, transparansi 55%, efek kaca aktif, label
-     * ikon nonaktif": what Home's Dock shows with the settings on the page.
+     * ikon nonaktif": what Home's Dock shows with the settings on the page. It starts with SettingsIndex's title for the
+     * strip and a comma, in the UI language, so a search finds it.
      */
     static String dockDescription(int slots,boolean button,int transparency,boolean glass,boolean labels){
-        return "Pratinjau Dock, "+slots+" slot"+(button?" dan tombol drawer":"")+", transparansi "+Math.max(0,Math.min(100,transparency))+"%, efek kaca "+(glass?"aktif":"nonaktif")+", label ikon "+(labels?"aktif":"nonaktif");
+        int t=Math.max(0,Math.min(100,transparency));
+        String glassState=glass?Lang.t("efek kaca aktif"):Lang.t("efek kaca nonaktif"),labelState=labels?Lang.t("label ikon aktif"):Lang.t("label ikon nonaktif");
+        return button?Lang.f("Pratinjau Dock, %d slot dan tombol drawer, transparansi %d%%, %s, %s",slots,t,glassState,labelState)
+            :Lang.f("Pratinjau Dock, %d slot, transparansi %d%%, %s, %s",slots,t,glassState,labelState);
     }
     /** The colour as Ikon monokrom shows icons (Ui.GRAYSCALE, saturation 0): its luminance in every channel, alpha kept. */
     static int grey(int color){

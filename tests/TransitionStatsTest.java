@@ -230,8 +230,8 @@ public final class TransitionStatsTest {
         t.frame(T0+TransitionStats.TAP_MS*MS+FRAME+1,6*MS,false);
         check(line(t.summary(),"Ganti tab").startsWith("Ganti tab: 1 transisi · "+inside+" frame"),"the re-layout frames after a tap: "+line(t.summary(),"Ganti tab"));
         String j="app/src/main/java/id/dot/launcher/";
-        String drawer=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(j+"DrawerScreen.java")),java.nio.charset.StandardCharsets.UTF_8);
-        String diagnostics=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(j+"Diagnostics.java")),java.nio.charset.StandardCharsets.UTF_8);
+        String drawer=LangTest.plain(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(j+"DrawerScreen.java")),java.nio.charset.StandardCharsets.UTF_8));
+        String diagnostics=LangTest.plain(new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(j+"Diagnostics.java")),java.nio.charset.StandardCharsets.UTF_8));
         check(drawer.contains("segment(chips,names[f],()->{if(f!=activity.drawerFilter)activity.diagnostics.transition(TransitionStats.TAB,TransitionStats.TAP_MS);setFilter(f);})"),"a chip tap that changes the tab begins a Ganti tab transition before setFilter");
         check(diagnostics.contains("captureStats=new FrameStats(frame);transitionStats=new TransitionStats(frame);"),"both samples get the display frame");
         check(diagnostics.contains("FrameStats.missedDeadline(total,deadline,first)")&&!diagnostics.contains("current.budget("),"transition frames miss by DEADLINE as given, as gfxinfo counts");

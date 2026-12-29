@@ -8,7 +8,7 @@ import java.util.regex.*;
 public final class ThemePacksTest {
     private static int n;
     private static void check(boolean b,String desc){if(!b)throw new AssertionError(desc);n++;}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8));}
     private static ThemePacks.Pack match(Object[] v){return ThemePacks.match((Integer)v[0],(Integer)v[1],(Integer)v[2],(Integer)v[3],(Boolean)v[4],(Integer)v[5],(Integer)v[6]);}
     private static void row(String id,String name,int palette,int clock,int backdrop,int decor,boolean glass,int transparency,int motion){
         ThemePacks.Pack p=ThemePacks.byId(id);
@@ -167,9 +167,9 @@ public final class ThemePacksTest {
         }
         check(!settings.contains("settingsCard(body,\"TEMA\")")&&!settings.contains("settingsCard(body,\"WALLPAPER\")"),"old titles renamed");
         check(page.contains("\"Ikon monokrom\"")&&page.contains("\"Gaya gerak\"")&&page.contains("\"Folder planet, Dock bercahaya, slot bintang dan A–Z rasi bintang.\""),"page texts");
-        check(page.indexOf("if(mode==WallpaperPolicy.BACKDROP_PHOTO){")<page.indexOf("\"Kegelapan \"")&&page.indexOf("\"Kegelapan \"")<page.indexOf("}else{"),"photo controls only for Foto saya");
+        check(page.indexOf("if(mode==WallpaperPolicy.BACKDROP_PHOTO){")<page.indexOf("\"Kegelapan\"+\" \"")&&page.indexOf("\"Kegelapan\"+\" \"")<page.indexOf("}else{"),"photo controls only for Foto saya");
         check(settings.contains("if(mode==WallpaperPolicy.BACKDROP_PHOTO&&!activity.photoSaved){activity.wallpapers.pickWallpaper();return;}"),"Foto saya without a photo opens the picker");
-        check(settings.contains("\"Paket \"+pack.name:activity.themeMode==LauncherPalette.PHOTO?\"Warna dari foto\":\"Tema \"+LauncherPalette.NAMES["),"banner names the pack, the photo colours or the palette");
+        check(settings.contains("Lang.f(\"Paket %s\",pack.name):activity.themeMode==LauncherPalette.PHOTO?\"Warna dari foto\":Lang.f(\"Tema %s\",Lang.t(LauncherPalette.NAMES["),"banner names the pack, the photo colours or the palette");
 
         // PackPreview: everything is prepared before draw; draw and its helpers allocate nothing.
         String preview=read("app/src/main/java/id/dot/launcher/PackPreview.java");

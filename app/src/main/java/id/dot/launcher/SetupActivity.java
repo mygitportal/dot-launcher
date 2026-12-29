@@ -44,6 +44,7 @@ public class SetupActivity extends Activity {
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        Lang.use(getResources().getConfiguration().getLocales().get(0).getLanguage());
         SharedPreferences prefs=getSharedPreferences("dot_home",MODE_PRIVATE);
         // Dari foto's colours live in their pref: read before any colour is.
         photo=PhotoPalette.text(prefs);LauncherPalette.usePhoto(photo);
@@ -54,20 +55,20 @@ public class SetupActivity extends Activity {
         SpannableString word=new SpannableString("dot.");word.setSpan(new ForegroundColorSpan(p.accent),3,4,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView title=label("",44,p.primary,true);title.setText(word);title.setLetterSpacing(-.03f);title.setPadding(0,dp(10),0,dp(4));col.addView(title);
         String version=SettingsScreen.versionName(this);
-        col.addView(label("Launcher Android native yang ringan dan offline."+(version.isEmpty()?"":" Versi "+version+"."),16,p.secondary,false));
+        col.addView(label(Lang.t("Launcher Android native yang ringan dan offline.")+(version.isEmpty()?"":" "+Lang.f("Versi %s.",version)),16,p.secondary,false));
         LinearLayout steps=new LinearLayout(this);steps.setOrientation(LinearLayout.VERTICAL);steps.setPadding(dp(16),dp(8),dp(16),dp(8));steps.setBackground(rounded(p.card,24));
-        step(steps,1,"Coba dulu","Buka preview untuk mencoba Home, laci aplikasi, dan pencarian.");
-        step(steps,2,"Jadikan utama","Pilih Dot sebagai launcher default jika sudah nyaman.");
-        step(steps,3,"Atur sesuka hati","Tahan area kosong di Home atau tulisan dot. untuk membuka pengaturan.");
+        step(steps,1,Lang.t("Coba dulu"),Lang.t("Buka preview untuk mencoba Home, laci aplikasi, dan pencarian."));
+        step(steps,2,Lang.t("Jadikan utama"),Lang.t("Pilih Dot sebagai launcher default jika sudah nyaman."));
+        step(steps,3,Lang.t("Atur sesuka hati"),Lang.t("Tahan area kosong di Home atau tulisan dot. untuk membuka pengaturan."));
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(24);sp.bottomMargin=dp(14);col.addView(steps,sp);
-        button(col,"Buka preview launcher",true,v->{try{startActivity(new Intent(this,MainActivity.class));}catch(Exception ex){showError(ex.toString());}});
-        button(col,"Pilih launcher default",false,v->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception ex){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
+        button(col,Lang.t("Buka preview launcher"),true,v->{try{startActivity(new Intent(this,MainActivity.class));}catch(Exception ex){showError(ex.toString());}});
+        button(col,Lang.t("Pilih launcher default"),false,v->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception ex){startActivity(new Intent(Settings.ACTION_SETTINGS));}});
         View spacer=new View(this);col.addView(spacer,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout more=new LinearLayout(this);more.setOrientation(LinearLayout.VERTICAL);more.setPadding(0,dp(24),0,0);col.addView(more);
-        button(more,"Reset pengaturan Dot saja",false,v->dialog().setTitle("Reset Dot saja?").setMessage("Favorit, riwayat, widget, dan tema Dot akan direset. Aplikasi lain tidak berubah.").setNegativeButton("Batal",null).setPositiveButton("Reset",(d,w)->{try{new android.appwidget.AppWidgetHost(this,181).deleteHost();}catch(RuntimeException ignored){}getSharedPreferences("dot_home",MODE_PRIVATE).edit().clear().putLong("reset_epoch",System.currentTimeMillis()).apply();new java.io.File(getFilesDir(),"wallpaper.jpg").delete();Toast.makeText(this,"Pengaturan Dot direset. Buka ulang Dot jika perlu.",Toast.LENGTH_LONG).show();recreate();}).show());
+        button(more,Lang.t("Reset pengaturan Dot saja"),false,v->dialog().setTitle(Lang.t("Reset Dot saja?")).setMessage(Lang.t("Favorit, riwayat, widget, dan tema Dot akan direset. Aplikasi lain tidak berubah.")).setNegativeButton(Lang.t("Batal"),null).setPositiveButton("Reset",(d,w)->{try{new android.appwidget.AppWidgetHost(this,181).deleteHost();}catch(RuntimeException ignored){}getSharedPreferences("dot_home",MODE_PRIVATE).edit().clear().putLong("reset_epoch",System.currentTimeMillis()).apply();new java.io.File(getFilesDir(),"wallpaper.jpg").delete();Toast.makeText(this,Lang.t("Pengaturan Dot direset. Buka ulang Dot jika perlu."),Toast.LENGTH_LONG).show();recreate();}).show());
         String error=prefs.getString("last_error","");
-        if(!error.isEmpty())button(more,"Lihat detail error terakhir",false,v->showError(error));
-        TextView foot=label("Tanpa root · Offline · Widget perlu persetujuan sistem",12,p.secondary,false);foot.setGravity(Gravity.CENTER);foot.setPadding(0,dp(18),0,0);more.addView(foot);
+        if(!error.isEmpty())button(more,Lang.t("Lihat detail error terakhir"),false,v->showError(error));
+        TextView foot=label(Lang.t("Tanpa root · Offline · Widget perlu persetujuan sistem"),12,p.secondary,false);foot.setGravity(Gravity.CENTER);foot.setPadding(0,dp(18),0,0);more.addView(foot);
     }
     private android.app.AlertDialog.Builder dialog(){
         return new android.app.AlertDialog.Builder(this,Ui.dialogStyle(theme)){
@@ -80,8 +81,8 @@ public class SetupActivity extends Activity {
         };
     }
     private void showError(String s){
-        dialog().setTitle("Detail error").setMessage(s)
-            .setPositiveButton("Salin",(d,w)->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot Launcher error",s));})
-            .setNegativeButton("Tutup",null).show();
+        dialog().setTitle(Lang.t("Detail error")).setMessage(s)
+            .setPositiveButton(Lang.t("Salin"),(d,w)->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Dot Launcher error",s));})
+            .setNegativeButton(Lang.t("Tutup"),null).show();
     }
 }

@@ -134,18 +134,19 @@ final class DualApps extends Ui {
     void explain(){
         String commands=DualLaunch.commands(activity.getPackageName(),ACROSS_USERS,SECURE_SETTINGS);
         // Choices still set to the dual app (the permission was revoked, or a write failed): said, so they are not forgotten.
-        String waiting=pending.isEmpty()?"":"\n"+pending.size()+" pilihan HyperOS masih disetel ke aplikasi ganda dan dikembalikan begitu izin pengaturan aman ada.";
+        int held=pending.size();
+        String waiting=held==0?"":"\n"+Lang.n(held,"%d pilihan HyperOS masih disetel ke aplikasi ganda dan dikembalikan begitu izin pengaturan aman ada.");
         String message="Status: "+status()+waiting+"\n\n"
-            +"Langsung: Dot membuka clone sendiri, tanpa pemilih. Perlu izin lintas pengguna dan hidden_api_policy 1.\n\n"
-            +"Pilih otomatis: Dot menyetel pilihan HyperOS ke aplikasi ganda sesaat, lalu mengembalikannya saat Dot dibuka lagi. Pemilih berkedip sebentar. Perlu izin pengaturan aman.\n\n"
-            +"Perintah ADB dijalankan sekali dari PC. Di Xiaomi, nyalakan juga \"USB debugging (Security settings)\" di Opsi pengembang.\n\n"
-            +"hidden_api_policy 1 berlaku untuk semua aplikasi: semuanya boleh memakai fungsi internal Android yang biasanya diblokir. Izin Android tetap diperiksa seperti biasa, tapi aplikasi lain bisa berperilaku berbeda. Google menyediakannya untuk perangkat pengembangan. Batalkan dengan:\nadb shell settings delete global hidden_api_policy\n\n"
-            +"Perintah terakhir memulai ulang Dot supaya kebijakan baru terbaca.\n\n"
+            +Lang.t("Langsung: Dot membuka clone sendiri, tanpa pemilih. Perlu izin lintas pengguna dan hidden_api_policy 1.")+"\n\n"
+            +Lang.t("Pilih otomatis: Dot menyetel pilihan HyperOS ke aplikasi ganda sesaat, lalu mengembalikannya saat Dot dibuka lagi. Pemilih berkedip sebentar. Perlu izin pengaturan aman.")+"\n\n"
+            +Lang.t("Perintah ADB dijalankan sekali dari PC. Di Xiaomi, nyalakan juga \"USB debugging (Security settings)\" di Opsi pengembang.")+"\n\n"
+            +Lang.t("hidden_api_policy 1 berlaku untuk semua aplikasi: semuanya boleh memakai fungsi internal Android yang biasanya diblokir. Izin Android tetap diperiksa seperti biasa, tapi aplikasi lain bisa berperilaku berbeda. Google menyediakannya untuk perangkat pengembangan. Batalkan dengan:")+"\nadb shell settings delete global hidden_api_policy\n\n"
+            +Lang.t("Perintah terakhir memulai ulang Dot supaya kebijakan baru terbaca.")+"\n\n"
             +commands+"\n\n"
-            +"Ikon asli aplikasi selalu dibuka tanpa pemilih, apa pun pilihan di sini.";
-        dialog().setTitle("Buka clone tanpa pemilih").setMessage(message).setNegativeButton("Tutup",null).setPositiveButton("Salin perintah",(d,w)->{
-            try{ClipboardManager clip=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);clip.setPrimaryClip(ClipData.newPlainText("Perintah ADB Dot",commands));toast("Perintah disalin");}
-            catch(RuntimeException unavailable){toast("Tidak bisa menyalin perintah");}
+            +Lang.t("Ikon asli aplikasi selalu dibuka tanpa pemilih, apa pun pilihan di sini.");
+        dialog().setTitle(Lang.t("Buka clone tanpa pemilih")).setMessage(message).setNegativeButton(Lang.t("Tutup"),null).setPositiveButton(Lang.t("Salin perintah"),(d,w)->{
+            try{ClipboardManager clip=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);clip.setPrimaryClip(ClipData.newPlainText("Perintah ADB Dot",commands));toast(Lang.t("Perintah disalin"));}
+            catch(RuntimeException unavailable){toast(Lang.t("Tidak bisa menyalin perintah"));}
         }).show();
     }
 }

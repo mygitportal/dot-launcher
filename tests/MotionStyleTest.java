@@ -8,7 +8,7 @@ public final class MotionStyleTest {
     private static int n;
     private static void check(boolean b,String desc){if(!b)throw new AssertionError(desc);n++;}
     private static boolean near(float a,float b){return Math.abs(a-b)<1e-5f;}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8));}
     public static void main(String[] args)throws Exception{
         int soft=MotionStyle.SOFT,standard=MotionStyle.STANDARD,fast=MotionStyle.FAST;
         check(soft==0&&standard==1&&fast==2&&MotionStyle.NAMES.length==3,"stored values");

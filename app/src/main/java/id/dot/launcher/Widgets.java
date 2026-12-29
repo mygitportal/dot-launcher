@@ -34,7 +34,7 @@ final class Widgets extends Ui {
         opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,activity.widgetHeight);opts.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,activity.widgetHeight);opts.putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN);return opts;
     }
     void renderWidget(LinearLayout body){
-        body.addView(sectionHeader("Widget","Kelola",this::manageWidget),lp(MATCH,WRAP));
+        body.addView(sectionHeader("Widget",Lang.t("Kelola"),this::manageWidget),lp(MATCH,WRAP));
         try{
             if(!activity.widgetsReady)throw new IllegalStateException("Widget service unavailable");
             AppWidgetProviderInfo info=activity.widgetManager.getAppWidgetInfo(activity.widgetId);if(info==null)throw new IllegalStateException("Widget provider unavailable");
@@ -43,15 +43,15 @@ final class Widgets extends Ui {
             widgetView.setBackground(rounded(card(),R_LG));widgetView.setClipToOutline(true);body.addView(widgetView,lp(MATCH,activity.widgetHeight));
             Bundle desired=widgetOptions(), current=activity.widgetManager.getAppWidgetOptions(activity.widgetId);
             if(current==null||current.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,-1)!=desired.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)||current.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,-1)!=desired.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT))activity.widgetManager.updateAppWidgetOptions(activity.widgetId,desired);
-        }catch(RuntimeException ex){TextView error=text("Widget tidak tersedia. Ketuk Kelola untuk menghapus atau mengganti.",13,MUTE,false);error.setPadding(dp(16),dp(14),dp(16),dp(14));error.setBackground(rounded(card(),R_MD));body.addView(error,lp(MATCH,WRAP));android.util.Log.w("DotLauncher","Widget display unavailable",ex);}
+        }catch(RuntimeException ex){TextView error=text(Lang.t("Widget tidak tersedia. Ketuk Kelola untuk menghapus atau mengganti."),13,MUTE,false);error.setPadding(dp(16),dp(14),dp(16),dp(14));error.setBackground(rounded(card(),R_MD));body.addView(error,lp(MATCH,WRAP));android.util.Log.w("DotLauncher","Widget display unavailable",ex);}
         gap(body,16);
     }
     void manageWidget(){
-        if(!activity.widgetsReady){toast("Layanan widget tidak tersedia");return;}
+        if(!activity.widgetsReady){toast(Lang.t("Layanan widget tidak tersedia"));return;}
         if(activity.widgetId<0){selectWidget();return;}
-        String[] actions={"Tinggi 120 dp","Tinggi 180 dp","Tinggi 240 dp","Hapus widget"};
-        dialog().setTitle("Widget home").setItems(actions,(d,n)->{
-            if(n==3){try{activity.widgetHost.deleteAppWidgetId(activity.widgetId);}catch(RuntimeException ignored){}activity.widgetId=-1;widgetView=null;activity.invalidateHome();activity.prefs.edit().remove("widget_id").apply();toast("Widget dihapus");if(!activity.settingsOpen)activity.homeScreen.showHome();}
+        String[] actions={Lang.f("Tinggi %d dp",120),Lang.f("Tinggi %d dp",180),Lang.f("Tinggi %d dp",240),Lang.t("Hapus widget")};
+        dialog().setTitle(Lang.t("Widget home")).setItems(actions,(d,n)->{
+            if(n==3){try{activity.widgetHost.deleteAppWidgetId(activity.widgetId);}catch(RuntimeException ignored){}activity.widgetId=-1;widgetView=null;activity.invalidateHome();activity.prefs.edit().remove("widget_id").apply();toast(Lang.t("Widget dihapus"));if(!activity.settingsOpen)activity.homeScreen.showHome();}
             else{activity.widgetHeight=new int[]{120,180,240}[n];activity.prefs.edit().putInt("widget_height",activity.widgetHeight).apply();activity.invalidateHome();if(!activity.settingsOpen)activity.homeScreen.showHome();}
         }).show();
     }
@@ -97,21 +97,21 @@ final class Widgets extends Ui {
             }catch(CancellationException cancel){return;}catch(RuntimeException ex){android.util.Log.w("DotLauncher","Widget catalog unavailable",ex);}
             activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed()||activity.startupFailed||!BatteryPolicy.activeEpoch(activity.visible,activity.workEpoch,epoch)||request!=activity.widgetPickerRequest||activity.root!=source)return;
-                if(choices.isEmpty()){toast("Tidak ada widget yang dapat dipilih");return;}
+                if(choices.isEmpty()){toast(Lang.t("Tidak ada widget yang dapat dipilih"));return;}
                 showWidgetPicker(choices);
             });
-        });}catch(RejectedExecutionException ignored){toast("Pemilih widget tidak tersedia");}
+        });}catch(RejectedExecutionException ignored){toast(Lang.t("Pemilih widget tidak tersedia"));}
     }
     private void showWidgetPicker(ArrayList<WidgetChoice> choices){
         Dialog dialog=new Dialog(activity);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout page=vertical();page.setFocusableInTouchMode(true);page.setBackgroundColor(surface());page.setPadding(dp(18),dp(14),dp(18),dp(10));
-        LinearLayout header=horizontal();cornerBtn(header,R.drawable.ic_close,"Tutup pemilih widget",dialog::dismiss);
-        TextView heading=text("Pilih widget",24,WHITE,true);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,WRAP,1);hp.leftMargin=dp(8);header.addView(heading,hp);page.addView(header,lp(MATCH,WRAP));gap(page,14);
-        SearchBox searchBox=searchBox("Cari aplikasi atau widget");EditText field=searchBox.field;page.addView(searchBox.shell,lp(MATCH,52));gap(page,8);
+        LinearLayout header=horizontal();cornerBtn(header,R.drawable.ic_close,Lang.t("Tutup pemilih widget"),dialog::dismiss);
+        TextView heading=text(Lang.t("Pilih widget"),24,WHITE,true);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(0,WRAP,1);hp.leftMargin=dp(8);header.addView(heading,hp);page.addView(header,lp(MATCH,WRAP));gap(page,14);
+        SearchBox searchBox=searchBox(Lang.t("Cari aplikasi atau widget"));EditText field=searchBox.field;page.addView(searchBox.shell,lp(MATCH,52));gap(page,8);
         TextView count=text("",13,MUTE,false);count.setPadding(dp(4),dp(5),0,dp(7));page.addView(count,lp(MATCH,WRAP));
-        FrameLayout results=new FrameLayout(activity);ListView list=new ListView(activity);list.setDivider(new ColorDrawable(LauncherPalette.get(activity.themeMode).stroke));list.setDividerHeight(dp(1));list.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,R_SM)));list.setContentDescription("Daftar widget yang tersedia");
+        FrameLayout results=new FrameLayout(activity);ListView list=new ListView(activity);list.setDivider(new ColorDrawable(LauncherPalette.get(activity.themeMode).stroke));list.setDividerHeight(dp(1));list.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,R_SM)));list.setContentDescription(Lang.t("Daftar widget yang tersedia"));
         results.addView(list,new FrameLayout.LayoutParams(MATCH,MATCH));
-        TextView empty=text("Tidak ada widget yang cocok.\nCoba kata kunci lain.",15,MUTE,false);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(20),dp(12),dp(20),dp(12));results.addView(empty,new FrameLayout.LayoutParams(MATCH,MATCH));list.setEmptyView(empty);
+        TextView empty=text(Lang.t("Tidak ada widget yang cocok.\nCoba kata kunci lain."),15,MUTE,false);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(20),dp(12),dp(20),dp(12));results.addView(empty,new FrameLayout.LayoutParams(MATCH,MATCH));list.setEmptyView(empty);
         page.addView(results,new LinearLayout.LayoutParams(MATCH,0,1));
         ArrayList<WidgetChoice> matches=new ArrayList<>(choices);
         BaseAdapter adapter=new BaseAdapter(){
@@ -131,7 +131,7 @@ final class Widgets extends Ui {
                 row.setContentDescription(choice.title+", "+choice.app);return row;
             }
         };
-        list.setAdapter(adapter);count.setText(matches.size()+" widget");
+        list.setAdapter(adapter);int total=matches.size();count.setText(Lang.n(total,"%d widget"));
         field.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int c,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int c){
@@ -142,7 +142,7 @@ final class Widgets extends Ui {
                     for(WidgetChoice choice:choices){int rank=choice.index.score(q);if(rank>=0)ranked.computeIfAbsent(rank,k->new ArrayList<>()).add(choice);}
                     for(ArrayList<WidgetChoice> bucket:ranked.values())matches.addAll(bucket);
                 }
-                adapter.notifyDataSetChanged();list.setSelection(0);count.setText(matches.size()+" dari "+choices.size()+" widget");
+                adapter.notifyDataSetChanged();list.setSelection(0);count.setText(Lang.f("%d dari %d widget",matches.size(),choices.size()));
             }
             public void afterTextChanged(Editable e){}
         });
@@ -166,17 +166,17 @@ final class Widgets extends Ui {
                 request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,activity.pendingWidgetId);request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,info.provider);request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE,info.getProfile());request.putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS,widgetOptions());
                 activity.startActivityForResult(request,REQ_WIDGET_BIND);
             }
-        }catch(RuntimeException ex){cancelPendingWidget();toast("HyperOS belum mengizinkan widget ini.");}
+        }catch(RuntimeException ex){cancelPendingWidget();toast(Lang.t("HyperOS belum mengizinkan widget ini."));}
     }
     void configurePendingWidget(){
-        try{AppWidgetProviderInfo info=activity.widgetManager.getAppWidgetInfo(activity.pendingWidgetId);if(info==null){cancelPendingWidget();toast("Binding widget gagal");return;}
+        try{AppWidgetProviderInfo info=activity.widgetManager.getAppWidgetInfo(activity.pendingWidgetId);if(info==null){cancelPendingWidget();toast(Lang.t("Binding widget gagal"));return;}
             if(info.configure!=null)activity.widgetHost.startAppWidgetConfigureActivityForResult(activity,activity.pendingWidgetId,0,REQ_WIDGET_CONFIG,null);
             else finishPendingWidget();
-        }catch(RuntimeException ex){cancelPendingWidget();toast("Konfigurasi widget tidak tersedia.");}
+        }catch(RuntimeException ex){cancelPendingWidget();toast(Lang.t("Konfigurasi widget tidak tersedia."));}
     }
     void finishPendingWidget(){
         if(activity.pendingWidgetId<0)return;
-        try{if(activity.widgetManager.getAppWidgetInfo(activity.pendingWidgetId)==null){cancelPendingWidget();toast("Widget tidak terikat.");return;}}catch(RuntimeException ex){cancelPendingWidget();toast("Widget gagal dimuat.");return;}
+        try{if(activity.widgetManager.getAppWidgetInfo(activity.pendingWidgetId)==null){cancelPendingWidget();toast(Lang.t("Widget tidak terikat."));return;}}catch(RuntimeException ex){cancelPendingWidget();toast(Lang.t("Widget gagal dimuat."));return;}
         // The grid places any number of widgets; Klasik keeps its single widget_id.
         if(activity.gridHome.active()){int id=activity.pendingWidgetId;activity.pendingWidgetId=-1;activity.prefs.edit().remove("pending_widget").apply();activity.gridHome.placeWidget(id);return;}
         activity.widgetId=activity.pendingWidgetId;activity.pendingWidgetId=-1;widgetView=null;activity.invalidateHome();activity.prefs.edit().putInt("widget_id",activity.widgetId).remove("pending_widget").apply();activity.homeScreen.showHome();

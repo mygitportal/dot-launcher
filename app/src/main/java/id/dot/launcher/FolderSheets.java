@@ -27,14 +27,14 @@ final class FolderSheets extends Ui {
     }
     private void editDockFolder(String id){
         DockModel.Folder folder=activity.homeDock.folder(id);if(folder==null)return;
-        pickApps("Atur aplikasi","Simpan",null,folder.apps,DockModel.MAX_FOLDER,(name,keys)->{
+        pickApps(Lang.t("Atur aplikasi"),Lang.t("Simpan"),null,folder.apps,DockModel.MAX_FOLDER,(name,keys)->{
             activity.homeDock.setFolderApps(id,keys);activity.dockBar.dockChanged();DockModel.Folder now=activity.homeDock.folder(id);if(now!=null)openFolder(now,null);
         });
     }
     void folderMenu(DockModel.Folder folder){
         folderActions(folder.name,()->openFolder(folder,null),()->editDockFolder(folder.id),
-            ()->askFolderName("Ubah nama folder",folder.name,name->{folder.name=DrawerFolders.clean(name);activity.dockBar.dockChanged();}),
-            ()->dialog().setTitle("Hapus folder "+folder.name+"?").setMessage("Hanya menghapus pintasan Dock, bukan aplikasinya.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.homeDock.remove(folder.id);activity.dockBar.dockChanged();}).show());
+            ()->askFolderName(Lang.t("Ubah nama folder"),folder.name,name->{folder.name=DrawerFolders.clean(name);activity.dockBar.dockChanged();}),
+            ()->dialog().setTitle(Lang.f("Hapus folder %s?",folder.name)).setMessage(Lang.t("Hanya menghapus pintasan Dock, bukan aplikasinya.")).setNegativeButton(Lang.t("Batal"),null).setPositiveButton(Lang.t("Hapus"),(d,w)->{activity.homeDock.remove(folder.id);activity.dockBar.dockChanged();}).show());
     }
     ArrayList<App> folderApps(DrawerFolders.Folder folder){
         ArrayList<App> list=new ArrayList<>();for(String key:folder.apps){App a=activity.find(key);if(a!=null&&!activity.hidden.contains(key))list.add(a);}
@@ -55,20 +55,20 @@ final class FolderSheets extends Ui {
     }
     private void editDrawerFolder(String id){
         DrawerFolders.Folder folder=activity.drawerFolders.get(id);if(folder==null)return;
-        pickApps("Atur aplikasi","Simpan",null,folder.apps,DrawerFolders.MAX_APPS,(name,keys)->{activity.drawerFolders.set(id,folder.name,keys);foldersChanged();openDrawerFolder(id,null);});
+        pickApps(Lang.t("Atur aplikasi"),Lang.t("Simpan"),null,folder.apps,DrawerFolders.MAX_APPS,(name,keys)->{activity.drawerFolders.set(id,folder.name,keys);foldersChanged();openDrawerFolder(id,null);});
     }
     void drawerFolderMenu(String id){
         DrawerFolders.Folder folder=activity.drawerFolders.get(id);if(folder==null)return;
         folderActions(folder.name,()->openDrawerFolder(id,null),()->editDrawerFolder(id),
-            ()->askFolderName("Ubah nama folder",folder.name,name->{activity.drawerFolders.rename(id,name);foldersChanged();}),
-            ()->dialog().setTitle("Hapus folder "+folder.name+"?").setMessage("Aplikasinya kembali ke daftar. Tidak ada aplikasi yang dihapus.").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{activity.drawerFolders.delete(id);foldersChanged();}).show());
+            ()->askFolderName(Lang.t("Ubah nama folder"),folder.name,name->{activity.drawerFolders.rename(id,name);foldersChanged();}),
+            ()->dialog().setTitle(Lang.f("Hapus folder %s?",folder.name)).setMessage(Lang.t("Aplikasinya kembali ke daftar. Tidak ada aplikasi yang dihapus.")).setNegativeButton(Lang.t("Batal"),null).setPositiveButton(Lang.t("Hapus"),(d,w)->{activity.drawerFolders.delete(id);foldersChanged();}).show());
     }
     void folderActions(String name,Runnable open,Runnable edit,Runnable rename,Runnable delete){
         LinearLayout body=vertical();TextView title=text(name,20,WHITE,true);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);body.addView(title,lp(MATCH,WRAP));gap(body,10);
-        sheetRow(body,R.drawable.ic_folder,"Buka folder",open);
-        sheetRow(body,R.drawable.ic_plus,"Atur aplikasi",edit);
-        sheetRow(body,R.drawable.ic_edit,"Ubah nama",rename);
-        sheetRow(body,R.drawable.ic_close,"Hapus folder",delete);
+        sheetRow(body,R.drawable.ic_folder,Lang.t("Buka folder"),open);
+        sheetRow(body,R.drawable.ic_plus,Lang.t("Atur aplikasi"),edit);
+        sheetRow(body,R.drawable.ic_edit,Lang.t("Ubah nama"),rename);
+        sheetRow(body,R.drawable.ic_close,Lang.t("Hapus folder"),delete);
         sheet(name,body,false);
     }
     /** Centered folder card that grows out of the tapped icon. The title is editable in place. */
@@ -78,11 +78,11 @@ final class FolderSheets extends Ui {
         LinearLayout box=vertical();box.setBackground(rounded(card(),28));box.setPadding(dp(14),dp(12),dp(14),dp(14));box.setFocusableInTouchMode(true);
         LinearLayout head=horizontal();
         EditText title=new EditText(activity);title.setText(name);title.setSingleLine(true);title.setTextSize(20);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));title.setTextColor(primary());title.setBackgroundColor(Color.TRANSPARENT);title.setPadding(dp(8),0,dp(8),0);
-        title.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);title.setContentDescription("Nama folder, ketuk untuk mengubah");
+        title.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);title.setContentDescription(Lang.t("Nama folder, ketuk untuk mengubah"));
         final Runnable commit=()->rename.accept(title.getText().toString().trim());
         title.setOnEditorActionListener((v,id,event)->{InputMethodManager ime=(InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(v.getWindowToken(),0);box.requestFocus();commit.run();return true;});
         head.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
-        head.addView(iconButton(R.drawable.ic_tune,"Opsi folder",secondary(),()->{commit.run();dismissSheet();more.run();}),lp(48,48));
+        head.addView(iconButton(R.drawable.ic_tune,Lang.t("Opsi folder"),secondary(),()->{commit.run();dismissSheet();more.run();}),lp(48,48));
         box.addView(head,lp(MATCH,WRAP));gap(box,6);
         android.content.res.Configuration config=activity.getResources().getConfiguration();float font=config.fontScale;
         int columns=config.screenWidthDp<340||font>1.3f?3:4,cellHeight=dp(90+16*Math.max(0f,font-1f)),cells=members.size()+1,rows=(cells+columns-1)/columns;
@@ -97,8 +97,8 @@ final class FolderSheets extends Ui {
                 }else if(i==members.size()){
                     LinearLayout add=vertical();add.setGravity(Gravity.CENTER);
                     FrameLayout circle=new FrameLayout(activity);GradientDrawable dash=rounded(Color.TRANSPARENT,R_MD);dash.setStroke(dp(1),secondary(),dp(4),dp(3));circle.setBackground(dash);circle.addView(icon(R.drawable.ic_plus,accent()),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER));add.addView(circle,lp(52,52));
-                    TextView label=text("Tambah",12,MUTE,false);label.setGravity(Gravity.CENTER);label.setPadding(0,dp(7),0,0);add.addView(label,lp(MATCH,WRAP));
-                    add.setContentDescription("Tambah aplikasi ke folder");pressScale(add);press(add,()->{commit.run();dismissSheet();addApps.run();});cell=add;
+                    TextView label=text(Lang.t("Tambah"),12,MUTE,false);label.setGravity(Gravity.CENTER);label.setPadding(0,dp(7),0,0);add.addView(label,lp(MATCH,WRAP));
+                    add.setContentDescription(Lang.t("Tambah aplikasi ke folder"));pressScale(add);press(add,()->{commit.run();dismissSheet();addApps.run();});cell=add;
                 }else cell=new View(activity);
                 row.addView(cell,new LinearLayout.LayoutParams(0,cellHeight,1));
             }
@@ -134,15 +134,15 @@ final class FolderSheets extends Ui {
         TextView title=text(heading,20,WHITE,true);head.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
         final EditText nameField=suggestedName==null?null:new EditText(activity);
         TextView done=pill(verb,INK,accent(),()->{
-            if(selected.isEmpty()){toast("Pilih minimal satu aplikasi.");return;}
+            if(selected.isEmpty()){toast(Lang.t("Pilih minimal satu aplikasi."));return;}
             String name=nameField==null?"":nameField.getText().toString();dismissSheet();onDone.accept(name,new ArrayList<>(selected));
         });
         final Runnable count=()->done.setText(verb+" ("+selected.size()+")");count.run();head.addView(done,lp(WRAP,WRAP));body.addView(head,lp(MATCH,WRAP));gap(body,12);
         if(nameField!=null){
-            nameField.setText(suggestedName);nameField.setHint("Nama folder");nameField.setSingleLine(true);nameField.setSelectAllOnFocus(true);nameField.setTextSize(16);nameField.setTextColor(primary());nameField.setHintTextColor(secondary());nameField.setBackground(rounded(panel(),R_MD));nameField.setPadding(dp(16),dp(14),dp(16),dp(14));
+            nameField.setText(suggestedName);nameField.setHint(Lang.t("Nama folder"));nameField.setSingleLine(true);nameField.setSelectAllOnFocus(true);nameField.setTextSize(16);nameField.setTextColor(primary());nameField.setHintTextColor(secondary());nameField.setBackground(rounded(panel(),R_MD));nameField.setPadding(dp(16),dp(14),dp(16),dp(14));
             body.addView(nameField,lp(MATCH,WRAP));gap(body,8);
         }
-        SearchBox search=searchBox("Cari aplikasi");body.addView(search.shell,lp(MATCH,52));gap(body,8);
+        SearchBox search=searchBox(Lang.t("Cari aplikasi"));body.addView(search.shell,lp(MATCH,52));gap(body,8);
         ArrayList<App> matches=new ArrayList<>(all);
         ListView list=new ListView(activity);list.setDivider(null);list.setVerticalScrollBarEnabled(false);list.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,R_SM)));
         BaseAdapter rows=new BaseAdapter(){
@@ -160,14 +160,14 @@ final class FolderSheets extends Ui {
                 activity.appIcons.bindIcon((ImageView)row.getChildAt(0),app);((TextView)row.getChildAt(1)).setText(app.label);
                 ImageView check=(ImageView)row.getChildAt(2);GradientDrawable ring=new GradientDrawable();ring.setShape(GradientDrawable.OVAL);
                 if(on)ring.setColor(accent());else ring.setStroke(dp(2),palette().stroke);check.setBackground(ring);check.setPadding(dp(4),dp(4),dp(4),dp(4));check.setImageAlpha(on?255:0);
-                row.setContentDescription(app.label+(on?", dipilih":""));return row;
+                row.setContentDescription(on?Lang.f("%s, dipilih",app.label):app.label);return row;
             }
         };
         list.setAdapter(rows);
         list.setOnItemClickListener((parent,view,i,id)->{
             if(i<0||i>=matches.size())return;String key=matches.get(i).key();
             // With room for one app (Ganti aplikasi on Home) a tap moves the choice instead of refusing it.
-            if(!selected.remove(key)){if(max==1)selected.clear();else if(selected.size()>=max){toast("Maksimal "+max+" aplikasi per folder.");return;}selected.add(key);}
+            if(!selected.remove(key)){if(max==1)selected.clear();else if(selected.size()>=max){toast(Lang.f("Maksimal %d aplikasi per folder.",max));return;}selected.add(key);}
             count.run();rows.notifyDataSetChanged();
         });
         search.field.setOnEditorActionListener((v,id,event)->{InputMethodManager ime=(InputMethodManager)activity.getSystemService(INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(v.getWindowToken(),0);return true;});
@@ -183,38 +183,38 @@ final class FolderSheets extends Ui {
     }
     private void createFolder(App app){
         String suggestion=activity.categoryOf(app)==AppCategories.OTHER?"Folder":AppCategories.label(activity.categoryOf(app));
-        pickApps("Folder baru","Buat",suggestion,Collections.singletonList(app.key()),DrawerFolders.MAX_APPS,(name,keys)->{
+        pickApps(Lang.t("Folder baru"),Lang.t("Buat"),suggestion,Collections.singletonList(app.key()),DrawerFolders.MAX_APPS,(name,keys)->{
             String id=java.util.UUID.randomUUID().toString();activity.drawerFolders.set(id,name,keys);foldersChanged();openDrawerFolder(id,null);
         });
     }
     void chooseFolder(App app){
         ArrayList<DrawerFolders.Folder> list=activity.drawerFolders.all();
         if(list.isEmpty()){createFolder(app);return;}
-        LinearLayout body=vertical();body.addView(text("Masukkan ke folder",20,WHITE,true),lp(MATCH,WRAP));gap(body,10);
-        sheetRow(body,R.drawable.ic_plus,"Folder baru",()->createFolder(app));body.addView(divider(),lp(MATCH,1));
+        LinearLayout body=vertical();body.addView(text(Lang.t("Masukkan ke folder"),20,WHITE,true),lp(MATCH,WRAP));gap(body,10);
+        sheetRow(body,R.drawable.ic_plus,Lang.t("Folder baru"),()->createFolder(app));body.addView(divider(),lp(MATCH,1));
         for(DrawerFolders.Folder folder:list){
             boolean current=folder.apps.contains(app.key());
             sheetRow(body,current?R.drawable.ic_check:R.drawable.ic_folder,folder.name+" · "+folderApps(folder).size(),()->{
-                if(!activity.drawerFolders.add(folder.id,folder.name,app.key())){toast("Folder penuh.");return;}
-                foldersChanged();toast("Masuk ke "+folder.name);
+                if(!activity.drawerFolders.add(folder.id,folder.name,app.key())){toast(Lang.t("Folder penuh."));return;}
+                foldersChanged();toast(Lang.f("Masuk ke %s",folder.name));
             });
         }
-        ScrollView scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet("Masukkan ke folder",scroll,false);
+        ScrollView scroll=new ScrollView(activity);scroll.setVerticalScrollBarEnabled(false);scroll.addView(body);sheet(Lang.t("Masukkan ke folder"),scroll,false);
     }
     void askFolderName(String title,String initial,java.util.function.Consumer<String> onName){
-        EditText field=new EditText(activity);field.setSingleLine(true);field.setText(initial);field.setHint("Nama folder");field.setTextColor(primary());field.setHintTextColor(secondary());
-        dialog().setTitle(title).setView(field).setNegativeButton("Batal",null).setPositiveButton("Simpan",(d,w)->onName.accept(field.getText().toString())).show();
+        EditText field=new EditText(activity);field.setSingleLine(true);field.setText(initial);field.setHint(Lang.t("Nama folder"));field.setTextColor(primary());field.setHintTextColor(secondary());
+        dialog().setTitle(title).setView(field).setNegativeButton(Lang.t("Batal"),null).setPositiveButton(Lang.t("Simpan"),(d,w)->onName.accept(field.getText().toString())).show();
     }
     /** Searchable app list with icons. A non-null noneLabel adds a first row that returns null. */
     void pickApp(String title,String noneLabel,java.util.function.Consumer<App> onPick){
         ArrayList<App> all=new ArrayList<>();for(App app:activity.apps)if(activity.listed(app))all.add(app);
-        if(all.isEmpty()){toast("Belum ada aplikasi");return;}
+        if(all.isEmpty()){toast(Lang.t("Belum ada aplikasi"));return;}
         LinearLayout body=vertical();body.addView(text(title,20,WHITE,true),lp(MATCH,WRAP));gap(body,14);
-        SearchBox box=searchBox("Cari aplikasi");body.addView(box.shell,lp(MATCH,52));gap(body,8);
+        SearchBox box=searchBox(Lang.t("Cari aplikasi"));body.addView(box.shell,lp(MATCH,52));gap(body,8);
         if(noneLabel!=null){sheetRow(body,R.drawable.ic_close,noneLabel,()->onPick.accept(null));body.addView(divider(),lp(MATCH,1));}
         ArrayList<App> matches=new ArrayList<>(all);
         ListView list=new ListView(activity);list.setDivider(null);list.setVerticalScrollBarEnabled(false);list.setSelector(new RippleDrawable(ColorStateList.valueOf(0x29FFFFFF),null,rounded(Color.WHITE,R_SM)));
-        TextView empty=text("Tidak ada aplikasi yang cocok.",14,MUTE,false);empty.setGravity(Gravity.CENTER);
+        TextView empty=text(Lang.t("Tidak ada aplikasi yang cocok."),14,MUTE,false);empty.setGravity(Gravity.CENTER);
         FrameLayout results=new FrameLayout(activity);results.addView(list,new FrameLayout.LayoutParams(MATCH,MATCH));results.addView(empty,new FrameLayout.LayoutParams(MATCH,MATCH));list.setEmptyView(empty);
         BaseAdapter adapter=new BaseAdapter(){
             public int getCount(){return matches.size();}public Object getItem(int i){return matches.get(i);}public long getItemId(int i){return i;}

@@ -3,9 +3,12 @@ package id.dot.launcher;
 /** Android application categories plus explicit local categorization; undefined stays Other. */
 final class AppCategories {
     static final int ALL=-1,OTHER=0,GAMES=1,MEDIA=2,SOCIAL=3,PRODUCTIVITY=4,NEWS=5,MAPS=6,TOOLS=7,FINANCE=8,SHOPPING=9,COUNT=10;
-    static final String[] NAMES={"Lainnya","Game","Media","Sosial & komunikasi","Produktivitas","Berita","Peta & perjalanan","Alat & sistem","Keuangan","Belanja"};
+    /** Indonesian, shown only through label(); categories are stored and compared by number. */
+    static final String[] NAMES={Lang.key("Lainnya"),Lang.key("Game"),"Media",Lang.key("Sosial & komunikasi"),Lang.key("Produktivitas"),Lang.key("Berita"),
+        Lang.key("Peta & perjalanan"),Lang.key("Alat & sistem"),Lang.key("Keuangan"),Lang.key("Belanja")};
     static int sanitize(int category){return category>=0&&category<COUNT?category:OTHER;}
-    static String label(int category){return category==ALL?"Semua kategori":NAMES[sanitize(category)];}
+    /** The category's name in the UI language. */
+    static String label(int category){return category==ALL?Lang.t("Semua kategori"):Lang.t(NAMES[sanitize(category)]);}
     static int androidCategory(int category,String pkg){
         switch(category){
         case 0:return GAMES;

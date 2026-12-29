@@ -38,7 +38,7 @@ final class LookPreviews extends Ui {
 
     /** TAMPILAN SEKARANG: the look in effect as a mini Home, and what it is made of. Every change on Tampilan draws it again. */
     void card(LinearLayout body){
-        LinearLayout group=settingsCard(body,"TAMPILAN SEKARANG");
+        LinearLayout group=settingsCard(body,Lang.t("TAMPILAN SEKARANG"));
         int clock=activity.homeScreen.clockStyle();
         Look now=Look.current(activity.themeMode,clock,activity.wallpapers.shown(),activity.decor(),activity.dockGlass,activity.dockTransparency);
         final PackPreview drawn=new PackPreview(now,activity.getResources().getDisplayMetrics().density,android.text.format.DateFormat.is24HourFormat(activity));

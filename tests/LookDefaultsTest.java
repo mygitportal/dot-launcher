@@ -9,7 +9,7 @@ import java.nio.file.*;
 public final class LookDefaultsTest {
     private static int n;
     private static void check(boolean b,String desc){if(!b)throw new AssertionError(desc);n++;}
-    private static String read(String path)throws Exception{return new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8);}
+    private static String read(String path)throws Exception{return LangTest.plain(new String(Files.readAllBytes(Paths.get(path)),StandardCharsets.UTF_8));}
     public static void main(String[] args)throws Exception{
         int palettes=LauncherPalette.THEMES.length;
         check(Decor.PLAIN==0&&Decor.COSMIC==1&&Decor.NAMES.length==2&&Decor.NAMES[0].equals("Polos")&&Decor.NAMES[1].equals("Kosmik"),"Hiasan values and names");
@@ -19,7 +19,7 @@ public final class LookDefaultsTest {
         check(java.util.Arrays.equals(WallpaperPolicy.BACKDROP_LABELS,new String[]{"Warna","Langit","Foto"}),"Latar segment labels");
         for(int i=0;i<WallpaperPolicy.BACKDROP_NAMES.length;i++)check(WallpaperPolicy.BACKDROP_NAMES[i].startsWith(WallpaperPolicy.BACKDROP_LABELS[i]),"the spoken name starts with the label "+i);
         String settingsCode=read("app/src/main/java/id/dot/launcher/SettingsScreen.java");
-        check(settingsCode.contains("choices(\"Latar\",WallpaperPolicy.BACKDROP_LABELS,WallpaperPolicy.BACKDROP_NAMES,mode,this::selectBackdrop)")&&settingsCode.contains("choice.setContentDescription(what+\" \"+names[i]);"),"Latar segments show the labels and speak the names");
+        check(settingsCode.contains("choices(\"Latar\",WallpaperPolicy.BACKDROP_LABELS,WallpaperPolicy.BACKDROP_NAMES,mode,this::selectBackdrop)")&&settingsCode.contains("choice.setContentDescription(what+\" \"+Lang.t(names[i]));"),"Latar segments show the labels and speak the names");
 
         for(int p=0;p<palettes;p++){
             boolean space=LauncherPalette.cosmic(p);
