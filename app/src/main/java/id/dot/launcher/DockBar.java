@@ -41,7 +41,7 @@ final class DockBar extends Ui {
         activity.prefs.edit().putString("dock_slots",j.toString()).putString("dock_folders",folders.toString()).putString("dock_swipe_actions",swipes.toString()).apply();activity.lastDockRender="";
     }
     private String dockLabel(int slot){
-        String key=activity.homeDock.get(slot);if(key.isEmpty())return Lang.t("Kosong");DockModel.Folder folder=activity.homeDock.folder(key);if(folder!=null)return folder.name;App app=activity.find(key);return app==null?Lang.t("Tidak tersedia"):app.label;
+        String key=activity.homeDock.get(slot);if(key.isEmpty())return Lang.t("Kosong");DockModel.Folder folder=activity.homeDock.folder(key);if(folder!=null)return folder.name;App app=activity.find(key);return app!=null?app.label:activity.appsLoaded?Lang.t("Tidak tersedia"):Lang.t("Aplikasi");
     }
     void setDockEdit(boolean enabled){
         activity.dockEdit=enabled;activity.lastDockRender="";renderDock();
@@ -82,9 +82,12 @@ final class DockBar extends Ui {
                 if(updating||activity.themeMode==LauncherPalette.MONO&&activity.monoIcons)image.setColorFilter(GRAYSCALE);
                 if(updating)image.setAlpha(.55f);activity.appIcons.bindIcon(image,a);
                 if(updating){FrameLayout box=new FrameLayout(activity);box.addView(image,new FrameLayout.LayoutParams(MATCH,MATCH));ProgressBar busy=new ProgressBar(activity,null,android.R.attr.progressBarStyleSmall);busy.setIndeterminate(true);busy.setIndeterminateTintList(ColorStateList.valueOf(accent()));busy.setBackground(rounded(card(),9));busy.setPadding(dp(2),dp(2),dp(2),dp(2));FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(18),dp(18),Gravity.BOTTOM|Gravity.RIGHT);box.addView(busy,bp);icon=box;}else icon=image;
+            }else if(!activity.appsLoaded){
+                // A cold start (HyperOS Clear all kills Dot): the app list is still loading, so the icon's blank tile, not "?".
+                View waiting=new View(activity);waiting.setBackground(rounded(panel(),13));icon=waiting;
             }else{TextView unavailable=text("?",22,MUTE,true);unavailable.setGravity(Gravity.CENTER);unavailable.setBackground(rounded(card(),R_MD));icon=unavailable;}
             slot.addView(icon,lp(activity.dockIconSize,activity.dockIconSize));String name=dockLabel(index);
-            if(labels){TextView title=text(name,11,WHITE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(0,dp(4),0,0);slot.addView(title,lp(MATCH,WRAP));}
+            if(labels){TextView title=text(a==null&&folder==null&&!activity.appsLoaded?"":name,11,WHITE,false);title.setGravity(Gravity.CENTER);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(0,dp(4),0,0);slot.addView(title,lp(MATCH,WRAP));}
             slot.setContentDescription(Lang.f("%s, posisi %d dari %d",name,index+1,activity.homeDock.limit())+(a!=null&&activity.updatingPackages.contains(a.component.getPackageName())?Lang.t(", sedang diperbarui"):""));
             press(slot,()->{if(folder!=null)activity.folderSheets.openFolder(folder,icon);else if(a!=null)activity.launch(a,icon);else toast(Lang.t("Aplikasi belum tersedia"));});
             slot.setOnTouchListener((v,e)->{

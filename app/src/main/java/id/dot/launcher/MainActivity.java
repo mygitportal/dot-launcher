@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     /** The Drawer search's search key and TalkBack summary. */
     final DrawerSearch drawerSearch=new DrawerSearch(this);
     /** Apps with a Dual Apps clone open without HyperOS's chooser where it can (DualLaunch). */
-    final DualApps dualApps=new DualApps(this);
+    final DualApps dualApps=new DualApps(this);final ColdStart coldStart=new ColdStart(this);
     /** Swipe turun buka notifikasi: opens the notification panel from Home. */
     final NotificationShade shade=new NotificationShade(this);
     LinearLayout root, screen, dock, pins, recentRow, homeRoot, drawerRoot;
@@ -203,6 +203,7 @@ public class MainActivity extends Activity {
 
         setContentView(screenHost);
         drawBehindSystemBars();
+        coldStart.load();
         homeScreen.showHome();
         // Settings search: the index is built once per process off the main thread; a query typed sooner runs when it is ready.
         SettingsIndex.prepare(()->mainHandler.post(settingsScreen::indexReady));
@@ -246,7 +247,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onStart(){super.onStart();if(widgetsReady)try{widgetHost.startListening();}catch(RuntimeException e){android.util.Log.w("DotLauncher","Widget host cannot listen",e);}}
     @Override protected void onPause(){if(backNavigation!=null)backNavigation.interrupt(true);visible=false;workEpoch++;ui.dismissSheet();mainHandler.removeCallbacks(relaxRefreshRate);applyRefreshRate(0);widgetPickerRequest++;if(widgetPickerDialog!=null)widgetPickerDialog.dismiss();mainHandler.removeCallbacks(delayedScan);mainHandler.removeCallbacks(retryIconLoads);wallpapers.cancelDeferredRefresh();themePacks.stopClock();diagnostics.stopIdleTest(false);if(diagnostics.metricListener!=null)diagnostics.stopFrameCapture(false);appIcons.suspendIconWork();dockBar.clearHeld();dockBar.highlightDock(-1);if(activeDockDrag!=null){dockEdit=false;lastDockRender="";}activeDockDrag=null;gestures.resetGesture();resetMotion(screen);resetMotion(drawerPage);super.onPause();}
-    @Override protected void onStop(){visible=false;if(!startupFailed){drawerScreen.resetDrawerSearch();gridHome.leaveEdit();}mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
+    @Override protected void onStop(){visible=false;if(!startupFailed){drawerScreen.resetDrawerSearch();gridHome.leaveEdit();coldStart.save();}mainHandler.removeCallbacks(delayedScan);if(widgetsReady)try{widgetHost.stopListening();}catch(RuntimeException ignored){}super.onStop();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(startupFailed)return;
         if(request==50){defaultHomeKnown=false;homeScreen.showHome();return;}
