@@ -148,10 +148,13 @@ final class HomeScreen extends Ui {
         content.addView(body);homeContent.addView(content,new LinearLayout.LayoutParams(MATCH,0,1));
         }
         gap(homeContent,grid?4:8);
-        if(DrawerAccess.swipe(activity.drawerAccess)&&!activity.homeSearchEnabled&&!DrawerAccess.button(activity.drawerAccess)){
-            TextView hint=text(Lang.t("Geser ke atas untuk aplikasi"),12,MUTE,false);hint.setGravity(Gravity.CENTER);endIcon(hint,R.drawable.ic_arrow_up,secondary());hint.setContentDescription(Lang.t("Geser ke atas untuk membuka laci aplikasi"));hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        // Swipe up only: a small comet above the Dock points up; the words too when Home has no search bar.
+        if(DrawerAccess.swipe(activity.drawerAccess)&&!DrawerAccess.button(activity.drawerAccess)){
+            boolean words=!activity.homeSearchEnabled;
+            TextView hint=text(words?Lang.t("Geser ke atas untuk aplikasi"):"",12,MUTE,false);hint.setGravity(Gravity.CENTER);
+            CometDrawable comet=new CometDrawable(accent());comet.setBounds(0,0,dp(30),dp(22));hint.setCompoundDrawablesRelative(null,null,comet,null);hint.setCompoundDrawablePadding(words?dp(6):0);hint.setContentDescription(Lang.t("Geser ke atas untuk membuka laci aplikasi"));hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             hint.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_drawer,Lang.t("Buka laci aplikasi")));}@Override public boolean performAccessibilityAction(View host,int action,Bundle args){if(action==R.id.action_open_drawer){activity.drawerScreen.showDrawer(false);return true;}return super.performAccessibilityAction(host,action,args);}});
-            hint.setGravity(Gravity.CENTER);LinearLayout.LayoutParams hintParams=lp(WRAP,36);hintParams.gravity=Gravity.CENTER_HORIZONTAL;homeContent.addView(hint,hintParams);
+            hint.setGravity(Gravity.CENTER);LinearLayout.LayoutParams hintParams=lp(WRAP,words?36:30);hintParams.gravity=Gravity.CENTER_HORIZONTAL;homeContent.addView(hint,hintParams);
         }
         LinearLayout dockArea=activity.dockVertical?dockColumn:homeContent;
         activity.dock=activity.dockVertical?vertical():horizontal();activity.dock.setGravity(Gravity.CENTER);activity.dock.setPadding(dp(6),dp(4),dp(6),dp(4));

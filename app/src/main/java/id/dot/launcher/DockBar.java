@@ -237,7 +237,7 @@ final class DockBar extends Ui {
     }
     private void addDrawerSlot(){
         LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(1),dp(2),dp(1),dp(2));
-        DrawerGlyph glyph=new DrawerGlyph(activity,accent());glyph.setBackground(rounded(card(),R_MD));tile.addView(glyph,lp(activity.dockIconSize,activity.dockIconSize));
+        DrawerGlyph glyph=new DrawerGlyph(activity,accent(),surface());tile.addView(glyph,lp(activity.dockIconSize,activity.dockIconSize));
         if(activity.dockLabels&&!activity.dockVertical){TextView label=text(Lang.t("Aplikasi"),11,WHITE,false);label.setGravity(Gravity.CENTER);label.setMaxLines(1);label.setEllipsize(TextUtils.TruncateAt.END);label.setPadding(0,dp(4),0,0);tile.addView(label,lp(MATCH,WRAP));}
         tile.setContentDescription(Lang.t("Buka laci aplikasi"));press(tile,()->activity.drawerScreen.showDrawer(false));
         // Dedicated action, deliberately excluded from dockSlotViews and drop targets.

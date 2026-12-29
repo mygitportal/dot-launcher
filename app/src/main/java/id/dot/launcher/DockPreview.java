@@ -6,8 +6,8 @@ import android.graphics.drawable.Drawable;
 /**
  * Home & Dock's Dock strip: a band of the backdrop around the Dock (a thumbnail of the photo or the sky, or the surface
  * colour) with the Dock over it as Home draws it: its fill at the chosen transparency, the frosted glass with its light
- * edge, the Kosmik edge glow, one dot per app slot Home shows (DockBar.visibleSlots), the drawer button where
- * DockLayout.buttonInsertion puts it when it is on, and label bars when labels are; icon sizes follow DockLayout.iconSize.
+ * edge, the Kosmik edge glow, one dot per app slot Home shows (DockBar.visibleSlots), the drawer button (its
+ * galaxy) where DockLayout.buttonInsertion puts it when it is on, and label bars when labels are; icon sizes follow DockLayout.iconSize.
  * The strip is the Home screen's width scaled down, so the Dock keeps its proportions. Each setter changes one value and
  * redraws, so the strip follows the slider while it moves without a new page, and tells its owner (onChange) so the
  * strip's TalkBack description follows too. Everything is prepared in the setters and onBoundsChange; draw allocates
@@ -21,7 +21,8 @@ final class DockPreview extends Drawable {
     /** Runs after a setter changed a value; LookPreviews describes the strip again. */
     Runnable onChange;
     private Bitmap band,blur;
-    private final int[] dots;private final int labelColor,buttonFill,dockBase;
+    private final int[] dots;private final int labelColor,dockBase;
+    private final DrawerGlyph.Art art;
     private int dockFill;
     private final Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG),image=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG),frost=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG),
         scrim=new Paint(Paint.ANTI_ALIAS_FLAG),edge=new Paint(Paint.ANTI_ALIAS_FLAG),glowEdge=new Paint(Paint.ANTI_ALIAS_FLAG),glowHalo=new Paint(Paint.ANTI_ALIAS_FLAG),border=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -36,7 +37,7 @@ final class DockPreview extends Drawable {
         p=colors;this.density=density;screenDp=Math.max(1,screenWidthDp);this.cosmic=cosmic;
         dots=new int[]{p.accent,DockLayout.opaqueBlend(p.accent,p.primary,45),DockLayout.opaqueBlend(p.secondary,p.panel,80),DockLayout.opaqueBlend(p.primary,p.accent,70),DockLayout.opaqueBlend(p.accent,p.secondary,35)};
         if(grey)for(int i=0;i<dots.length;i++)dots[i]=Look.grey(dots[i]);
-        labelColor=(p.primary&0xFFFFFF)|0x99000000;buttonFill=p.card;dockBase=DockLayout.opaqueBlend(p.panel,p.surface,80);
+        labelColor=(p.primary&0xFFFFFF)|0x99000000;art=new DrawerGlyph.Art(p.accent,p.surface);dockBase=DockLayout.opaqueBlend(p.panel,p.surface,80);
         edge.setStyle(Paint.Style.STROKE);edge.setColor(0x40FFFFFF);glowEdge.setStyle(Paint.Style.STROKE);glowHalo.setStyle(Paint.Style.STROKE);
         border.setStyle(Paint.Style.STROKE);border.setColor(p.stroke);border.setStrokeWidth(Math.max(1,density*.75f));
         setTransparency(0);
@@ -49,7 +50,7 @@ final class DockPreview extends Drawable {
     void setGlass(boolean on){if(glass!=on){glass=on;invalidateSelf();changed();}}
     /** Label ikon Dock: a taller Dock with a label bar under every icon. */
     void setLabels(boolean on){if(labels!=on){labels=on;layout();invalidateSelf();changed();}}
-    /** Tombol drawer di dock: the drawer button among the app dots. */
+    /** Tombol drawer di dock: the galaxy among the app dots. */
     void setButton(boolean on){if(button!=on){button=on;layout();invalidateSelf();changed();}}
     /** The app slots Home shows (DockBar.visibleSlots): the dots, their size and the drawer button's place follow. */
     void setSlots(int count){int n=Math.max(DockLayout.MIN,Math.min(DockModel.SIZE,count));if(slots!=n){slots=n;layout();invalidateSelf();changed();}}
@@ -86,7 +87,7 @@ final class DockPreview extends Drawable {
         float width=DockLayout.dockWidth(screenDp)*k,height=DockLayout.dockHeight(labels)*k;
         dock.set(frame.centerX()-width/2,frame.centerY()-height/2,frame.centerX()+width/2,frame.centerY()+height/2);
         int cells=DockLayout.occupiedCells(slots,button);
-        radius=28*k;icon=DockLayout.iconSize(DockLayout.dockWidth(screenDp)-12,cells)*k;cell=(dock.width()-12*k)/cells;
+        radius=28*k;icon=DockLayout.iconSize(DockLayout.dockWidth(screenDp)-12,cells)*k;cell=(dock.width()-12*k)/cells;art.set(icon);
         // An icon, or an icon over a 4 dp gap and a line of 11 sp text, centred in the Dock.
         float stack=labels?icon+17*k:icon;iconY=dock.centerY()-stack/2+icon/2;labelY=iconY+icon/2+9*k;
         stroke=Math.max(1,k);glowStroke=Math.max(1,1.2f*k);
@@ -123,19 +124,12 @@ final class DockPreview extends Drawable {
         int cells=DockLayout.occupiedCells(slots,button),insert=button?DockLayout.buttonInsertion(slots):-1;
         for(int i=0,app=0;i<cells;i++){
             float x=dock.left+6*k+cell*(i+.5f);
-            if(i==insert)drawerButton(c,x);
+            if(i==insert)art.draw(c,x-icon/2,iconY-icon/2);
             else{fill.setColor(dots[app++%dots.length]);c.drawCircle(x,iconY,icon*.46f,fill);}
             if(labels){fill.setColor(labelColor);box.set(x-icon*.32f,labelY,x+icon*.32f,labelY+3*k);c.drawRoundRect(box,1.5f*k,1.5f*k,fill);}
         }
         c.restore();
         box.set(frame);box.inset(border.getStrokeWidth()/2,border.getStrokeWidth()/2);c.drawRoundRect(box,corner,corner,border);
-    }
-    /** The drawer button: a card-coloured tile with the 3 x 3 accent grid of DrawerGlyph. */
-    private void drawerButton(Canvas c,float x){
-        float half=icon/2;box.set(x-half,iconY-half,x+half,iconY+half);
-        fill.setColor(buttonFill);c.drawRoundRect(box,Ui.R_MD*k,Ui.R_MD*k,fill);
-        float step=icon*.18f;fill.setColor(p.accent);
-        for(int row=-1;row<=1;row++)for(int col=-1;col<=1;col++)c.drawCircle(x+col*step,iconY+row*step,step*.3f,fill);
     }
     @Override public void setAlpha(int alpha){}
     @Override public void setColorFilter(ColorFilter filter){}
