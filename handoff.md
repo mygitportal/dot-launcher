@@ -22,9 +22,9 @@ Dokumen ini untuk siapa pun (orang atau agen) yang melanjutkan proyek. Baca bagi
 | Variabel `DOT_CERT_SHA256` | Tersimpan (`0e3af227…2e9c`); run `v4.1-beta` lulus pemeriksaan ini |
 | Branch remote | `main` |
 | PR terbuka | Tidak ada |
-| Di HP pemilik | Dot Launcher 4.1.1 beta (`id.dot.launcher`, versionCode 26) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama masih launcher Mi. Dot Test 4.1-dev7 juga terpasang |
+| Di HP pemilik | Dot Launcher 4.1.1 beta (`id.dot.launcher`, versionCode 26) terpasang dengan izin ADB Dual Apps; `hidden_api_policy` 1. Launcher utama masih launcher Mi. Dot Test 4.1-dev12 juga terpasang |
 | CI di `main` | Lulus |
-| Build tes terakhir | "Dot Test" 4.1-dev3 (versionCode 46) dari `apps-search-dual-clock`, dipasang lewat ADB di POCO F7, kunci tes di PC pemilik (bagian 7) |
+| Build tes terakhir | "Dot Test" 4.1-dev12 (versionCode 55) dari `blackhole-theme` (tema Black Hole, Sun, Earth), dipasang lewat ADB di POCO F7, kunci tes di PC pemilik (bagian 7) |
 
 ## 3. Aturan produk
 
@@ -64,7 +64,7 @@ Total sekitar 10.500 baris kode aplikasi dan 4.600 baris tes.
 |---|---|
 | Inti | `MainActivity` (518), `Ui` (324: token desain, helper view, dialog bertema, bottom sheet, helper getar), `SetupActivity` (87), `App` (17), `AppCatalog` (196: scan aplikasi semua profil, perubahan paket), `AppIcons` (141), `AppCategories` (26), `ProfileKey` (7), `IconPack` (103), `IconPackMap` (31) |
 | Home | `HomeScreen` (204: Home Klasik dan bagian bersama), `HomeGridScreen` (1215: Home grid), `HomeGridDrag` (108), `HomePages` (202), `HomeGrid` (631, murni), `HomeGridLayout` (113, murni), `Widgets` (187), `WidgetSearchIndex` (20) |
-| Jam | `ClockStyle` (10), `DotMatrixClock` (43), `AnalogClock` (32), `OrbitClock` (30), `MoonView` (25), `MoonPhase` (13), `ClockGlassStyle` (148, murni: hiasan kaca jam Kosmos, Nebula, Mars), `ClockGlassDrawable` (53) |
+| Jam | `ClockStyle` (10), `DotMatrixClock` (43), `AnalogClock` (32), `OrbitClock` (30), `MoonView` (25), `MoonPhase` (13), `ClockGlassStyle` (148, murni: hiasan kaca jam Kosmos, Nebula, Mars, Black Hole, Sun, Earth), `ClockGlassDrawable` (53) |
 | Dock | `DockBar` (252), `DockModel` (71), `DockLayout` (31), `DockPreview` (143), `DrawerGlyph` (18) |
 | Drawer dan pencarian | `DrawerScreen` (298), `DrawerSearch` (74: tombol cari dan ringkasan TalkBack), `SearchIndex` (161, murni), `DrawerFolders` (54), `DrawerTabs` (29), `DrawerAccess` (14), `ScrollRail` (30), `ScrollProgress` (16), `FolderSheets` (242), `AppActions` (panel tahan ikon) |
 | Dual Apps | `DualApps` (151: jalur buka clone dan aslinya, tulis dan kembalikan pilihan XSpace), `DualLaunch` (106, murni: urutan jalur, status, perintah ADB, validasi kunci) |
@@ -87,7 +87,7 @@ Hub (dengan kolom Cari pengaturan), Home & Dock, App Drawer, Tampilan, Jam, Apli
 - **Aturan restore:** semua nilai divalidasi dulu (tipe, bentuk JSON, kedalaman), lalu tujuh kunci tampilan yang tidak ada di file dihapus supaya nilai turunan mengembalikan tampilan persis seperti di file. `photo_palette` hanya dipulihkan kalau `theme_mode` di file adalah Dari foto. `pack_undo` selalu dibersihkan.
 - **Dihapus saat update:** `search_history` dan `record_searches` (pencarian Drawer hanya aplikasi). Backup lama yang masih memuatnya tetap bisa dipulihkan; kunci itu diabaikan.
 - **Nilai enum disimpan sebagai angka. Jangan pernah mengubah urutan, hanya menambah di akhir:**
-  - `LauncherPalette`: 0 Midnight, 1 Forest, 2 Dot Mono, 3 AMOLED, 4 Kosmos, 5 Nebula, 6 Mars, 7 Dari foto (bukan anggota `THEMES`)
+  - `LauncherPalette`: 0 Midnight, 1 Forest, 2 Dot Mono, 3 AMOLED, 4 Kosmos, 5 Nebula, 6 Mars, 7 Dari foto (bukan anggota `THEMES`), 8 Black Hole, 9 Sun, 10 Earth (di `LATER`, sesudah Dari foto supaya nilai lama tetap). Urutan daftar Warna ada di `FIXED`. Dari foto hanya memilih gaya dialog Midnight sampai Mars.
   - `ClockStyle`: 0 Klasik … 8 Fase bulan
   - `MotionStyle`: Lembut, Standar, Cepat. Standar harus identik dengan perilaku lama
   - `Decor`: Polos, Kosmik
@@ -145,8 +145,8 @@ ANDROID_HOME=/path/ke/sdk DOT_KEYSTORE=/path/kunci.jks DOT_KEY_ALIAS=alias ./bui
 
 Selama pengembangan, pemilik menguji build terpisah yang terpasang berdampingan dengan Dot asli:
 
-- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 50 (`4.1-dev7`). Berikutnya `4.1-dev8`, versionCode 51.
-- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 51 -Name 4.1-dev8`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
+- Paket `id.dot.launcher.uitest`, label "Dot Test", versionName `4.1-devN`. versionCode harus naik setiap build; terakhir 55 (`4.1-dev12`). Berikutnya `4.1-dev13`, versionCode 56.
+- Ditandatangani **kunci tes sementara**. Sejak 4.1-dev3 kunci ada di PC Windows pemilik (`%USERPROFILE%\.dot-test-key\test.jks`, password di `pass`, alias `dottest`), tidak di repo. Kunci baru berarti Dot Test lama harus di-uninstall dulu. Di PC itu SDK ada di `C:\android`; build dengan `scripts\build-test.ps1 -Code 56 -Name 4.1-dev13`. HyperOS meminta konfirmasi "Install via USB" di HP untuk `adb install` paket baru atau kunci baru; pemilik harus menekan Install. Checkout Windows memakai CRLF (`core.autocrlf=true`), sehingga tes yang membaca kode sumber gagal di sana; jalankan `scripts\jvm-test.ps1`, yang menyalin ke LF dulu.
 - Izin ADB Dual Apps diberikan per paket: untuk Dot Test, pakai `id.dot.launcher.uitest` (baris "Buka clone tanpa pemilih" menampilkan perintah untuk paketnya sendiri).
 - Data Dot Test terpisah dari Dot Launcher, jadi build tes tidak menguji upgrade dengan data asli.
 
@@ -201,6 +201,7 @@ git push origin $C:refs/heads/apk-test
 
 | 4.1 beta | PR #16: pencarian Drawer hanya aplikasi, Dual Apps tanpa pemilih HyperOS (ADB sekali jalan), kaca jam bertema Kosmos, Nebula, Mars, swipe turun buka notifikasi, perbaikan keyboard pencarian dan ikon clone, versi 4.1 |
 | 4.1.1 beta | PR #17: bar tab Drawer 36 dp, label clone "Dual", aplikasi asli di depan clone-nya, README Fitur, skrip Windows. PR #18: laporan Ukur kelancaran menghitung satu frame per vsync, baris anggaran 13,7 ms, ketuk tab tercatat |
+| Berikutnya | Branch `blackhole-theme`: paket tema Black Hole, Sun dan Earth (palet, langit, kaca jam, gaya dialog). Perbaikan `SpaceBackdrop`: matahari, lubang hitam dan planet digambar dengan alpha penuh, sebelumnya ikut alpha bintang terakhir (planet Mars tembus bintang) |
 
 Rincian perubahan untuk pengguna ada di README, bagian "Berikutnya", "4.0 Beta" dan sebelumnya.
 

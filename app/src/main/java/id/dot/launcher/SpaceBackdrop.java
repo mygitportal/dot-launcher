@@ -21,14 +21,22 @@ final class SpaceBackdrop {
             c.restore();
         }
         p.setStyle(Paint.Style.FILL);
-        if(sky.dotColor!=0){float[] dot=sky.dot(w,h);p.setColor(sky.dotColor);c.drawCircle(dot[0],dot[1],sky.dotRadius*density,p);}
+        if(sky.dotColor!=0&&sky.dotEdge==0){float[] dot=sky.dot(w,h);p.setColor(sky.dotColor);c.drawCircle(dot[0],dot[1],sky.dotRadius*density,p);}
         int sr=(sky.starColor>>16)&255,sg=(sky.starColor>>8)&255,sb=sky.starColor&255,hr=(sky.haloColor>>16)&255,hg=(sky.haloColor>>8)&255,hb=sky.haloColor&255;
         for(StarField.Star s:StarField.generate(sky.stars,sky.seed)){
             int alpha=Math.round(s.glow*255);if(sky.starAlpha!=255)alpha=alpha*sky.starAlpha/255;
             if(s.size>1.2f){p.setColor(Color.argb(alpha/6,hr,hg,hb));c.drawCircle(s.x*w,s.y*h,s.size*density*2.6f,p);}
             p.setColor(Color.argb(alpha,sr,sg,sb));c.drawCircle(s.x*w,s.y*h,s.size*density*.75f,p);
         }
-        // Last, so the planet hides the stars behind it.
+        // Last, so a sun, the black hole and the planet hide the stars behind them. The last star left its alpha on the
+        // paint, and a shader is drawn at that alpha: opaque again.
+        p.setColor(Color.BLACK);
+        if(sky.dotColor!=0&&sky.dotEdge!=0){
+            float[] dot=sky.dot(w,h);float r=Math.max(1,sky.dotRadius*density);
+            p.setShader(new RadialGradient(dot[0],dot[1],r,new int[]{sky.dotColor,sky.dotColor,sky.dotEdge},new float[]{0,.5f,1},Shader.TileMode.CLAMP));
+            c.drawCircle(dot[0],dot[1],r,p);p.setShader(null);
+        }
+        if(sky.hole!=null)hole(c,p,w,h,density,sky.hole);
         if(sky.limb!=null)limb(c,p,w,h,density,sky.limb);
         return bitmap;
     }
@@ -37,6 +45,43 @@ final class SpaceBackdrop {
         p.setShader(new RadialGradient(x,y,radius,g.color,g.color&0x00FFFFFF,Shader.TileMode.CLAMP));
         if(g.round()){c.drawCircle(x,y,radius,p);return;}
         c.save();c.rotate(g.angle,x,y);c.scale(1f,g.squash,x,y);c.drawCircle(x,y,radius,p);c.restore();
+    }
+
+    /** The lensed glow, the disk's far half, the shadow over it, the photon ring, then the disk's near half in front. */
+    private static void hole(Canvas c,Paint p,float w,float h,float density,SkyStyle.Hole o){
+        float x=w*o.x,y=h*o.y,r=w*o.radius,outer=Math.max(r+1,r*o.haloScale),disk=Math.max(r+1,w*o.diskRadius);
+        p.setShader(new RadialGradient(x,y,outer,new int[]{o.halo,o.halo,o.halo&0x00FFFFFF},new float[]{0,r/outer,1},Shader.TileMode.CLAMP));
+        c.drawCircle(x,y,outer,p);
+        // The disk is brightest where it meets the shadow and fades outwards.
+        Shader band=new RadialGradient(x,y,disk,new int[]{o.disk,o.disk,o.disk&0x00FFFFFF},new float[]{0,r/disk,1},Shader.TileMode.CLAMP);
+        p.setShader(band);diskBand(c,p,x,y,disk,o,false);p.setShader(null);
+        streaks(c,p,x,y,r,density,o,false);
+        // The disk's far side, bent by the hole's gravity into an arc over the shadow.
+        p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(Math.max(1,2.2f*density));p.setColor(fadeTo(o.streak,.55f));
+        float lens=r*1.32f;c.drawArc(x-lens,y-lens,x+lens,y+lens,200,140,false,p);
+        p.setStyle(Paint.Style.FILL);p.setColor(o.shadow);c.drawCircle(x,y,r,p);
+        float ring=Math.max(1,o.ringDp*density);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(ring);p.setColor(o.ring);c.drawCircle(x,y,r+ring/2,p);p.setStyle(Paint.Style.FILL);
+        p.setShader(band);diskBand(c,p,x,y,disk,o,true);p.setShader(null);
+        streaks(c,p,x,y,r,density,o,true);
+        p.setStrokeCap(Paint.Cap.BUTT);
+    }
+    /** Fine bright lines of the disk at 1.5, 2 and 2.6 shadow radii, fainter outwards: the near or the far half. */
+    private static void streaks(Canvas c,Paint p,float x,float y,float r,float density,SkyStyle.Hole o,boolean near){
+        c.save();c.rotate(o.angle,x,y);p.setStyle(Paint.Style.STROKE);
+        float[] scale={1.5f,2f,2.6f},width={2.4f,1.6f,1.1f},share={1f,.6f,.35f};
+        for(int i=0;i<scale.length;i++){
+            float rx=r*scale[i],ry=rx*o.diskSquash;p.setStrokeWidth(Math.max(1,width[i]*density));p.setColor(fadeTo(o.streak,share[i]));
+            c.drawArc(x-rx,y-ry,x+rx,y+ry,near?0:180,180,false,p);
+        }
+        p.setStyle(Paint.Style.FILL);c.restore();
+    }
+    private static int fadeTo(int c,float share){return Math.round((c>>>24)*share)<<24|(c&0xFFFFFF);}
+    /** Half the flattened, tilted disk: the near half below its axis, which passes in front of the shadow, or the far half above it. */
+    private static void diskBand(Canvas c,Paint p,float x,float y,float disk,SkyStyle.Hole o,boolean near){
+        c.save();c.rotate(o.angle,x,y);
+        if(near)c.clipRect(x-disk,y,x+disk,y+disk);else c.clipRect(x-disk,y-disk,x+disk,y);
+        c.scale(1f,o.diskSquash,x,y);c.drawCircle(x,y,disk,p);c.restore();
     }
     /** Atmosphere just outside the edge, the disc lit at its top and darker lower down, then a thin bright rim. */
     private static void limb(Canvas c,Paint p,float w,float h,float density,SkyStyle.Limb l){

@@ -3,7 +3,8 @@ package id.dot.launcher;
 /**
  * Hiasan Kosmik on the clock glass (Efek kaca pada jam) of the space palettes, as data painted by ClockGlassDrawable over
  * the plain glass and under the clock: Kosmos a blue edge glow and a few stars, Nebula a purple and magenta haze with star
- * dust, Mars a red planet horizon along the bottom edge. Static, nothing animates. Glow x and y are fractions of the panel's
+ * dust, Mars a red planet horizon along the bottom edge, Black Hole a golden edge glow, Sun a warm corner light, Earth a blue
+ * planet horizon. Static, nothing animates. Glow x and y are fractions of the panel's
  * width and height, radii fractions of its width, sizes in dp, colours ARGB unless noted. The text zone is the panel inside
  * its padding, where the date and time sit: only faint layers reach it, so the clock text keeps 4.5:1 (ClockGlassTest). Pure.
  */
@@ -58,10 +59,34 @@ final class ClockGlassStyle {
         0,0,0L,1f,0,0,0,0,
         new Horizon(2.6f,12f,1.3f,14f,0xB04A1E10,0x90140907,0xD8FF7A59,0x38FF6A3D));
 
-    /** The decoration for the clock glass now: only with the glass on, Hiasan Kosmik and Kosmos, Nebula or Mars; else null, the plain glass. */
+    /** Black Hole: a golden edge glow like the photon ring, a warm light at the upper right, a faint disk band, a few warm stars. */
+    static final ClockGlassStyle BLACK_HOLE=new ClockGlassStyle(new SkyStyle.Glow[]{
+            new SkyStyle.Glow(.94f,.08f,.42f,0x0CFFA54A),
+            new SkyStyle.Glow(.5f,1f,.8f,0x0AFFB257,.14f,-6f)},
+        0xFFC36B,14,6011L,1.2f,0xFFF1E0,0xFFC36B,200,16,null);
+    /** Sun: warm sunlight spilling in from the upper right corner. */
+    static final ClockGlassStyle SUN=new ClockGlassStyle(new SkyStyle.Glow[]{
+            new SkyStyle.Glow(1f,0f,.75f,0x0CFFB12E),
+            new SkyStyle.Glow(.96f,.04f,.28f,0x0AFFF0C0)},
+        0,0,0L,1f,0,0,0,0,null);
+    /** Earth: a cool glow from below and the blue horizon of the planet with a thin bright atmosphere. */
+    static final ClockGlassStyle EARTH=new ClockGlassStyle(new SkyStyle.Glow[]{
+            new SkyStyle.Glow(.5f,1.08f,.7f,0x1A4FA8FF,.42f,0f)},
+        0,0,0L,1f,0,0,0,0,
+        new Horizon(2.6f,12f,1.3f,14f,0xB01D5C9E,0x90061325,0xD88FD3FF,0x384FA8FF));
+
+    /** The decoration for the clock glass now: only with the glass on, Hiasan Kosmik and a space palette; else null, the plain glass. */
     static ClockGlassStyle forLook(boolean glass,int decor,int palette){
         if(!glass||decor!=Decor.COSMIC)return null;
-        return palette==LauncherPalette.KOSMOS?KOSMOS:palette==LauncherPalette.NEBULA?NEBULA:palette==LauncherPalette.MARS?MARS:null;
+        switch(palette){
+            case LauncherPalette.KOSMOS:return KOSMOS;
+            case LauncherPalette.NEBULA:return NEBULA;
+            case LauncherPalette.MARS:return MARS;
+            case LauncherPalette.BLACK_HOLE:return BLACK_HOLE;
+            case LauncherPalette.SUN:return SUN;
+            case LauncherPalette.EARTH:return EARTH;
+            default:return null;
+        }
     }
 
     /** How far the horizon's top sits above the bottom edge, in pixels: depthDp, kept inside the bottom padding. */

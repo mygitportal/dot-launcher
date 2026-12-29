@@ -41,12 +41,15 @@ public final class ThemePacksTest {
     public static void main(String[] args)throws Exception{
         int sky=WallpaperPolicy.BACKDROP_SKY,theme=WallpaperPolicy.BACKDROP_THEME,cosmic=Decor.COSMIC,plain=Decor.PLAIN;
         // The table, in order.
-        check(ThemePacks.PACKS.length==7,"seven packs");
-        String[] ids={"kosmos","nebula","mars","midnight","forest","mono","amoled"};
+        check(ThemePacks.PACKS.length==10,"ten packs");
+        String[] ids={"kosmos","nebula","mars","blackhole","sun","earth","midnight","forest","mono","amoled"};
         for(int i=0;i<ids.length;i++)check(ThemePacks.PACKS[i].id.equals(ids[i]),"order "+i);
         row("kosmos","Kosmos",LauncherPalette.KOSMOS,ClockStyle.ORBIT,sky,cosmic,true,55,MotionStyle.SOFT);
         row("nebula","Nebula",LauncherPalette.NEBULA,ClockStyle.MOON,sky,cosmic,true,50,MotionStyle.SOFT);
         row("mars","Mars",LauncherPalette.MARS,ClockStyle.BOLD,sky,cosmic,true,40,MotionStyle.FAST);
+        row("blackhole","Black Hole",LauncherPalette.BLACK_HOLE,ClockStyle.CENTER,sky,cosmic,true,45,MotionStyle.SOFT);
+        row("sun","Sun",LauncherPalette.SUN,ClockStyle.ANALOG,sky,cosmic,true,35,MotionStyle.STANDARD);
+        row("earth","Earth",LauncherPalette.EARTH,ClockStyle.STACKED,sky,cosmic,true,50,MotionStyle.SOFT);
         row("midnight","Midnight",LauncherPalette.MIDNIGHT,ClockStyle.CLASSIC,theme,plain,false,0,MotionStyle.STANDARD);
         row("forest","Forest",LauncherPalette.FOREST,ClockStyle.CLASSIC,theme,plain,false,0,MotionStyle.STANDARD);
         row("mono","Dot Mono",LauncherPalette.MONO,ClockStyle.DOTS,theme,plain,false,0,MotionStyle.FAST);
@@ -89,6 +92,9 @@ public final class ThemePacksTest {
         check(ThemePacks.changes(ThemePacks.byId("mono")).equals("Warna Dot Mono · Jam Dot matrix · Latar warna tema · Dock solid · Hiasan polos · Gerak cepat"),"Mono summary");
         check(ThemePacks.changes(ThemePacks.byId("nebula")).equals("Warna Nebula · Jam Fase bulan · Latar langit · Dock kaca · Hiasan kosmik · Gerak lembut"),"Nebula summary");
         check(ThemePacks.changes(ThemePacks.byId("mars")).equals("Warna Mars · Jam Tebal · Latar langit · Dock kaca · Hiasan kosmik · Gerak cepat"),"Mars summary");
+        check(ThemePacks.changes(ThemePacks.byId("blackhole")).equals("Warna Black Hole · Jam Tengah tipis · Latar langit · Dock kaca · Hiasan kosmik · Gerak lembut"),"Black Hole summary: "+ThemePacks.changes(ThemePacks.byId("blackhole")));
+        check(ThemePacks.changes(ThemePacks.byId("sun")).equals("Warna Sun · Jam Analog · Latar langit · Dock kaca · Hiasan kosmik · Gerak standar"),"Sun summary: "+ThemePacks.changes(ThemePacks.byId("sun")));
+        check(ThemePacks.changes(ThemePacks.byId("earth")).equals("Warna Earth · Jam Bertumpuk · Latar langit · Dock kaca · Hiasan kosmik · Gerak lembut"),"Earth summary: "+ThemePacks.changes(ThemePacks.byId("earth")));
 
         // The undo snapshot: present or absent, and the value, for each of the seven; the pack's name.
         ThemePacks.Pack kosmos=ThemePacks.byId("kosmos");

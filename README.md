@@ -4,10 +4,10 @@ Aplikasi home screen Android native independen. Tidak menggantikan atau memodifi
 
 ## Fitur
 - **Home**: mode Klasik (jam, Pintasan, widget, Terakhir dibuka) atau Grid bebas beberapa halaman dengan ikon, folder, widget, blok jam dan Terakhir dibuka yang bisa dipindah dan diubah ukurannya. Tahan area kosong untuk mengedit.
-- **Jam**: sembilan model jam (termasuk Tebal, Orbit dan Fase bulan), dengan efek kaca yang ikut tema Kosmos, Nebula dan Mars.
+- **Jam**: sembilan model jam (termasuk Tebal, Orbit dan Fase bulan), dengan efek kaca yang ikut tema Kosmos, Nebula, Mars, Black Hole, Sun dan Earth.
 - **Drawer**: tab Semua, Favorit, Terakhir dan Kategori; folder; lompat A–Z; pencarian khusus aplikasi yang toleran salah ketik.
 - **Dock**: jumlah slot bisa diatur, folder, aksi geser per ikon, kaca dan transparansi.
-- **Tampilan**: paket tema satu ketukan (Kosmos, Nebula, Mars, Midnight, Forest, Dot Mono, AMOLED), warna dari foto wallpaper, latar Warna tema, Langit atau Foto saya, icon pack, dan gaya gerak Lembut, Standar atau Cepat.
+- **Tampilan**: paket tema satu ketukan (Kosmos, Nebula, Mars, Black Hole, Sun, Earth, Midnight, Forest, Dot Mono, AMOLED), warna dari foto wallpaper, latar Warna tema, Langit atau Foto saya, icon pack, dan gaya gerak Lembut, Standar atau Cepat.
 - **Dual Apps**: ikon asli dan clone (bertanda "Dual") terbuka tanpa pemilih HyperOS; untuk clone perlu perintah ADB sekali dari PC.
 - **Gestur**: geser ke atas membuka Drawer, swipe turun membuka panel notifikasi (opsional), gestur kembali prediktif, getaran seragam, dan 120 Hz saat disentuh.
 - **Data**: backup dan pulihkan ke file, cari Pengaturan, ukur kelancaran dan uji idle.
@@ -264,3 +264,8 @@ Layar setup terpisah dari Home activity, theme opaque dan penanganan system bars
 - Dalam hasil pencarian, aplikasi asli selalu di depan clone-nya, mana pun yang terakhir dibuka.
 - Ukur kelancaran: setiap frame dihitung sekali (HyperOS 3 melaporkannya dua kali), baris anggaran frame menunjukkan anggaran sebenarnya (13,7 ms di POCO F7), dan pindah tab dengan ketuk ikut tercatat.
 - Pengujian: dicoba lewat ADB di POCO F7 sebagai Dot Test 4.1-dev5 dan 4.1-dev7. JVM test dan CI lulus.
+
+## Berikutnya (belum dirilis)
+- **Tiga paket tema angkasa baru** (Tampilan, Paket tema): **Black Hole** (hitam pekat, lubang hitam dengan cincin foton dan piringan cahaya keemasan di bawah baris aplikasi, jam di tengah), **Sun** (cokelat hangat, matahari besar bermahkota di kanan atas, jam analog) dan **Earth** (biru samudra, cakrawala Bumi di atas Dock dan Bulan di kanan atas, jam bertumpuk). Masing-masing punya warna, langit, kaca jam dan dialog sendiri, juga bisa dipilih di Tampilan, Warna. Warna lain dan Dari foto tidak berubah.
+- Perbaikan: planet Mars di latar Langit kini digambar penuh, bintang di belakangnya tidak lagi tembus.
+- Pengujian: dicoba lewat ADB di POCO F7 sebagai Dot Test 4.1-dev12. JVM test lulus.

@@ -413,7 +413,7 @@ final class SettingsScreen extends Ui {
         activity.themePacks.card(body,redrawing);
         LinearLayout themes=settingsCard(body,"WARNA");
         String[] names=LauncherPalette.NAMES;
-        for(int i=0;i<LauncherPalette.THEMES.length;i++){
+        for(int i:LauncherPalette.FIXED){
             final int value=i;LauncherPalette preview=LauncherPalette.get(i);LinearLayout row=horizontal();row.setPadding(dp(4),dp(8),dp(4),dp(8));row.setMinimumHeight(dp(56));
             row.addView(swatch(preview),lp(44,44));
             TextView name=text(names[i],TEXT_ROW_TITLE,WHITE,activity.themeMode==i);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,WRAP,1);np.leftMargin=dp(14);row.addView(name,np);

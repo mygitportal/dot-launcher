@@ -84,7 +84,9 @@ class Ui {
         @Override public AlertDialog create(){AlertDialog d=super.create();d.setOnShowListener(x->{styleDialog(d);activity.endBackPreview();});return d;}
     }
     /** One static style per fixed palette; Dari foto takes the one whose accent hue is closest, and styleDialog sets its own card and accent. */
-    static int dialogStyle(int theme){return new int[]{R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos,R.style.DotDialog_Nebula,R.style.DotDialog_Mars}[LauncherPalette.dialogTheme(theme)];}
+    /** One dialog style per fixed palette, in LauncherPalette.FIXED order; Dari foto borrows one (LauncherPalette.dialogTheme). */
+    private static final int[] DIALOG_STYLES={R.style.DotDialog_Midnight,R.style.DotDialog_Forest,R.style.DotDialog_Mono,R.style.DotDialog_Amoled,R.style.DotDialog_Kosmos,R.style.DotDialog_Nebula,R.style.DotDialog_Mars,R.style.DotDialog_BlackHole,R.style.DotDialog_Sun,R.style.DotDialog_Earth};
+    static int dialogStyle(int theme){int t=LauncherPalette.dialogTheme(theme);for(int i=0;i<LauncherPalette.FIXED.length;i++)if(LauncherPalette.FIXED[i]==t)return DIALOG_STYLES[i];return DIALOG_STYLES[0];}
     final AlertDialog.Builder dialog(){return new DotDialog();}
     private void styleDialog(AlertDialog d){
         Window w=d.getWindow();if(w!=null)w.setBackgroundDrawable(new InsetDrawable(rounded(card(),R_LG),dp(16)));
